@@ -91,12 +91,14 @@ This table does not repeat the F items above. “Conditional” items are not ta
 | R10 | T3.2 / B.1 skill extraction | Deferred | AI + maintenance | M | R04 or a measured maintenance problem |
 | R11 | Tool pin update automation | Conditional | Supply chain + maintenance | M | R06, F07; when 3+ tool versions go stale or a CVE is reported |
 | R12 | SkillSpector: skill security scanning dimension | P2 pilot candidate | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
-| R13 | Local UI that starts scans on top of the CLI | Planned P2 (2026-11-03; was conditional): R13a read-only → R13b run → R13c allowlist approval | Backend + UX | M–L | F26, F19a; F01–F05, F11/F24 |
+| R13 | Local UI that starts scans on top of the CLI | Planned P2 (2026-11-03; was conditional): R13a read-only → R13b run → R13c decisions (all implemented; R13a/b in v1.23.0) → R13d allowlist approval (conditional, needs `scan.sh allow`) | Backend + UX | M–L | F26, F19a; F01–F05, F11/F24 |
 | R14 | Signal-selected expert review playbooks | Conditional P2 | Security + AI | S selection; M / domain | F12 eval coverage, F27; coverage gap at a real consumer |
 | R15 | New vulnerability tracking, event output and agent access | Note / conditional | Security + integration | a: S; b: S–M; c: M–L; d: M | a: none; b: F01; c: F03, F19; d: c, F11, F13; real consumer demand |
 | R16 | Optional external dynamic adapter (nuclei reference) | Conditional | Security + integration | M | F17 registry (done), F16b normalizer; real consumer request for a live-target check |
 | R17 | The plugin in its own folder, so the directory scan sees only the plugin | Implemented 2026-11-22 (unreleased); new directory submission is the user's step | Release + DX | M | R02 (released); the first directory review's outcome |
 | R18 | `npx skills add` as a second install channel for the skills | Trial (2026-11-17) | DX + release | S | R02 (released); F38 first, so a skill installed without the scanner stays quiet on a question |
+| R19 | herdr plugin: a scan widget and its results in the herdr agent workspace | Planned, to be detailed with the user (2026-11-30) | DX + distribution | S–M | R13a/b/c (`scan.sh ui`), F19a; the repo's vendored kit |
+| R20 | Agent Plugins 1.0: one manifest for Copilot (VS Code, CLI, app) and Cursor; awesome-copilot and Cursor Marketplace listings | **Priority (user, 2026-11-30)**: next development item after the R13c PR | DX + distribution | S–M | R17 (plugin folder), F38 (host-neutral skills); a release tag carrying the manifest |
 
 ## Work cards / acceptance criteria
 
@@ -586,7 +588,202 @@ The security of skill packages loaded into the agent is a concrete candidate tha
 **Decision (user, 2026-11-17, on the research recommendations):** session by a one-time URL token exchanged for an `HttpOnly; SameSite=Strict` cookie (works without JS); loopback only, exact Host check, Origin and `Sec-Fetch-Site` on every POST, fixed command table, no file serving; exceptions through the CLI with a maximum lifetime (180 days proposed). F26's filter script is checked by hand in a browser until a headless check is justified.
 
 
-**R13b implemented — 2026-11-23 (`feat/r13b-run`, unreleased):** designed, reviewed independently by Fable before code, revised, and built as designed. The review found:
+**R13d — allowlist approval from the UI (conditional, 2026-11-23):** the original R13c. This card
+writes a time-bound entry into a scanner's own allowlist, the only thing that stops a finding from
+blocking. It first needs a CLI command (`scan.sh allow`) that writes each tool's format with a
+mandatory expiry, and covers every dependency path that reports the same advisory (see
+`scan.sh allowlist`). The UI would then run that command the way R13c runs `scan.sh decide`. It is
+not started until the CLI is designed and the user asks for it.
+
+**R13c implemented — 2026-11-23 (`feat/r13c-decide`, unreleased):** designed, reviewed independently
+by Fable before code, revised, and built as designed. The review found:
+- a removed decision stayed visible, because `evidence.json` still carried it;
+- a `subject.package` that is not an object passed validation and crashed the builder;
+- `parse_qs` drops blank fields, so a real browser submit would have been refused;
+- the finding page was not a form page (`Origin: null`);
+- `decisions.py` follows symlinks, so the handler checks the path itself;
+- a timeout must kill the process group;
+- 16 KiB was too small for non-ASCII text;
+- the notice could be consumed by the wrong request;
+- `scan_decide` split the owner into two arguments.
+
+Byte-identical `evidence.json` checked on a 705-finding record. Tests: unit (30 new in
+`test_ui_server.py`, 2 in `test_decisions.py`), e2e (decide, live view, remove, only
+`decisions.json` changed, gate unchanged, owner with a leading `-`), and the browser job (the
+browser's own submit of the decision form). The design as built:
+
+**Scope (user decision, 2026-11-23).** R13c writes decisions (`docs/security/decisions.json`) through
+`scan.sh decide`. It does not write scanner allowlists. A gate-opening, time-bound allowlist entry
+first needs its own CLI command (`scan.sh allow`), so it is a separate card, R13d.
+
+Builds on R13a and R13b (`lib/ui_server.py`). The UI stays a thin client:
+- the only writer is `scan.sh decide`, called with a fixed argv;
+- the UI never commits;
+- the gate never reads decisions, an invariant e2e already checks.
+
+**R13c — Form (`/finding/<fp>`):**
+- **Fields:**
+  - `decision` (radio, from `decisions.DECISIONS`);
+  - `reason` (textarea);
+  - `evidence_kind` (`observed`, `inferred` or `unverified`; default `unverified`);
+  - `until` (`<input type=date>`);
+  - `verify` (textarea);
+  - `owner`, prefilled from `git config user.name` when the page renders. If git has no name, the user types one.
+- **Prefill.** When a decision exists, the form is filled from it and the button reads "Replace
+  decision", because `cmd_set` replaces silently.
+- **HTML attributes are hints only.** The rules belong to `decisions.py`: a reason is required,
+  `until` must be in the future, and an accepted risk is at most 366 days.
+- **Remove.** A second form, "Remove decision", appears only when a decision exists. The success
+  notice repeats the removed entry: decision, reason, owner and until. An uncommitted decision
+  cannot be recovered from git.
+- **Next to the form, in words:** a decision is on record only and never changes what blocks a
+  push. Stopping a finding from blocking still needs a scanner allowlist, which
+  `scan.sh allowlist` audits.
+- **Form-page headers.** The finding page, its 422 re-render and the error panel are form pages:
+  `respond(..., form=True)` sends `Referrer-Policy: same-origin`, and `FORM_CSP` is used in both the
+  header and the meta tag. Otherwise the POST would carry `Origin: null`.
+
+**R13c — Write path:**
+1. **Routes and checks.** POST `/decide` and `/decide/remove` repeat every R13b check: exact Host,
+   session cookie, exact Origin (missing or `null` refused), `Sec-Fetch-Site: same-origin` when
+   sent, a urlencoded body, and the form token compared in constant time.
+   - **Body caps:** 64 KiB for `/decide`, since 2000 non-ASCII characters can reach about 24 KB once
+     percent-encoded; 1 KiB for `/decide/remove`. The 413 message names the cap of the route.
+   - **Parsing:** `parse_qs(keep_blank_values=True, strict_parsing=True, max_num_fields=8,
+     encoding="utf-8", errors="strict")`. Bad UTF-8 is a `ValueError`, so it gets a 400.
+   - **Field names:** `/decide` accepts exactly
+     `ft, fp, decision, evidence_kind, reason, until, verify, owner`, with `decision` allowed to be
+     missing (an unchecked radio). `/decide/remove` accepts exactly `ft, fp`. A repeated field or any
+     other name gets a 400.
+2. **Shape checks before anything runs:**
+   - `fp` is exactly 20 lowercase hex characters; a prefix is never accepted from the page;
+   - `evidence_kind` is in its table;
+   - text fields contain no NUL.
+
+   These checks re-render the form with a 422, so the typed reason is kept:
+   - `decision` missing or not in its table;
+   - `until` not empty and not `YYYY-MM-DD`.
+3. **Preconditions, checked in the handler, not only by a disabled form:**
+   - `fp` is in the current `Record(root)` (set) or in `decisions.json` (remove);
+   - `read_fixed(root, "docs/security/decisions.json")` succeeds or returns None (a missing file),
+     which refuses a symlinked `docs/`, `docs/security` or file;
+   - if the file exists, it passes `decisions.validate`.
+
+   If any check fails, nothing runs. This matters because `decisions.py` follows symlinks (`load`
+   uses `open`; `save` uses `makedirs` and `mkstemp` in the parent).
+4. **Integrity first.** The same `integrity(root, kit)` check as R13b.
+5. **Process.**
+   - **Set:** `[bash, "<kit>/scan.sh", "decide", fp, decision, "--reason=<r>", "--evidence-kind=<k>",
+     "--owner=<o>" (if non-empty), "--until=<u>" (if given), "--verify=<v>" (if given)]`.
+   - **Remove:** `[bash, "<kit>/scan.sh", "decide", "remove", fp]`.
+   - **Values use `--opt=value`.** A value that starts with `-` is not read as an option (checked).
+     `fp` and `decision` are validated before they are used as positionals. There is no shell, and
+     `--date` is never passed.
+   - **The process runs like `Job` runs:** `Popen` with `start_new_session=True`,
+     `stdin=DEVNULL` and `cwd=root`. stdout and stderr are captured. The env is `scan_env()` plus
+     `PYTHONUTF8=1`.
+   - **Timeout.** After 30 s the whole group gets `killpg`, then is reaped.
+6. **One write at a time.** A `decide_lock` serialises the UI's own writes. A write while a UI scan
+   runs is safe: `decide` takes neither the lock nor `LOG_DIR`, and `evidence.json` and
+   `decisions.json` are both published by rename. A write from a terminal at the same moment is
+   last-writer-wins, as it already is between two terminals.
+7. **Result.**
+   - **Exit 0:** a 303 to `/finding/<fp>`. A one-time notice with `decide`'s stdout (escaped) is
+     kept in the session, keyed by `fp`, and consumed only by a GET of that finding (not by HEAD or
+     another page).
+   - **Exit 2 (REFUSED):** a 422 with the finding page re-rendered, the form filled with the
+     submitted values, and `decide`'s stderr (escaped, at most 4 KiB) above it.
+   - **Timeout or any other exit:** the error panel says "the decision may have been written; the
+     state below is read live from decisions.json", then the live state.
+
+**R13c — Reading decisions live:**
+`evidence.json`'s `review` is fixed when the scan builds evidence. The UI therefore lays the
+current `decisions.json` over the record, in memory, on every request.
+- **Shared code.** `apply_reviews(findings, record, warnings)` moves to `decisions.py`. The UI then
+  does not import `fingerprint` or `native`. `evidence.attach_reviews` becomes `load` plus
+  `apply_reviews`, and its output stays byte-identical, which a fixture test checks.
+- **Type guards.** `apply_reviews` checks that `subject` and `subject.package` are dicts.
+  `validate` also checks `subject.package` (a dict or missing). A branch-authored record must not
+  crash the evidence build or the page.
+- **Overlay steps, in order:**
+  1. note whether the live decisions differ from the scan-time `review` values (for the banner);
+  2. remove `review` from every finding;
+  3. call `apply_reviews`.
+
+  Removing first is what makes a removed decision disappear.
+- **Builder warnings.** Two kinds of scan-time warning are dropped from the builder notes, matched
+  through shared prefix constants: "decision(s) … did not report" and "decisions.json not used".
+  The overlay shows its own warnings in the banner instead.
+- **Broken record.** An unreadable or invalid record, or any overlay error, gives a banner
+  ("decisions.json not used: …") and a disabled form, never a 500.
+- **Nothing is written.** When live and scan-time differ, the banner says "decisions: live from
+  decisions.json; evidence.json is updated by the next scan".
+
+**R13c — Banners:**
+- `git status --porcelain -- docs/security/decisions.json` shows a change → "decisions.json is
+  modified, or new and not yet added: commit it with the change it explains".
+- `git check-ignore` matches the file → "decisions.json is ignored by git: decisions will not
+  reach the repository".
+- The expired and changed-since flags are the ones `render_report` already shows.
+
+**R13c — Kit fix (from the review):**
+`scan_decide` injects git's name as `--owner="$who"`, one argv entry. With two entries, a name that
+starts with `-` breaks argparse. A later `--owner=` from the form still wins, because argparse
+keeps the last value; a unit test checks this.
+
+**R13c — Threat model additions:**
+- A decide from the UI writes no more than `scan.sh decide` typed in a terminal. It is
+  integrity-checked, and its target path is checked for symlinks first.
+- Residual (as in R13b): localhost cookies are not scoped to a port. A process holding the cookie
+  and the form token could write or remove a decision. The impact stays bounded: the file is
+  committed and reviewed in a diff, and it never changes the gate.
+- The owner is an attribution, not an identity, as with `--owner` in a terminal.
+- A stale form token gives a 403 and the typed text is lost. This is accepted and documented.
+- Stored text is shown escaped (`rh.esc` with `quote=True`). `decisions.clean` already strips
+  control, bidi and zero-width characters.
+
+**R13c — Tests:**
+- **Unit, with a fake `scan.sh` that records argv and env and exits 0, 2 or sleeps:**
+  - **Set:** returns 303 with the argv in `--opt=value` form; `PYTHONUTF8=1` is in the env.
+  - **Notice:** shown once, only on that finding's GET; a HEAD does not consume it.
+  - **Overlay:** shows a new decision; after a remove the finding shows no decision, even though
+    `evidence.json` still has the old `review`.
+  - **Field values:**
+    - a reason starting with `-` arrives as one argv entry;
+    - empty `until`, `verify` and `owner` from a browser-shaped body are accepted;
+    - a missing `decision` gives a 422 with the reason refilled.
+  - **Refusal:** a 422 with the form refilled and stderr shown.
+  - **Timeout:** the group is killed and the panel says "may have been written".
+  - **Request checks:**
+    - Origin wrong, missing or `null`; `Sec-Fetch-Site` cross-site;
+    - no session; wrong Host; stale form token;
+    - body over cap; repeated or unknown field; invalid UTF-8.
+  - **Fingerprint:** a prefix, uppercase, or 19 or 21 characters is refused; so is an `fp` not in
+    the record (set) or not in `decisions.json` (remove).
+  - **Preconditions:** an integrity failure, a symlinked `docs/security`, a symlinked file, and a
+    direct POST against an invalid record each refuse, with nothing run.
+  - **Broken record:** `"subject": {"package": "x"}` gives a banner, not a 500. Builder warnings
+    are dropped; the banners for modified, untracked and ignored files appear.
+- **Unit, `decisions.py`:** `apply_reviews` type guards; `validate` refuses a non-dict
+  `subject.package`; evidence output is byte-identical on a fixture.
+- **e2e, in a throwaway repo with the real kit, after a `fast` scan:**
+  - POST `/decide` with curl; `decisions.json` holds the entry with the reason and owner given;
+  - `/finding/<fp>` shows it before any new scan;
+  - `git status` shows only `?? docs/security/decisions.json`;
+  - POST `/decide/remove`, and the finding shows no decision;
+  - the gate result of a following `scan.sh fast` is unchanged;
+  - `scan.sh decide` with `user.name` starting with `-` still works.
+- **Headless Chrome:** the real form on `/finding/<fp>` submits with the Origin accepted, and the
+  next page shows the decision.
+
+**R13c — Not in R13c:**
+- writing scanner allowlists, or anything else that changes the gate (R13d, after `scan.sh allow`);
+- bulk decisions;
+- deciding about a fingerprint that is not in the current record;
+- committing;
+- editing `decisions.json` by hand from the page.
+
+**R13b implemented — 2026-11-23 (`feat/r13b-run`, released in v1.23.0):** designed, reviewed independently by Fable before code, revised, and built as designed. The review found:
 - the forms would send `Origin: null` under R13a's `no-referrer`; this was confirmed in headless Chrome and is now tested by a real form submit;
 - the run line comes last, so the run is identified by pid;
 - the UI's lock check stuck on a stale lock;
@@ -716,7 +913,7 @@ command, shows its output and lets the user cancel it. The gate, the record and 
 - `checksums`, `decide`, `pkgcheck`, `edit`, `warm`;
 - writing decisions or exceptions (R13c).
 
-**R13a implemented — 2026-11-23 (`feat/r13a-ui`, unreleased):** as designed below, approved by the user after the review. `lib/ui_server.py`; `scan.sh ui` dispatched before any write or lock; `report_html.py` split into `clean_doc` / `render_report` / `main` (the static report byte-identical, checked on a 705-finding record). One change from the design: `/` carries both the record and the findings table (the report page), so there is no separate `/findings`; the location links to `/finding/<fingerprint>`. Tests: `tests/unit/test_ui_server.py` (30), e2e (link, 403/303/200/405 flow, nothing written), and the headless-Chrome job opens the link and runs the filters under the header CSP. Not done: run history (no retention), R13b, R13c.
+**R13a implemented — 2026-11-23 (`feat/r13a-ui`, released in v1.23.0):** as designed below, approved by the user after the review. `lib/ui_server.py`; `scan.sh ui` dispatched before any write or lock; `report_html.py` split into `clean_doc` / `render_report` / `main` (the static report byte-identical, checked on a 705-finding record). One change from the design: `/` carries both the record and the findings table (the report page), so there is no separate `/findings`; the location links to `/finding/<fingerprint>`. Tests: `tests/unit/test_ui_server.py` (30), e2e (link, 403/303/200/405 flow, nothing written), and the headless-Chrome job opens the link and runs the filters under the header CSP. Not done: run history (no retention), R13b, R13c.
 
 **R13a design — 2026-11-23 (revised after an independent review by Fable; proposed, for the user's approval before code):**
 - **Command:** `scan.sh ui [--open]`, dispatched beside `verify`/`allowlist`, before `scan.sh` creates `LOG_DIR`, writes `.gitignore` or takes the scan lock, so the UI writes nothing. The repo root is printed at start and fixed for the server's life. `lib/ui_server.py`, standard library only, run with `python3 -I`.
@@ -762,7 +959,7 @@ command, shows its output and lets the user cancel it. The gate, the record and 
 - `scan.sh ui` starts a localhost server built only on the Python standard library. It adds no new dependency and no install step. This settles the framework question left open below.
 - **R13a — read-only:** run history, coverage (including skipped and indeterminate), and findings with their evidence and decisions, read from `summary.json`, `evidence.json` and the F19a decision record.
 - **R13b — run a dimension:** the first slice described below.
-- **R13c — approve a time-bound allowlist entry:** an expiry is mandatory. The UI does this through a CLI command, never by writing the file itself.
+- **R13c — approve a time-bound allowlist entry:** an expiry is mandatory. The UI does this through a CLI command, never by writing the file itself. *(2026-11-23, user decision: R13c became "record a decision through `scan.sh decide`"; the allowlist approval is R13d, which first needs a `scan.sh allow` CLI.)*
 - The UI is only a thin client over the CLI. Everything it writes shows up as a `git diff`, and it never commits. The gate decision always stays with the CLI and the hooks.
 - The static F26 report stays the zero-install fallback and shares its escaping and renderer with the UI.
 
@@ -1130,6 +1327,101 @@ The baseline already saw both smaller flaws (ReDoS, a client-only quota) and cal
 
 **Review — 2026-11-17:** an independent review (Fable) of `889111b` found a crash (a 5000-digit line), URI syntax that passed into `kit.sarif` (`https:/…`, `javascript:`, percent-encoded `..`), `nan`/`inf` confidence written as invalid JSON, uncapped path and warning volume, a markdown link in the SARIF message, Windows-equivalent `..` segments, and a pre-existing merge bug (a tool cell of `-` attached a row to any scanner finding). All fixed on `feat/eval-deep` with 40 tests; output for the existing fixtures is still identical. Not changed: scanner SARIF paths and messages are not cleaned; they reach only the escaped HTML report.
 
+### R20 — Agent Plugins 1.0: Copilot and Cursor from one manifest (priority)
+
+**Decision (user, 2026-11-30):** plan development against Agent Plugins 1.0 as a priority item. It is the next development item after the R13c PR, ahead of F18 and F19b.
+
+**What the standard is (read 2026-11-30):**
+- **Sources.** Spec `github.com/agentplugins/agent-plugins-spec/blob/main/spec/1.0.0.md` ("Status: Published"); site `agent-plugins.org`; GitHub changelog of 2026-08-12. The site describes it as vendor-neutral. It was published on 2026-08-06 with AWS, Anysphere (Cursor), Microsoft, OpenAI and Vercel; Google is a core maintainer.
+- **Manifest.** `plugin.json` at the plugin root, not in a dot-folder.
+  - Required: `$schema` (`https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`) and `name` (1–64 characters, `a-z 0-9 - .`).
+  - Optional: `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, and `extensions`, which holds client-specific data under a reverse-domain key.
+  - The schema is closed: an unknown top-level field is reported and ignored.
+- **Skills.** `skills/<name>/SKILL.md`, one level deep, in the Agent Skills format. This is `plugin/skills/` exactly as it is today.
+- **MCP.** A root `mcp.json` (we have none). Hooks, commands, agents and rules are outside v1. Copilot reads them from `com.github.copilot/`, and other clients ignore that directory.
+- **Where it runs.** VS Code, Copilot CLI, the Copilot app and Cursor all read a root `plugin.json`. Cursor also reads `.cursor-plugin/plugin.json`. No page we read says Claude Code reads Agent Plugins, or that any of these hosts reads `.claude-plugin/`. The tail of the VS Code page, summarised rather than read verbatim, says it also supports Claude formats; this is unverified.
+
+**Why it fits.** R17 already made `plugin/` a skills-only folder, which is the portable subset of v1 (no hooks, no MCP). Adding `plugin/plugin.json` next to `plugin/.claude-plugin/` makes one folder serve Claude Code, Codex (`codex/plugin.json`, the ZIP), Copilot and Cursor. The five `SKILL.md` files stay unchanged, and so do their released sums.
+
+**Slices:**
+1. **Trial first, nothing shipped.**
+   - In a throwaway profile, install `plugin/` with a draft `plugin.json` into VS Code (Copilot), Copilot CLI and Cursor.
+   - Check four things:
+     - all five skills load;
+     - the descriptions trigger on their requests and stay quiet on a question (F38);
+     - a skill finds the vendored `scan.sh` and downloads nothing;
+     - nothing Claude-only in the skill text breaks: slash-command names, tool names, "Claude Code" wording.
+   - Also check that Claude Code's plugin validator and the Claude directory's checks accept a folder with an extra root `plugin.json`, and that the Codex ZIP is unchanged.
+   - Record what each host shows.
+2. **Manifest and release plumbing.**
+   - `plugin/plugin.json` with `$schema`, `name: security-audit-kit`, `version`, `description`, `author`, `homepage`, `repository`, `license: MIT` and `keywords`.
+   - `release.sh` checks its version with the other manifests.
+   - e2e checks the required fields, the name pattern, that no unknown top-level field is present, and that `plugin/` holds nothing executable (CI has no network, so the schema is not fetched).
+   - `scripts/build_codex_zip.py` leaves it out of the Codex ZIP unless Codex accepts it.
+   - If the trial shows a skill needs host-neutral wording, the change goes through F38's description review with the released sums.
+3. **Docs.**
+   - `docs/install.md` gains a Copilot (VS Code, CLI) section and a Cursor section, with the install commands each host documents and the same scanner contract: the skills use the repo's vendored copy, and the plugin downloads nothing.
+   - README (en, tr) channel line, `plugin/README.md`, and the docs and diagram sweep, per the release rule.
+   - A `docs/data-flow.md` row only if a host fetches something on our behalf.
+4. **Release.** The manifest must be in a release tag: the listings pin a tag and a 40-character sha. The release (1.24.0 or later) is cut with `RELEASE_BRANCH=` while the Claude directory review is pending.
+5. **Submissions, by the user, in the same week:**
+   - **awesome-copilot.** Open an issue with the external-plugin form. Do not open a PR to `plugins/external.json`. The form asks for the name, description, `owner/repo`, the path `plugin`, a `ref` (the release tag) and a `sha` (the full commit), version, license, author, homepage and keywords. Automated gates run: manifest compliance, `vally lint`, a Copilot CLI install smoke test, and version/ref consistency. A maintainer then approves with `/approve`, and a bot opens the PR. Every listing is re-reviewed six months after approval. Plugins with scripts or hooks are high risk in their review; ours has neither.
+   - **Cursor Marketplace.** Submit at `cursor.com/marketplace/publish`. Every listing and every update is reviewed by hand, and the plugin must be open source. Its checklist page was a 404 on 2026-11-30, so read the current requirements at submission time.
+
+**Not in R20:**
+- The agent hook (`pkgcheck`) as a Copilot hook under `com.github.copilot/hooks/`. It is outside the portable format, is rated high risk in awesome-copilot's review, and would need its own decision, like F43c.
+- An MCP server (deferred until there is demand; see the channel review below).
+- Moving the `release` branch.
+
+**Open questions for the trial:**
+- Whether Copilot reads our `.claude-plugin/marketplace.json` directly (one researcher said Copilot CLI does; not verified). Where Copilot expects a `marketplace.json`.
+- Whether VS Code's "Claude formats" support makes the new manifest unnecessary for VS Code alone. The Cursor listing still needs it.
+- Whether Claude Code warns about the extra file.
+
+**Channel review — 2026-11-30 (context for R19–R20):** the other places to be listed, best value first:
+1. Agent Plugins via awesome-copilot and Cursor (this card).
+2. herdr (R19).
+3. A GitHub Actions Marketplace action running the pinned `scan.sh` in CI.
+4. A `.pre-commit-hooks.yaml`, as an option only, since pre-commit downloads the repo, against the vendored model.
+5. A Gemini CLI / Antigravity manifest: an automatic index, but a shrinking audience since June 2026.
+6. Kiro Powers: an AWS review of about two weeks.
+7. An MCP server for the MCP Registry, Cline, Goose and Zed: the only large build, and it needs its own threat review.
+
+Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp and opencode read skills folders and have no store. Not a fit: Raycast, Zellij, tmux and VS Code extensions. Watch: Superset's planned plugin marketplace. Unverified: the GitHub Marketplace, pre-commit and Homebrew rules, and the Smithery and Cline marketplace status. Items 3–7 get cards only when the user asks.
+
+### R19 — herdr plugin: scan and results in the herdr agent workspace (planned; detail with the user)
+
+**Record — 2026-11-30 (user decision):** herdr (herdr.dev, Apache 2.0, TUI v0.9.5) is a terminal workspace that runs coding agents such as Claude Code and Codex in panes, and it has a plugin directory. The user's reasoning: herdr is funded and its ecosystem is growing, so being listed there brings users. The goal is a herdr widget that picks the project to scan, starts the scan, and gives access to the results. Detail is to be worked out with the user before any code.
+
+**What herdr's docs say (read 2026-11-30: `herdr.dev/tui/plugins/`, `/tui/docs/plugins/`, `/tui/docs/marketplace/`):**
+- **Format.** A plugin is a directory with a `herdr-plugin.toml` and any argv command (Bash, JS, Lua, a binary).
+  - Required fields: `id`, `name`, `version`, `min_herdr_version`.
+  - Sections: `[[build]]`, `[[startup]]`, `[[actions]]`, `[[events]]` (for example `worktree.created`), `[[panes]]` (overlay, popup, split, tab, zoomed), `[[link_handlers]]`, `[[keys.command]]`.
+  - The plugin API is the herdr CLI (`HERDR_BIN_PATH`) or its socket. Dynamic actions and native non-terminal UI are not in plugin v1.
+- **Trust.** Plugins are not sandboxed and not reviewed: they run as the user, with the user's environment.
+- **Install.** `herdr plugin install owner/repo[/subdir]` (GitHub only, with a preview); `herdr plugin link <path>` for development.
+- **Listing.** No submission and no review. A public repo with the GitHub topic `herdr-plugin` and a valid `herdr-plugin.toml` on its default branch is indexed within 30 minutes. Forks, archived repos and bad manifests are skipped.
+- **Not read yet:** `/tui/docs/agent-skill/`, `/tui/docs/integrations/`, `/tui/docs/add-herdr-support/`. They may show a closer integration than a plugin.
+- herdr does not load Claude Code plugins or skills (the format differs), so the five skills do not carry over. The herdr plugin is a thin client, the same way `scan.sh ui` is.
+
+**Starting shape (to be detailed):**
+- **Actions:**
+  - *Scan fast* and *Scan all* run the repo's vendored `tools/security-audit-kit/scan.sh` in a pane;
+  - *Open results* opens `scan.sh ui` in a pane or the browser;
+  - *Last result*: a short status from `summary.json` (verdict, counts, not inspected).
+- **Project choice:** the pane's or worktree's repo. If the kit is not installed there, the plugin says so and names `bootstrap.sh`; it does not install by itself.
+- **Possible event:** `worktree.created` offers, but does not run, a scan.
+- **Contract kept:** the plugin downloads nothing, never bypasses the gate, and runs the same commands as a terminal, so the R13b integrity check and env rules still apply. It never passes `SKIP_SECURITY`.
+
+**Open questions for the detail session:**
+- **Where it lives.** The marketplace looks for the manifest on the default branch. Is the repo root required, or is a subfolder found (`herdr-plugin/`)? A topic on the main repo lists the main repo itself.
+- **The widget's UI.** A terminal pane with text output, or the local web UI in a pane? Plugin v1 has no native UI.
+- **The project picker.** The current pane's repo only, or a list of the user's repos (the kit is one repo per install)?
+- **Results.** `summary.json` and `evidence.json` from the repo, or `scan.sh ui`'s pages? Can a link handler open a finding?
+- **Relation to herdr's agent features.** Can a scan's result be sent to the Claude/Codex pane for `/sec-triage`?
+- **Versioning and tests.** A `herdr-plugin.toml` version that `release.sh` checks like the plugin manifests. A CI smoke test without herdr installed (manifest parse, actions' argv).
+- **Docs.** A row in `docs/data-flow.md` (herdr runs local commands, no fetch) and in the threat model (an unsandboxed host runs our commands as the user). README channel line.
+
 ### R18 — `npx skills add` as a second install channel (trial)
 
 **Record — 2026-11-17:** Upstream is not a Claude Code plugin; it installs with the Skills CLI ([`README.md:54-63`](https://github.com/cloudflare/security-audit-skill/blob/c1c8a8c/README.md#L54-L63)), and moved its files to `skills/<name>/SKILL.md` for that reason (upstream commit `75be8dd`). The kit already has that layout. The skills say what to do when the scanner is not vendored ("do not download, clone or install anything … state that the deterministic scan did not run"), so a skills-only install is a supported state since R02.
@@ -1191,6 +1483,7 @@ The order below is the suggested default for a single team; items on the same ro
 | 8d | **F36** STRIDE-per-element completeness check | Added on 2026-11-03. A small skill text change with no dependencies; can be slotted in |
 | 8e | **F38 → F42 → F39 + F40 + F41**; **R18** trial alongside | Added on 2026-11-17 (Cloudflare re-read). F38 first: the plugin is public and its skills load from their descriptions. F42 is a parser check with no dependency. F39–F41 are skill text and go in one change with their F12 dev cases; no prompt change ships unmeasured. None of them waits for F19/F27 |
 | 8f | **F43a**; **F43b** after R17; **F43c** with F33 | Added on 2026-11-17. Codex installs the plugin as it is today; F43a documents and tests that. The public Codex listing needs the R17 folder and refuses lifecycle hooks, so F33's hooks decide its shape |
+| 8g | **R20 (priority, user decision 2026-11-30)** Agent Plugins 1.0 manifest → awesome-copilot + Cursor submissions; then R19 herdr | Taken ahead of F18/F19b: one small manifest opens the largest new audience (VS Code, Copilot CLI and app, Cursor). Cursor's manual review can take weeks, so both submissions go out in the same week |
 | 9 | **F19b** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
 | 9a | **F27 → F28a → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
 | 10 | **F20 → F31b + F14b → F21a** measurement, parallel dimensions, quiet output and opt-in dimension cache | No cache without measuring speed gain and invalidation equivalence. F31b only gives a meaningful gain after F30; F14b uses the same output infrastructure |
