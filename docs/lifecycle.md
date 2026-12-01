@@ -7,7 +7,7 @@ From the first install to a finding that is fixed or deliberately suppressed. St
 flowchart TD
     Q{First time, or<br/>already installed?}
     Q -->|new| N1["mkdir -p tools/"]
-    Q -->|"skills via the plugin<br/>(Claude Code or Codex)"| PL["install the plugin<br/>skills only: still vendor the scanner<br/>(bootstrap.sh, then install.sh --no-skills)"]
+    Q -->|"skills via the plugin<br/>(Claude Code, Codex, Copilot or Cursor)"| PL["install the plugin<br/>skills only: still vendor the scanner<br/>(bootstrap.sh, then install.sh --no-skills)"]
     PL --> N1
     N1 --> N2["download + review bootstrap.sh"]
     N2 --> B["bash bootstrap.sh vX.Y.Z"]

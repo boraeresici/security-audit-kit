@@ -9,7 +9,8 @@
 #   scripts/release.sh preflight            # run all safety checks, tag nothing
 #   scripts/release.sh rc [X.Y.Z]           # cut next vX.Y.Z-rc.N (X.Y.Z inferred from CHANGELOG if omitted)
 #   scripts/release.sh final X.Y.Z          # cut final vX.Y.Z on the last tested RC commit, then
-#                                           # fast-forward origin/release to it (RELEASE_BRANCH)
+#                                           # fast-forward origin/release (RELEASE_BRANCH) and
+#                                           # origin/stable (STABLE_BRANCH) to it
 # Options:
 #   --yes         don't prompt before pushing tags
 #   --skip-e2e    skip tests/e2e.sh in preflight (still runs scan.sh verify)
@@ -35,6 +36,12 @@ MAIN_BRANCH="main"
 # the tagged commit, so merges to main between releases never reach the listing. A fork without
 # that branch on origin is told so and keeps releasing; RELEASE_BRANCH= turns it off.
 RELEASE_BRANCH="${RELEASE_BRANCH-release}"
+# The branch users install the plugin from (`owner/repo#stable`; the VS Code link names it too):
+# hosts update a plugin by pulling the branch it was installed from, so only a final release moves
+# it, by fast-forward to the tagged commit, and users never get unreleased main. Independent of
+# RELEASE_BRANCH, so it keeps moving while the directory review holds that one. STABLE_BRANCH= turns
+# it off.
+STABLE_BRANCH="${STABLE_BRANCH-stable}"
 
 say(){  printf '\033[36m[release]\033[0m %s\n' "$*"; }
 ok(){   printf '\033[32m[release] OK\033[0m %s\n' "$*"; }
@@ -72,10 +79,11 @@ require_changelog_version(){
 require_plugin_version(){
   local f v
   # Both hosts read their own manifest in the plugin folder (R17): Claude Code .claude-plugin/,
-  # Codex codex/plugin.json, which the OpenAI ZIP carries as .codex-plugin/plugin.json (F43). The
-  # Claude manifest must exist: a moved file is not a passed check.
+  # Codex codex/plugin.json, which the OpenAI ZIP carries as .codex-plugin/plugin.json (F43), and
+  # Copilot and Cursor the Agent Plugins 1.0 manifest plugin/plugin.json (R20). The Claude manifest
+  # must exist: a moved file is not a passed check.
   [ -f plugin/.claude-plugin/plugin.json ] || die "plugin/.claude-plugin/plugin.json is missing"
-  for f in plugin/.claude-plugin/plugin.json codex/plugin.json; do
+  for f in plugin/.claude-plugin/plugin.json plugin/plugin.json codex/plugin.json; do
     [ -f "$f" ] || continue
     v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$f" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
     [ "$v" = "$1" ] || die "$f has version '${v:-none}', expected '$1' — bump it with the CHANGELOG"
@@ -208,16 +216,30 @@ cmd_rc(){
   say "NEXT: dogfood $t in real project(s) per RELEASING.md, then:  scripts/release.sh final $ver"
 }
 
-# Checked BEFORE the tag, so a release branch that cannot fast-forward stops the release with
-# nothing pushed. Prints the branch's commit, or nothing when there is no such branch to move.
-release_branch_base(){
-  local head="$1" base
-  [ -n "$RELEASE_BRANCH" ] || return 0
-  git fetch -q origin "$RELEASE_BRANCH" 2>/dev/null || { warn "no origin/$RELEASE_BRANCH — not moving it (the plugin directory tracks it; create it to use it)"; return 0; }
-  base="$(git rev-parse "origin/$RELEASE_BRANCH")"
+# Checked BEFORE the tag, so a branch that cannot fast-forward stops the release with nothing
+# pushed. Prints the branch's commit, or nothing when there is no such branch to move.
+# $1 = branch name ("" = off), $2 = HEAD, $3 = who reads it (for the message).
+branch_base(){
+  local br="$1" head="$2" what="$3" base
+  [ -n "$br" ] || return 0
+  git fetch -q origin "$br" 2>/dev/null || { warn "no origin/$br — not moving it ($what tracks it; create it to use it)"; return 0; }
+  base="$(git rev-parse "origin/$br")"
   git merge-base --is-ancestor "$base" "$head" \
-    || die "origin/$RELEASE_BRANCH (${base:0:12}) is not an ancestor of ${head:0:12} — it cannot fast-forward; find out who moved it before releasing"
+    || die "origin/$br (${base:0:12}) is not an ancestor of ${head:0:12} — it cannot fast-forward; find out who moved it before releasing"
   printf '%s' "$base"
+}
+
+# After the tag: fast-forward the branch to the tagged commit, then read origin back, so a push that
+# did not land is named with the command that repairs it.
+move_branch(){
+  local br="$1" head="$2" ver="$3" got
+  if git push origin "$head:refs/heads/$br"; then
+    got="$(git ls-remote origin "refs/heads/$br" 2>/dev/null | cut -f1)"
+    if [ "$got" = "$head" ]; then ok "moved $br to v$ver"
+    else warn "origin/$br is ${got:-missing}, not v$ver (${head:0:12}); run:  git push origin v$ver^{commit}:refs/heads/$br"; fi
+  else
+    warn "could not move $br — the tag is pushed; run:  git push origin v$ver^{commit}:refs/heads/$br"
+  fi
 }
 
 cmd_final(){
@@ -234,9 +256,12 @@ cmd_final(){
   preflight
   local head rc_sha; head="$(git rev-parse HEAD)"; rc_sha="$(git rev-parse "${last_rc}^{commit}")"
   [ "$head" = "$rc_sha" ] || die "HEAD (${head:0:12}) != $last_rc (${rc_sha:0:12}) — promote the TESTED commit (git checkout $rc_sha) or cut a new RC"
-  local rel_base; rel_base="$(release_branch_base "$head")"
+  local rel_base st_base
+  rel_base="$(branch_base "$RELEASE_BRANCH" "$head" "the plugin directory")"
+  st_base="$(branch_base "$STABLE_BRANCH" "$head" "the users' plugin install")"
   say "will tag v$ver (final) at ${head:0:12} == $last_rc and push to origin"
   [ -z "$rel_base" ] || say "and fast-forward $RELEASE_BRANCH ${rel_base:0:12} -> ${head:0:12}"
+  [ -z "$st_base" ] || say "and fast-forward $STABLE_BRANCH ${st_base:0:12} -> ${head:0:12}"
   [ "$NO_GH" = 1 ] || say "and create the GitHub 'latest' release from the CHANGELOG"
   confirm "Promote v$ver (from tested $last_rc)?"
   if [ -n "$CI_UNVERIFIED" ]; then
@@ -246,11 +271,8 @@ cmd_final(){
   fi
   git push origin "v$ver"
   ok "pushed tag v$ver"
-  if [ -n "$rel_base" ]; then
-    git push origin "$head:refs/heads/$RELEASE_BRANCH" \
-      && ok "moved $RELEASE_BRANCH to v$ver" \
-      || warn "could not move $RELEASE_BRANCH — the tag is pushed; run:  git push origin v$ver^{commit}:refs/heads/$RELEASE_BRANCH"
-  fi
+  [ -z "$rel_base" ] || move_branch "$RELEASE_BRANCH" "$head" "$ver"
+  [ -z "$st_base" ] || move_branch "$STABLE_BRANCH" "$head" "$ver"
   if [ "$NO_GH" = 0 ] && have "$GH"; then
     local notes; notes="$(release_notes "$ver")"
     [ -n "$notes" ] || notes="Release v$ver. See CHANGELOG.md."

@@ -16,8 +16,8 @@ set -uo pipefail
 unset VIRTUAL_ENV
 # release.sh's knobs, as a caller may have set them (release.sh runs this file in its preflight, and
 # `RELEASE_BRANCH= release.sh final` would otherwise switch off the release-branch step inside the
-# F37 fixture, which tests exactly that step).
-unset RELEASE_BRANCH RELEASE_REQUIRED_CHECKS RELEASE_GH
+# F37 fixture, which tests exactly that step; the same for STABLE_BRANCH).
+unset RELEASE_BRANCH STABLE_BRANCH RELEASE_REQUIRED_CHECKS RELEASE_GH
 
 KIT_SRC="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
@@ -446,7 +446,7 @@ PY
     awk '/^scan_(decide|evidence)\(\)\{/{d=1} d&&/^}/{d=0;next} !d' scan.sh | grep -nE 'decisions\.py|DECISIONS_FILE' | grep -v '^[0-9]*:DECISIONS_FILE='; } )"
   [ -z "$F19R" ] && ok "F19a: decisions.json is written by scan.sh decide and only read to show decisions — the gate does not read it" \
     || no "F19a: decisions.json is read outside decide/evidence: $F19R"
-  F19U="$(cd "$KIT_SRC" && grep -rlE 'ui_server' lib hooks plugin install.sh bootstrap.sh 2>/dev/null; grep -nE 'ui_server' scan.sh | grep -v 'lib/ui_server.py" --root')"
+  F19U="$(cd "$KIT_SRC" && grep -rlE --exclude-dir=__pycache__ 'ui_server' lib hooks plugin install.sh bootstrap.sh 2>/dev/null; grep -nE 'ui_server' scan.sh | grep -v 'lib/ui_server.py" --root')"
   [ -z "$F19U" ] && ok "F19a: the UI that shows decisions is started only by scan.sh ui" || no "F19a: ui_server is referenced elsewhere: $F19U"
   grep -q 'the gate result is unchanged' "$KIT_SRC/scan.sh" && ! grep -qE 'review|decisions' <<<"$(sed -n '/^_dim()/,/^run_scans()/p' "$KIT_SRC/scan.sh")" \
     && ok "F19a: the gate (_dim / run_scans) does not look at reviews" || no "F19a: the gate code mentions reviews or decisions"
@@ -802,15 +802,15 @@ f07 0 -- --stable --ci-unverified=
 [ "$F07RC" -ne 0 ] && ok "F07: --ci-unverified with no reason is refused" || no "F07: empty reason accepted"
 rm -rf "$F07"
 
-echo "-- F37: the plugin directory tracks 'release', which only a final release moves (fast-forward) --"
-# A kit repo whose top CHANGELOG section is 99.0.0, a bare origin with main and release. release
-# starts one commit behind main; an RC must leave it, a final must fast-forward it to the tag.
+echo "-- F37: the plugin directory tracks 'release', users install from 'stable'; only a final release moves them (fast-forward) --"
+# A kit repo whose top CHANGELOG section is 99.0.0, a bare origin with main, release and stable. Both
+# start one commit behind main; an RC must leave them, a final must fast-forward them to the tag.
 F37="$(mktemp -d)"; mkdir -p "$F37/shims" "$F37/kit"
 if have rsync; then rsync -a --exclude '.git' "$KIT_SRC"/ "$F37/kit"/; else cp -R "$KIT_SRC"/. "$F37/kit"/ && rm -rf "$F37/kit/.git"; fi
 awk '!done && /^## \[/ { print "## [99.0.0] - 2026-01-01"; print ""; print "### Upgrade notes"; print "- None."; print "";
                           done=1; if ($0 ~ /^## \[Unreleased\]/) next } { print }' \
   "$F37/kit/CHANGELOG.md" > "$F37/kit/CHANGELOG.md.e2e" && mv "$F37/kit/CHANGELOG.md.e2e" "$F37/kit/CHANGELOG.md"
-for F37M in plugin/.claude-plugin/plugin.json codex/plugin.json; do   # release.sh holds both manifests to the version
+for F37M in plugin/.claude-plugin/plugin.json plugin/plugin.json codex/plugin.json; do   # release.sh holds every manifest to the version
   sed -i.bak 's/"version": *"[^"]*"/"version": "99.0.0"/' "$F37/kit/$F37M" && rm -f "$F37/kit/$F37M.bak"
 done
 ( cd "$F37/kit" && { git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }; } \
@@ -818,15 +818,17 @@ done
   && bash scripts/skill-sums.sh >/dev/null 2>&1 \
   && git add -A && bash scan.sh checksums >/dev/null 2>&1 && git add -A && git commit -qm kit \
   && git init -q --bare "$F37/origin.git" && git remote add origin "$F37/origin.git" \
-  && git push -q origin main main:release && git commit -q --allow-empty -m next && git push -q origin main ) >/dev/null 2>&1
+  && git push -q origin main main:release main:stable && git commit -q --allow-empty -m next && git push -q origin main ) >/dev/null 2>&1
 F37BASE="$(git -C "$F37/origin.git" rev-parse release 2>/dev/null)"; F37HEAD="$(git -C "$F37/kit" rev-parse HEAD)"
 # shellcheck disable=SC2016
 printf '#!/bin/sh\n[ "$1" = api ] && printf "%%b" "$GH_OUT"\nexit 0\n' > "$F37/shims/gh"; chmod +x "$F37/shims/gh"
-f37(){ (cd "$F37/kit" && env PATH="$F37/shims:${F02SYS:-/usr/bin:/bin:/usr/sbin:/sbin}" RELEASE_GH=gh GH_OUT="$(f07ok)" \
+# shellcheck disable=SC2086  # F37ENV is "" or one NAME=value word
+f37(){ (cd "$F37/kit" && env ${F37ENV:-} PATH="$F37/shims:${F02SYS:-/usr/bin:/bin:/usr/sbin:/sbin}" RELEASE_GH=gh GH_OUT="$(f07ok)" \
           "$BASH" scripts/release.sh "$@" --yes --no-gh --skip-e2e >"$F37/out" 2>&1); F37RC=$?; }
 f37 rc 99.0.0
 [ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37BASE" ] \
-  && ok "F37: an RC leaves the release branch where it was" || no "F37: RC (rc=$F37RC) or release moved: $(tail -3 "$F37/out")"
+  && [ "$(git -C "$F37/origin.git" rev-parse stable)" = "$F37BASE" ] \
+  && ok "F37: an RC leaves the release and stable branches where they were" || no "F37: RC (rc=$F37RC) or a branch moved: $(tail -3 "$F37/out")"
 # release diverged (not an ancestor of the tagged commit): stop before tagging anything
 F37SIDE="$(git -C "$F37/kit" commit-tree -m side "$F37BASE^{tree}" -p "$F37BASE")"
 git -C "$F37/kit" push -q -f origin "$F37SIDE:refs/heads/release" >/dev/null 2>&1
@@ -834,10 +836,29 @@ f37 final 99.0.0
 [ "$F37RC" -ne 0 ] && grep -q 'fast-forward' "$F37/out" && ! git -C "$F37/origin.git" rev-parse -q --verify refs/tags/v99.0.0 >/dev/null \
   && ok "F37: a release branch that cannot fast-forward stops the final before any tag" || no "F37: diverged release (rc=$F37RC): $(tail -3 "$F37/out")"
 git -C "$F37/kit" push -q -f origin "$F37BASE:refs/heads/release" >/dev/null 2>&1
+# stable diverged: the same stop, nothing tagged
+git -C "$F37/kit" push -q -f origin "$F37SIDE:refs/heads/stable" >/dev/null 2>&1
+f37 final 99.0.0
+[ "$F37RC" -ne 0 ] && grep -q 'origin/stable.*fast-forward' "$F37/out" && ! git -C "$F37/origin.git" rev-parse -q --verify refs/tags/v99.0.0 >/dev/null \
+  && ok "F37: a stable branch that cannot fast-forward stops the final before any tag" || no "F37: diverged stable (rc=$F37RC): $(tail -3 "$F37/out")"
+git -C "$F37/kit" push -q -f origin "$F37BASE:refs/heads/stable" >/dev/null 2>&1
 f37 final 99.0.0
 [ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37HEAD" ] \
+  && [ "$(git -C "$F37/origin.git" rev-parse stable)" = "$F37HEAD" ] \
   && [ "$(git -C "$F37/origin.git" rev-parse 'v99.0.0^{commit}')" = "$F37HEAD" ] \
-  && ok "F37: the final tags the RC commit and fast-forwards release to it" || no "F37: final (rc=$F37RC): $(tail -3 "$F37/out")"
+  && ok "F37: the final tags the RC commit and fast-forwards release and stable to it" || no "F37: final (rc=$F37RC): $(tail -3 "$F37/out")"
+# The directory review holds release (RELEASE_BRANCH=) while stable keeps moving; STABLE_BRANCH= skips
+# stable. Replay the final from the start: tag and both branches back.
+f37reset(){ git -C "$F37/kit" tag -d v99.0.0 >/dev/null 2>&1; git -C "$F37/kit" push -q origin :refs/tags/v99.0.0 >/dev/null 2>&1
+            git -C "$F37/kit" push -q -f origin "$F37BASE:refs/heads/release" "$F37BASE:refs/heads/stable" >/dev/null 2>&1; }
+f37reset; F37ENV="RELEASE_BRANCH=" f37 final 99.0.0
+[ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37BASE" ] \
+  && [ "$(git -C "$F37/origin.git" rev-parse stable)" = "$F37HEAD" ] \
+  && ok "F37: RELEASE_BRANCH= holds release and still fast-forwards stable" || no "F37: RELEASE_BRANCH= (rc=$F37RC): $(tail -3 "$F37/out")"
+f37reset; F37ENV="STABLE_BRANCH=" f37 final 99.0.0
+[ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse stable)" = "$F37BASE" ] \
+  && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37HEAD" ] \
+  && ok "F37: STABLE_BRANCH= leaves stable alone" || no "F37: STABLE_BRANCH= (rc=$F37RC): $(tail -3 "$F37/out")"
 rm -rf "$F37"
 
 echo "-- F25: upgrade notes reach the consumer (release gate, bootstrap --check, install re-run) --"
@@ -1818,17 +1839,37 @@ grep -q 'bootstrap.sh --check' <<<"$R02K" && grep -q 'Do not update it yourself'
 # and no script (the directory takes those only from Verified organizations; the edit check is the
 # kit's, wired by install.sh --with-edit-hook), no links (the directory refuses them); the root
 # keeps only the marketplace.
-R17W="$(printf '%s\n' .claude-plugin/icon.png .claude-plugin/plugin.json LICENSE README.md; \
+R17W="$(printf '%s\n' .claude-plugin/icon.png .claude-plugin/plugin.json plugin.json LICENSE README.md; \
   for d in $R02D; do printf 'skills/%s/SKILL.md\n' "$d"; done)"
 R17G="$(cd "$KIT_SRC/plugin" && find . \( -type f -o -type l \) ! -name .DS_Store | sed 's|^\./||' | LC_ALL=C sort)"
 [ "$R17G" = "$(LC_ALL=C sort <<<"$R17W")" ] && [ -z "$(find "$KIT_SRC/plugin" -type l)" ] \
-  && ok "R17: the plugin folder holds the Claude manifest, icon, skills, README and LICENSE — no hook, no script, no links" \
+  && ok "R17: the plugin folder holds the Claude and Agent Plugins manifests, icon, skills, README and LICENSE — no hook, no script, no links" \
   || no "R17: plugin folder contents: $(tr '\n' ' ' <<<"$R17G")"
 cmp -s "$KIT_SRC/LICENSE" "$KIT_SRC/plugin/LICENSE" \
   && ok "R17: plugin/LICENSE is the kit's LICENSE" || no "R17: plugin/LICENSE differs from LICENSE"
 [ "$(find "$KIT_SRC/.claude-plugin" -mindepth 1 ! -name .DS_Store -exec basename {} \; | tr '\n' ' ')" = "marketplace.json " ] && [ ! -e "$KIT_SRC/skills" ] && [ ! -e "$KIT_SRC/.codex-plugin" ] \
   && ok "R17: the repo root keeps only the marketplace; no plugin manifest or skills outside plugin/" \
   || no "R17: plugin files left at the repo root"
+# R20: plugin/plugin.json is an Agent Plugins 1.0 manifest (VS Code, Copilot CLI and app, Cursor). Its
+# schema is closed and CI has no network, so the rules are checked here: the two required fields,
+# the name pattern, only the spec's fields, and the same name, version and description as the
+# Claude manifest, so the hosts cannot drift apart. Skills sit one level under skills/, as the spec reads them.
+python3 - "$KIT_SRC" <<'PY' && ok "R20: plugin/plugin.json is a valid Agent Plugins 1.0 manifest and matches the Claude manifest" || no "R20: plugin/plugin.json wrong"
+import json, os, re, sys
+root = sys.argv[1]
+a = json.load(open(os.path.join(root, "plugin/plugin.json")))
+c = json.load(open(os.path.join(root, "plugin/.claude-plugin/plugin.json")))
+assert a.get("$schema") == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", a.get("$schema")
+assert re.fullmatch(r"(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", a["name"]) and len(a["name"]) <= 64
+allowed = {"$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
+assert set(a) <= allowed, set(a) - allowed
+assert set(a.get("author") or {}) <= {"name", "email", "url"}
+assert all(isinstance(k, str) for k in a.get("keywords") or [])
+for k in ("name", "version", "description", "author", "homepage", "repository", "license", "keywords"):
+    assert a.get(k) == c.get(k), k
+skills = sorted(d for d in os.listdir(os.path.join(root, "plugin/skills")) if os.path.isfile(os.path.join(root, "plugin/skills", d, "SKILL.md")))
+assert len(skills) == 5, skills
+PY
 grep -rhiE '(curl|wget|git clone|bootstrap\.sh v)[^`]*\| *(ba)?sh|bootstrap\.sh (<tag>|v[0-9])' "$KIT_SRC"/plugin/skills/*/SKILL.md >/dev/null \
   && no "R02: a skill pipes a download into a shell" || ok "R02: no skill pipes a download into a shell"
 if have claude; then

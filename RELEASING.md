@@ -145,6 +145,13 @@ that `release` can fast-forward **before** it tags anything; if someone moved it
 with nothing pushed. A fork without a `release` branch is told so and releases as before
 (`RELEASE_BRANCH=` turns the step off). By hand: `git push origin ${VER}^{commit}:refs/heads/release`.
 
+It fast-forwards the **`stable` branch** the same way. `stable` is the users' channel: the VS Code
+install link and the documented `#stable` / `--ref stable` commands install from it, and hosts update
+by pulling it, so users get releases only, never unreleased `main`. It is independent of `release`:
+while the Claude directory review holds `release` (`RELEASE_BRANCH=`), `stable` still moves.
+`STABLE_BRANCH=` turns it off. After the push the script reads origin back and prints the repair
+command if the branch did not land. By hand: `git push origin ${VER}^{commit}:refs/heads/stable`.
+
 **The directory's plugin path is `plugin/` (R17).** The plugin lives in that folder so the
 directory's checks read the plugin, not the whole kit. A submission's repository and path are fixed,
 so a listing submitted with the repository root as its path cannot be moved: the folder needs a
@@ -193,9 +200,10 @@ gh api repos/OWNER/REPO/rulesets/$ID \
 If you drop a job instead, also drop it from `release.sh`'s gate: `RELEASE_REQUIRED_CHECKS`.
 Tags are not protected by default; only maintainers should push `v*` tags.
 
-For the `release` branch, [`.github/rulesets/release.json`](.github/rulesets/release.json): no
-deletion, fast-forward only, and only repo admins may update it (the admin bypass is how
-`release.sh final` moves it). The bypass does not skip fast-forward: `release` only moves forward.
+For the `release` and `stable` branches, [`.github/rulesets/release.json`](.github/rulesets/release.json): no
+deletion, fast-forward only, and only repo admins may update them (the admin bypass is how
+`release.sh final` moves them). The bypass does not skip fast-forward: both only move forward.
+A repo that applied the ruleset before `stable` existed updates it with `gh api -X PUT repos/OWNER/REPO/rulesets/$ID --input .github/rulesets/release.json`.
 ```sh
 gh api -X POST repos/OWNER/REPO/rulesets --input .github/rulesets/release.json
 ```

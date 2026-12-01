@@ -4,6 +4,14 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
+## 2026-12-01 — R20: plugin updates through a `stable` branch
+
+The VS Code install link followed `main`, so plugin updates delivered unreleased work. After research into each host's update mechanism and a Fable cross-check, a `stable` branch that only release tags move was chosen over pinning the marketplace entry by tag and sha (details on the R20 card). `stable` was created at v1.23.0; `release.sh final` now moves it independently of `release`, so the pending directory review is untouched. A skill-side "plugin is behind" note is planned for the next release.
+
+## 2026-12-01 — R21 and R22 added: lean vendored copy, local-only install, Homebrew tap
+
+The user asked whether everything but the report should be gitignored in a scanned project, and whether brew or npm would make installing easier. Scan artifacts are already gitignored by `scan.sh`; the vendored kit, skills and config stay committed by default, because the team, the hooks and CI share one pinned version. The question found two real gaps, now **R21**: the vendored copy carries `tests/`, `docs/` and `landing/` (more than half of ~2.2 MB) that no consumer runs, and there is no way to try the kit without a committed trace (`install.sh --local`, through `.git/info/exclude`). **R22** is a Homebrew tap that installs the kit and its scanners and vendors the pinned lean copy with `init`. npm was considered and not taken: a `postinstall` channel contradicts the kit's supply-chain advice. Order slot 8h, after R20.
+
 ## 2026-11-30 — R20 added as a priority: Agent Plugins 1.0 (Copilot, Cursor); channel review
 
 The user made Agent Plugins 1.0 a priority item. It is a vendor-neutral manifest (a root `plugin.json`) that VS Code, Copilot CLI and app, and Cursor read. One file next to the R17 plugin folder opens the awesome-copilot and Cursor Marketplace listings, with the five skills unchanged. R20 is the next development item after the R13c PR, ahead of F18 and F19b (order slot 8g). A channel review ranked the other listings: a GitHub Action, pre-commit, Gemini/Antigravity, Kiro and an MCP server. They are recorded on the R20 card and get cards only on request.

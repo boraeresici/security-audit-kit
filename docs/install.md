@@ -1,6 +1,6 @@
 # Install, update and platforms
 
-Other install paths, making the skills visible, the skills in Codex, the Skills CLI, the pre-commit framework, updates, reachability, platform notes and requirements. Start with the [README](../README.md).
+Other install paths, making the skills visible, the skills in Codex, the skills in GitHub Copilot and Cursor, the Skills CLI, the pre-commit framework, updates, reachability, platform notes and requirements. Start with the [README](../README.md).
 
 ## Other ways to install
 
@@ -67,11 +67,12 @@ Codex reads the same plugin, so the skills install there with no separate packag
 terminal:
 
 ```bash
-codex plugin marketplace add boraeresici/security-audit-kit --ref v1.23.0
+codex plugin marketplace add boraeresici/security-audit-kit --ref stable
 codex plugin add security-audit-kit@security-audit-kit
 ```
 
-`--ref` pins a release; without it Codex follows the default branch. A local checkout works in
+`--ref stable` follows releases only; `--ref v1.23.0` freezes one release; without `--ref` Codex follows
+the default branch, `main`. See [updates](#updates). A local checkout works in
 place of `boraeresici/security-audit-kit`. Start a new Codex session afterwards. The skills load as
 `security-audit-kit:sec-triage`, `security-audit-kit:sec-audit`, and so on, the same names as in
 Claude Code. Undo: `codex plugin remove security-audit-kit@security-audit-kit`, then
@@ -92,6 +93,66 @@ built by `scripts/build_codex_zip.py` (the manifest, the icon and the skills; no
 directory refuses); submitting it is the maintainer's step in [RELEASING.md](../RELEASING.md). Installed
 from the repo, Codex caches the plugin folder (`plugin/`: the manifests, the icon, the skills, the
 hook and the licence), not the scanner or the docs.
+
+## The skills in GitHub Copilot and Cursor
+
+The plugin folder also carries an [Agent Plugins 1.0](https://agent-plugins.org/) manifest,
+`plugin/plugin.json`. VS Code, Copilot CLI, the Copilot app and Cursor read it. The five skills are the
+same files, with the same scanner contract: they use the repo's vendored `scan.sh` and never download
+one.
+
+- **Copilot CLI:**
+  - Add the marketplace on the `stable` channel with
+    `copilot plugin marketplace add boraeresici/security-audit-kit#stable` (it reads
+    `.claude-plugin/marketplace.json`), then `copilot plugin install security-audit-kit@security-audit-kit`.
+  - `copilot plugin install boraeresici/security-audit-kit:plugin` also works, but follows `main`.
+  - `copilot plugin list` shows it.
+- **VS Code (Copilot Chat):**
+  - Turn on `chat.plugins.enabled` and sign in to Copilot.
+  - One click: [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit). The link opens VS Code, which asks you to confirm the install; it installs
+    from the `stable` branch, which only moves to release tags.
+  - Or run *Chat: Install Plugin from Source* with the repository URL or a local checkout's `plugin/`
+    folder.
+  - The skills appear under the plugin in *Chat: Open Customizations* and in the `/` menu.
+- **Cursor:**
+  - Install from the Cursor Marketplace once it is listed.
+  - For a local copy, put the `plugin/` folder (not a symlink to it) under
+    `~/.cursor/plugins/local/security-audit-kit` and reload the window.
+
+These steps come from each host's documentation (read 2026-11-30). The manifest is checked against
+the Agent Plugins 1.0 schema in e2e, and `claude plugin validate` still passes with it in the folder.
+**Tested:** the VS Code one-click install (VS Code 1.140, 2026-12-01), first from `main` and then,
+after an uninstall, from `#stable`: the plugin page opens and the five skills appear in the `/` menu. Copilot CLI and Cursor are still the hosts' documented paths, not
+tested ones.
+
+## Updates
+
+Hosts update a plugin by pulling the branch it was installed from, so the channel you install from
+decides what you get:
+
+| Ref | What you get | Updates |
+|---|---|---|
+| `#stable` (VS Code link, the commands above) | The latest release. `stable` moves only when a release is tagged, by fast-forward | Yes |
+| `#v1.23.0` | That release, frozen | Never; reinstall with a new tag |
+| none (`owner/repo`) | `main`, the development line, including unreleased work | Yes, to every merge |
+
+How each host updates:
+- **Claude Code:** `/plugin` → Installed → Update, or `claude plugin update security-audit-kit@security-audit-kit`.
+  Auto-update is off for third-party marketplaces; turn it on in `/plugin` → Marketplaces.
+- **VS Code:** *Chat: Update Plugins*, or the Update action in *Chat: Open Customizations* → Plugins.
+  Background checks run about every 24 hours unless `extensions.autoUpdate` is off (and not on
+  metered connections). If an update does not apply, uninstall and install again.
+- **Copilot CLI:** `copilot plugin update security-audit-kit` (or `--all`); `copilot plugin marketplace update`.
+- **Codex:** Git marketplaces are upgraded when Codex starts; `codex plugin marketplace upgrade` does it now.
+- **Cursor:** follows the branch the listing tracks.
+
+**Moving an existing install to `stable`:** an install made from `owner/repo` (no ref) stays on
+`main`; hosts treat a marketplace with a different ref as a different one, so it does not switch by
+itself. Remove the plugin and its marketplace, then install again with `#stable` (in VS Code, uninstall
+it and use the link above).
+
+The vendored scanner is separate: the skills run `bootstrap.sh --check` and tell you when the repo's
+pinned copy is behind; updating it stays the team's decision ([Detecting & applying updates](#detecting--applying-updates)).
 
 ## The skills with the Skills CLI
 

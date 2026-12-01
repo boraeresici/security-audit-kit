@@ -41,7 +41,7 @@ dimensions, and a missing one is skipped out loud ([Requirements](docs/install.m
 |---|---|
 | **Scans** (`scan.sh`) | secrets (gitleaks), SAST (semgrep, stack-aware), dependency CVE (pip-audit, npm/pnpm/yarn), IaC (checkov), container/fs (trivy), SBOM (syft). Optional: multi-ecosystem CVE (`osv`), malicious/typosquat packages (`guarddog`), GitHub Actions (`zizmor`), and a pre-install package check (`pkgcheck`, also as an agent hook) |
 | **Gate** | pre-commit and pre-push hooks. Each run ends with one closing summary: per dimension `pass`, `findings`, `error`, `skipped`, `indeterminate` or `not_applicable`, plus `summary.json` |
-| **Judgment** (skills for Claude Code and Codex) | `/sec-triage` (real or false positive, then a fix or a proposed allowlist entry), `/sec-sast-deep` (authz/IDOR, business logic), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (all of it, gated on what the repo has). Also as a [Claude Code plugin](#install-the-skills-as-a-claude-code-plugin) |
+| **Judgment** (skills for Claude Code, Codex, GitHub Copilot and Cursor) | `/sec-triage` (real or false positive, then a fix or a proposed allowlist entry), `/sec-sast-deep` (authz/IDOR, business logic), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (all of it, gated on what the repo has). Also as a [Claude Code plugin](#install-the-skills-as-a-claude-code-plugin) |
 | **Trust** | tools pinned by version and image digest, a `CHECKSUMS` manifest checked before every push, scanners read the repo read-only, no telemetry. What leaves the machine: [docs/data-flow.md](docs/data-flow.md) |
 
 
@@ -62,7 +62,7 @@ dimensions, and a missing one is skipped out loud ([Requirements](docs/install.m
 ```mermaid
 flowchart LR
     BS["bootstrap.sh vX.Y.Z<br/>vendors the kit, pinned<br/>+ install.sh"]
-    PLG["plugin: Claude Code · Codex<br/>the five skills"]
+    PLG["plugin: Claude Code · Codex · Copilot · Cursor<br/>the five skills"]
     subgraph REPO["your repo"]
       HK[".git/security-audit-hooks/<br/>pre-commit · pre-push<br/>check the kit first"]
       CONF[".security-audit.conf<br/>read as data"]
@@ -93,7 +93,7 @@ flowchart LR
 - **The scanner is vendored and pinned.** `bootstrap.sh` puts the kit in `tools/security-audit-kit/`
   with its `CHECKSUMS`; every hook wrapper checks the kit against the manifest recorded at install
   before it runs anything, so a branch cannot change what judges it.
-- **The plugin carries the skills, never the scanner or a hook.** In Claude Code or Codex the skills
+- **The plugin carries the skills, never the scanner or a hook.** In Claude Code, Codex, Copilot or Cursor the skills
   drive the repo's own vendored `scan.sh`. The optional edit check (`scan.sh edit` on a file the agent
   just changed) is the kit's, wired with `install.sh --with-edit-hook`; without the plugin, `install.sh` copies the skills into `.claude/skills/`.
 - **One record per run.** `summary.json` says what each dimension did; with `SARIF=1` the tools' SARIF
@@ -177,12 +177,12 @@ The scanner they drive stays vendored in your repo and pinned, so install both:
 
 Inside a Claude Code session (these are slash commands, not shell commands):
 ```text
-/plugin marketplace add boraeresici/security-audit-kit
+/plugin marketplace add boraeresici/security-audit-kit#stable
 /plugin install security-audit-kit@security-audit-kit
 ```
 or from a terminal:
 ```bash
-claude plugin marketplace add boraeresici/security-audit-kit
+claude plugin marketplace add boraeresici/security-audit-kit#stable
 claude plugin install security-audit-kit@security-audit-kit
 ```
 A local checkout works in place of `boraeresici/security-audit-kit`. Give its absolute path, or a
@@ -194,9 +194,10 @@ A session loads plugins when it starts. After installing from a terminal, open a
 conversation. In the VS Code extension, run **Developer: Reload Window** from the Command Palette
 (`Cmd/Ctrl+Shift+P`) first, then type `/security-audit-kit:` to see the five skills.
 
-- **Pin a release:** `/plugin marketplace add boraeresici/security-audit-kit#v1.23.0`. The
-  plugin's `version` follows the kit's releases. Updates are manual (`/plugin` → Installed → Update)
-  unless you turn on auto-update for this marketplace.
+- **Channels:** `#stable` follows releases only: it moves to each release tag, never to unreleased
+  work. `#v1.23.0` freezes one release (no updates). Without a ref you get `main`, the development
+  line. Updates are manual (`/plugin` → Installed → Update) unless you turn on auto-update for this
+  marketplace in `/plugin` → Marketplaces. See [updates](docs/install.md#updates).
 - **Vendor the scanner without a second copy of the skills:** `bash bootstrap.sh <tag> --no-skills`
   (or `bash tools/security-audit-kit/install.sh --no-skills` on a repo that has the kit). This
   wires the hooks and the config, and removes the skill copies an earlier install left, but only
@@ -207,6 +208,10 @@ conversation. In the VS Code extension, run **Developer: Reload Window** from th
   `/security-audit-kit:sec-audit`, and so on.
 - **Codex:** the same plugin installs there with `codex plugin marketplace add` and
   `codex plugin add`; see [the skills in Codex](docs/install.md#the-skills-in-codex).
+- **GitHub Copilot and Cursor:** the plugin folder also carries an Agent Plugins 1.0 manifest
+  (`plugin/plugin.json`), which VS Code, Copilot CLI and Cursor read; see
+  [the skills in GitHub Copilot and Cursor](docs/install.md#the-skills-in-github-copilot-and-cursor).
+  In VS Code (with `chat.plugins.enabled` on): [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
 - **What the plugin never does:** it never downloads the scanner, never edits hooks or
   `.security-audit.conf`, and never runs its own copy of `scan.sh`. A skill that finds no vendored
   scanner says so and tells you how to add it.

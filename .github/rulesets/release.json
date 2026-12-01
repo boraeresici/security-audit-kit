@@ -2,7 +2,7 @@
   "name": "release-protection",
   "target": "branch",
   "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["refs/heads/release"], "exclude": [] } },
+  "conditions": { "ref_name": { "include": ["refs/heads/release", "refs/heads/stable"], "exclude": [] } },
   "rules": [
     { "type": "deletion" },
     { "type": "non_fast_forward" },

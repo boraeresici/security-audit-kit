@@ -15,6 +15,19 @@ All notable changes to this project are documented here. The format is based on
   modified, untracked or ignored. Same request checks as R13b; every write is integrity-checked
   and refused when the file is reached through a symlink or does not validate. A decision still
   never changes the gate. Unit tests, e2e and a real browser submit cover it.
+- **Agent Plugins 1.0 manifest (R20).** `plugin/plugin.json` lets VS Code, Copilot CLI, the
+  Copilot app and Cursor load the five skills from the same plugin folder, unchanged. `release.sh`
+  holds its version with the other manifests; e2e checks it against the 1.0 schema's rules and
+  keeps its name, version and description equal to the Claude manifest's. The Codex ZIP is
+  unchanged. Install paths: docs/install.md, including a one-click "Install in VS Code" link
+  (tested in VS Code 1.140), also in the README.
+- **A `stable` branch for plugin installs.** Hosts update a plugin by pulling the branch it was
+  installed from, so an install from `owner/repo` followed unreleased `main`. `stable` moves only to
+  release tags: `release.sh final` fast-forwards it (`STABLE_BRANCH`, independent of `RELEASE_BRANCH`,
+  so it moves while the directory review holds `release`), checks before tagging that it can, and reads
+  origin back after the push. The VS Code link and the documented Claude Code, Copilot CLI and Codex
+  commands now name `#stable` / `--ref stable`; docs/install.md has an Updates section per host. The
+  `release` ruleset also covers `stable`.
 
 ### Fixed
 - `scan.sh decide` passes git's `user.name` as one `--owner=<name>` argument, so a name that
