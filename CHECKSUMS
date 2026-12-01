@@ -49,7 +49,7 @@ fb35d5efa213a81d4f13805adbf6be0d89d2a5091920a8303d7b5ec1a6ce7b6b  exclusions.exa
 bdc12c5874730094971d30f769650e76348880afaca2127004492177d5ec0150  herdr/security-audit-kit/mods/security-audit-kit/main.js
 b82c45a83bca4651e9e03377124cfddacff0a53f13cfd8e95f9af5b7cf0cdfce  herdr/security-audit-kit/mods/security-audit-kit/mod.json
 a419101edc51c14dba7365b02e895db931daf456b7d9a73f3b4519e72f014fd1  herdr/security-audit-kit/mods/security-audit-kit/shield.svg
-757c67b023dd0f56b1ef42c19f1d759dd08c4bc88a099edff0af28ff4c5c13b1  herdr/security-audit-kit/preview.png
+b49a36af900aad79cde2ea787a5024a9410c07e461002cb94b3db148ac36d230  herdr/security-audit-kit/preview.png
 434aa01c75ce0b49841a5da07cee2f9dfa831262081873fd2c9f8413402ad477  herdr/tui-plugin/herdr-plugin.toml
 49c6c96f69bb2b8316876c7bf5dd3a18bca83f637b39df6b5ac1673f250503c7  herdr/tui-plugin/sak
 777eab2e9160d04a7166247e6e1217a565147a9ae0eea931a4308c54ab9a6272  hooks/post-edit-check.sh
