@@ -156,7 +156,9 @@ to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/se
 **Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
 was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
 (`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
-palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). *Check for updates*
+palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With findings, *Send to … for triage* types a
+triage request into an idle agent in the same space (or starts one in a new tab with it); nothing is
+sent until you click. *Check for updates*
 shows the repo's pinned kit version against the latest release (the kit's own `bootstrap.sh
 --check`, on click or once a day); *Update…* opens a tab with the upgrade notes and the exact
 `bootstrap.sh <tag> --expect=<sha>` command to run yourself. With a kit older

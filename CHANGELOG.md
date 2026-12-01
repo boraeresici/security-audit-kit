@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format is based on
 - `bootstrap.sh --check` ends with the exact update command, `bootstrap.sh <tag> --expect=<commit>`
   (the tag's commit from the fetch it already makes), and what follows: review the diff, commit,
   teammates re-run `install.sh`. It still changes nothing.
+- **Send to agent from the Herdr panel (R19b).** With findings, one click types a fixed triage request
+  into an idle agent in the same space (Claude Code, Codex, …) and focuses it, or starts an installed
+  agent in a new tab with the request as its first task. Never automatic, never into a working agent.
 - **Homebrew formula and the `security-audit-kit` command (R22).** `bin/security-audit-kit` is a
   launcher: `init` vendors the installed release pinned with `--expect=<its commit>`, `check` runs the
   repo's own `bootstrap.sh --check`, and `scan …` runs the repo's own `scan.sh`, so the brewed version

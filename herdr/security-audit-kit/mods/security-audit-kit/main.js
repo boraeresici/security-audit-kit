@@ -4,7 +4,7 @@
 // commands a person would type, in a terminal they can see.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home, window } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home, window, agents, knownAgents, hc } from "herdr";
 
 const KIT = "tools/security-audit-kit/scan.sh";
 const RECORD = "docs/security/scan-findings";
@@ -14,6 +14,9 @@ const UI = "tools/security-audit-kit/lib/ui_server.py";
 // CHANGELOG fetch). The update itself is never run from here: Update… opens a tab with the notes and
 // the exact pinned command.
 const BOOT = "tools/security-audit-kit/bootstrap.sh";
+// R19b: what "Send to agent" types. Plain words, so it works whether the skills come from the plugin
+// (security-audit-kit:sec-triage) or from the repo's .claude/skills (sec-triage), in any agent.
+const TRIAGE = "Triage the latest security scan of this repo with the sec-triage skill (record: docs/security/scan-findings/summary.json).";
 const DAY = 24 * 60 * 60 * 1000;
 // This panel's own version, held by release.sh with the kit's manifests.
 const VERSION = "1.25.0";
@@ -105,6 +108,7 @@ export default class SecurityAuditKit extends View {
         else if (c === "refresh") this.reload(cx);
         else if (c === "check-updates") this.checkUpdates(cx);
         else if (c === "update") this.openUpdate();
+        else if (c === "send-to-agent") this.sendToAgent(cx);
         cx.notify();
       }
     });
@@ -199,6 +203,39 @@ export default class SecurityAuditKit extends View {
       this.upd = u;
       saveUpdate(root, u);
       cx.notify();
+    });
+  }
+
+  // The agent to hand the triage to: one in the shown space, the focused or most recently active.
+  targetAgent() {
+    const space = spaces().find((s) => s.active)?.id;
+    const here = agents().filter((a) => a.space === space);
+    here.sort((a, b) => (b.focused - a.focused) || (b.seq - a.seq));
+    return here[0] ?? null;
+  }
+
+  // Send to agent (R19b): only on a click. An agent in this space gets the triage request typed
+  // into it (not while it is working) and takes focus; with none, an installed agent starts in a new
+  // tab in the repo with the request as its first task.
+  sendToAgent(cx) {
+    if (this.state !== "ready" || !this.summary) return;
+    const a = this.targetAgent();
+    if (a) {
+      if (a.status === "working") return;
+      cx.spawn(async () => {
+        try { await hc(["send", a.address, TRIAGE]); run("agent.focus", { terminal: a.address }); } catch { /* the agent is gone */ }
+      });
+      return;
+    }
+    const root = this.root, on = this.loc?.on ?? null, space = this.loc?.space ?? undefined;
+    cx.spawn(async () => {
+      let pick = null;
+      try {
+        const known = await knownAgents({ on });
+        pick = known.find((k) => k.installed && k.key === "claude") ?? known.find((k) => k.installed && k.agent) ?? null;
+      } catch { pick = null; }
+      if (!pick || root !== this.root) return;
+      run("tab.new", { name: "security triage", folder: root, space, argv: pick.run, task: TRIAGE });
     });
   }
 
@@ -303,7 +340,14 @@ export default class SecurityAuditKit extends View {
       if (this.hasUi === false) body.push(div().text_size(11).text_color(t.working).child(this.report
         ? `This repo's kit is older than 1.23 (no live view): Open report opens ${this.report.split("/").pop()}.`
         : "No report yet. Scan all writes one (this repo's kit is older than 1.23, so there is no live view)."));
-      body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage stays in your agent: /sec-triage."));
+      if (s) {
+        const v = verdict(s), a = this.targetAgent();
+        if (v.level !== "success") {
+          const label = a ? (a.status === "working" ? `${a.program?.name ?? "Agent"} is working…` : `Send to ${a.program?.name ?? "agent"} for triage`) : "Start triage in an agent";
+          body.push(h_flex().child(this.button(t, "send-to-agent", label, (cx) => this.sendToAgent(cx), true, a?.status === "working")));
+        }
+      }
+      body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage happens in your agent: nothing is sent until you click."));
       body.push(this.updateRow(t));
     } else {
       body.push(div().text_color(t.muted).child("Looking for the repo…"));

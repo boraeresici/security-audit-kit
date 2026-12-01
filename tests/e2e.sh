@@ -2013,8 +2013,12 @@ for e in m.get("palette", []):
         or cmd.startswith("security-audit-kit.") and cmd.split(".", 1)[1] in handled, e
 assert 'const KIT = "tools/security-audit-kit/scan.sh";' in js
 assert 'const UI = "tools/security-audit-kit/lib/ui_server.py";' in js and "if (this.hasUi) {" in js   # `ui` only on a kit that has it (1.23+)
-for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile", "hc("):
+for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile"):
     assert bad not in js, bad
+# R19b: the only hc call types the fixed triage request into an agent; a new agent tab gets it as task.
+assert re.findall(r'\bhc\((\[[^\]]*\])', js) == ['["send", a.address, TRIAGE]'], re.findall(r'\bhc\((\[[^\]]*\])', js)
+assert re.search(r'^const TRIAGE = "[^"`$]+";$', js, re.M) and "argv: pick.run, task: TRIAGE" in js
+assert 'if (a.status === "working") return;' in js   # never typed into an agent that is working
 assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls", "bash"}, re.findall(r'exec\("([^"]+)"', js)
 # R19c: bash runs only the repo's own bootstrap.sh --check (read-only); no tag is ever passed to it.
 assert re.findall(r'exec\("bash", (\[[^\]]*\])', js) == ['[`${root}/${BOOT}`, "--check"]'], re.findall(r'exec\("bash", (\[[^\]]*\])', js)
