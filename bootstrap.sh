@@ -40,8 +40,8 @@ for a in "$@"; do
     --allow-ref-change) ALLOW_REF_CHANGE=1 ;;
     --expect=*) EXPECT_SHA="${a#--expect=}" ;;
     --channel=*) CHANNEL="${a#--channel=}" ;;
-    --no-skills|--with-skills|--skills-only|--with-agent-hook) INSTALL_ARGS+=("$a") ;;
-    -*) echo "unknown flag: $a (--scan | --check [--channel=stable|rc] | --expect=<sha> | --allow-ref-change | install: --no-skills --with-skills --skills-only --with-agent-hook)"; exit 2 ;;
+    --no-skills|--with-skills|--skills-only|--with-agent-hook|--local|--shared) INSTALL_ARGS+=("$a") ;;
+    -*) echo "unknown flag: $a (--scan | --check [--channel=stable|rc] | --expect=<sha> | --allow-ref-change | install: --no-skills --with-skills --skills-only --with-agent-hook --local --shared)"; exit 2 ;;
     *) REF_ARG="$a" ;;
   esac
 done

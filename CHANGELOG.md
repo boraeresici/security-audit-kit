@@ -13,6 +13,13 @@ All notable changes to this project are documented here. The format is based on
   the upgrade. As after every upgrade, teammates re-run `bash tools/security-audit-kit/install.sh`
   so their hooks record the new manifest.
 
+### Added
+- **`install.sh --local` (R21b).** Keeps an install out of the team's git: the kit's paths (the
+  vendored kit, the copied skills, the config, the scan record, `decisions.json`) go into
+  `.git/info/exclude` between marker lines, never `.gitignore`. Hooks run in this clone only. The
+  choice is kept by later installs; `--shared` takes the block out, `--uninstall` removes it and
+  restores the file byte for byte. `bootstrap.sh <tag> --local` passes it through.
+
 ### Changed
 - **Lean vendored copy (R21a).** `lib/vendor-exclude` lists the development paths a consumer never
   runs (`tests/`, `landing/`, `scripts/`, `docs/reviews/`, `docs/compare/`, `docs/assets/`,
