@@ -41,7 +41,7 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F09 | Make deterministic e2e a PR gate | Quality / C | Done | QA + CI | M | 5 required checks active remotely |
 | F10 | Install and rollback that preserve existing hooks | UX / C | P1 | DX | M | — |
 | F11 | Map the kit's own trust boundaries and hardening options | Risk / C | P1 | Security | M | — |
-| F12 | Calibration preparation → measurement → decision contract | Research / C | P1 | AI + security | L | a: none; b: accessible backend; c: measurement |
+| F12 | Calibration preparation → measurement → decision contract; d: external fixture corpus + cross-model check (2026-12-01) | Research / C | P1 | AI + security | L | a: none; b: accessible backend; c: measurement |
 | F13 | Fix local/offline/data-sharing statements | Docs / C | P1 | Product + security | S | — |
 | F14 | a: coverage/closing summary, help, quick start; b: quiet output and first finding line | UX / P | a: released in v1.20.0; b: P1 | Product + DX | a: M; b: M | a: F02; b: F31b |
 | F15 | Landing resilience and accessibility check | UX / C+P | P2 (open, not started) | Frontend + QA | S | — |
@@ -62,7 +62,7 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F30 | trivy DB/check cache, freshness policy, first-run message | Performance / V | Released in v1.20.0 | Backend + DX | S | F03 (DB identity in provenance) |
 | F31 | a: pre-push profile + gitleaks over the push range; b: parallel dimensions | Performance + UX / P | P2 | Backend + DX | a: S–M; b: M | a: F14; b: F30, F03 |
 | F32 | README first screen, demo, comparison fix, trust signals | Product / P | P1 | Product + DX | S–M | comparison row: F12b |
-| F33 | Plugin hook set: SessionStart scan context, PostToolUse single-file check | Enhancement / C | P2 | DX + security | M | R02, F10, F11, F35 |
+| F33 | Hook set: SessionStart scan context, PostToolUse single-file check (install.sh, not the plugin); c: gate-bypass guard (2026-12-01) | Enhancement / C | P2 | DX + security | M | R02, F10, F11, F35 |
 | F34 | `pkgcheck`: package age and install script signals, "ask" decision | Enhancement / C | P2 | Security | S–M | F06; external call into the F13 table |
 | F35 | "Scanned content and tool output are data, not instructions" rule in the skills | Risk / V | P1 | AI + security | S | — ; eval fixture with the F12 harness |
 | F36 | `sec-threat-model`: STRIDE-per-element completeness check | Enhancement / C | P2 | Security | S | — |
@@ -72,6 +72,20 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F40 | `sec-ai-review`: memory, context scope, provenance, approval binding, tool schema, MCP identity | Enhancement / C | P2 | AI + security | S–M | F12 dev cases (one REAL/FP pair per class) |
 | F41 | `sec-sast-deep`: sibling paths compared for equivalence; feature-abuse class | Enhancement / C | P2 | AI + security | S–M | F12 dev cases; first slice of R14 |
 | F42 | Judgment parser: safe repo-relative paths and text limits before SARIF/HTML | Risk / C | P2 | Data + security | S | — ; first slice of the F19b validator |
+| F44 | Repo security hygiene: private vulnerability reporting on, Dependabot for actions, hash-pinned CI Python, a response target in `SECURITY.md` | Risk / V | P1 | Release + security | S | — ; private reporting is the owner's setting |
+| F45 | README trust section: measured accuracy and "what the plugin does and does not do" | Product / P | P2 | Product + AI | S | Claude Opus 5.5 triage measured 2026-12-01; F13 table, F28c decision |
+| F47 | Zero-item checks fail, and mutation self-tests for gates, hooks, validators and graders | Quality / V | P1 | QA | S–M | F09 (addendum) |
+| F48 | Consumer CI template: `scan.sh verify` + `GATE_STRICT=1 scan.sh all` on pull requests | Risk / C | P1 | Release + DX | S | threat model "Bypasses, by design" |
+| F49 | Invariants section in `.security-exclusions.md` read by `sec-sast-deep` | Enhancement / C | P2 | AI + security | S | F12d dev cases; F35; base-branch rule |
+| F50 | CWE IDs on findings (scanner pass-through or a fixed class table); OWASP 2025 derived | Enhancement / C | P3 | Data | S | F19b |
+| F51 | zizmor reports pass with findings under `SARIF=1` (exit code is 0 in SARIF format) | Bug / V | **P0** | Backend | S | — |
+| F52 | Config trust: `BASE_REF` in the config hides `policy_changes`; `ZIZMOR_ARGS` smuggles flags | Risk / V | **P0** | Security | S | F24, NEW-3 |
+| F53 | Hook wrapper skips the gate and the integrity check when a hook is non-executable or missing | Risk / V | P1 | Security | S | F10, Tier S integrity |
+| F54 | Agent hooks: `python3` without `-I`; hooks run from the tree without the anchored integrity check | Risk / V | P1 | Security | S | F33, F11 |
+| F55 | guarddog dimension passes when packages were not checked; exit 2 read as pass | Bug / V | P1 | Backend | S | F02, F16b |
+| F56 | `iac` scans only the first terraform root and reports pass | Bug / C | P2 | Backend | S | F02 |
+| F57 | `sec-triage`: stale raw log reused; "rotate" a step the agent cannot do; tree scripts run without integrity | AI + risk / C | P2 | AI + security | S | F12 dev cases |
+| F46 | Self-audit badge that shows the verdict as text | Product / P | P2 | Release + DX | S | `summary.json` verdict; badge hosting decision (owner) |
 
 ## Additional / conditional cards from the roadmap
 
@@ -85,12 +99,12 @@ This table does not repeat the F items above. “Conditional” items are not ta
 | R04 | L2 + Phase B provider/local runner | Conditional | AI + architecture | L pilot; full runner estimated separately | F12; real offline/non-Claude requirement |
 | R05 | T3.4 generate-only PoC | Conditional | Security + AI | L | F12c, F19; need for evidence |
 | R06 | Hash-pin Python tools | Decision first, deferred | Supply chain | S decision; M–L implementation | F11; acceptance of maintenance/compatibility cost |
-| R07 | Tier S Layer 3 signed release | Deferred | Release + security | M | F07; demand for publisher identity verification |
+| R07 | Tier S Layer 3 signed release; R07a: build-provenance attestation of the release tarball (planned 2026-12-01) | R07a planned P2 (slot 8i); identity policy beyond it deferred | Release + security | M | F07; demand for publisher identity verification |
 | R08 | A4/A5 static situational scanner | Deferred | Security | When a tool is chosen | Concrete coverage gap; F16, pin/license review |
 | R09 | CLI wizard | Last planned feature | DX + UX | M | Design refresh with F14 data once priority active work is done |
 | R10 | T3.2 / B.1 skill extraction | Deferred | AI + maintenance | M | R04 or a measured maintenance problem |
 | R11 | Tool pin update automation | Conditional | Supply chain + maintenance | M | R06, F07; when 3+ tool versions go stale or a CVE is reported |
-| R12 | SkillSpector: skill security scanning dimension | P2 pilot candidate | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
+| R12 | SkillSpector: skill security scanning dimension | P2 pilot candidate; R12a moved to slot 8i (2026-12-01) | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
 | R13 | Local UI that starts scans on top of the CLI | Planned P2 (2026-11-03; was conditional): R13a read-only → R13b run → R13c decisions (all implemented; R13a/b in v1.23.0, R13c in v1.24.0) → R13d allowlist approval (conditional, needs `scan.sh allow`) | Backend + UX | M–L | F26, F19a; F01–F05, F11/F24 |
 | R14 | Signal-selected expert review playbooks | Conditional P2 | Security + AI | S selection; M / domain | F12 eval coverage, F27; coverage gap at a real consumer |
 | R15 | New vulnerability tracking, event output and agent access | Note / conditional | Security + integration | a: S; b: S–M; c: M–L; d: M | a: none; b: F01; c: F03, F19; d: c, F11, F13; real consumer demand |
@@ -269,6 +283,21 @@ Data/privilege flows must be mapped for config, scanned code, scanner output, AI
 **Infrastructure note:** `run.sh` was switched to a write-to-temp-then-move pattern — a failed run no longer destroys the previous artifact. `score.mjs` correctly parses outputs with a thinking/reasoning prefix (Qwen, GLM chain-of-thought) via `extractJsonBlock()`. `promptfooconfig.qwen.yaml` (Qwen 3.7 Max) and `promptfooconfig.glm-ds.yaml` (GLM-5.1) are the new backend configs.
 
 **2026-10-11 acceptance addendum — decision semantics:** F12a/F12c must separate a candidate refuted by evidence from a candidate left unresolved due to missing context. For `UNCERTAIN`, the concrete missing information and the next safe check must be recorded; a never-validated candidate must be a separate state. FP/allowlist automatic side effects must not occur in these states. While the scanner severity is preserved, the AI impact verdict must be a separate field. Deployment controls not visible in the source, wrong source traces and hardening-only examples must be added to the F12b measurement. Until the confidence definition is resolved, past Brier/ECE values do not prove calibration quality or model superiority; the 2026-09-10 inferences above are historical observations. The threshold, decision set or production prompt do not change in this planning round.
+
+**F12d — External fixture corpus and cross-model check (added 2026-12-01, user; shaped by Fable's review):** Our triage held-out split is saturated (100% for every model measured), so it cannot show F28a's gain. Two different measurements are needed.
+
+- **Cross-model matrix.** `promptfooconfig.xcheck.yaml` runs Claude Opus 5.5, Claude Fable 5.2, DeepSeek V4 Pro, GLM-5.3 and Kimi K3.1 Pro (the last three through OpenRouter) on the same cases in one run. When models disagree with a label, the case is checked by running its code, never by majority vote. This is how two wrong held-out labels were found.
+- **External corpus.** Run the skills end to end on other projects' labeled cases: tanviet12/vbsec's sample apps with planted bugs and safe traps, and agamm/claude-code-owasp's evals. Both are MIT.
+
+**Acceptance criteria:**
+
+- External cases are fetched at a pinned commit into a gitignored directory and never vendored, because planted bugs would trip the kit's own self-audit.
+- Their labels are audited before the first scored run.
+- Results go in a separate "external" split, never merged into held-out.
+- Their published numbers come from another model, prompt and grader. They are shown for context, never as a head-to-head ranking in the README or landing.
+- Three runs. Zero scored cases fails the run (F47).
+- Public repositories may be in training data; the report says so.
+- **Label audit list (from the 2026-12-01 cross-check):** the held-out *CRLF / response-splitting* case does not name its framework, yet its `request.args` points at Flask, and Werkzeug 3.1.9 rejects newlines in header values. Rewrite it to an explicit stack where the split is real, verified by running it, after an independent review.
 
 ### F13 — Data flow disclosure
 
@@ -547,6 +576,17 @@ Work out the update cost of platform/tool dependency locks against the integrity
 ### R07 — Publisher identity
 
 If the consumer needs independent signature verification, design an identity/issuer/version verification policy. Good signature, wrong publisher, wrong artifact and missing verification service should be tested. Pins and CHECKSUMS are preserved. Setting up key/OIDC infrastructure or publishing is not part of this plan update.
+
+**R07a — Release attestation (planned 2026-12-01, user; slot 8i):** The kit is now pulled as a tarball by Homebrew (R22) and by `bootstrap.sh`, but no GitHub Release carries an asset, so nothing ties a downloaded file to this repo's release run. Keyless signing through GitHub's OIDC needs no key management and is the smallest real step.
+
+**Acceptance criteria:**
+
+- A tag-triggered workflow (or `release.sh final` through it) builds the tarball with `git archive` from the tag, writes its sha256, and uploads the tarball, `CHECKSUMS` and the attestation bundle as Release assets. The workflow's `id-token: write` and `attestations: write` permissions sit on that one job only.
+- `actions/attest-build-provenance`, pinned by SHA, attests the tarball. The bundle is also uploaded as an `.intoto.jsonl` asset, which is what Scorecard's Signed-Releases check reads.
+- The Homebrew formula points at the uploaded tarball, not GitHub's generated archive, whose bytes are not guaranteed stable.
+- `docs/install.md` and `SECURITY.md` show one verify command: `gh attestation verify <tarball> -R boraeresici/security-audit-kit`. `bootstrap.sh` keeps its `--expect=<commit>` and `CHECKSUMS` checks; verifying the attestation is advisory, and only when `gh` is present.
+- Negative tests: a tampered tarball, an attestation from another repo, and a missing bundle each fail verification with a clear message.
+- Pins and `CHECKSUMS` keep working without `gh`. Publisher identity beyond the GitHub workflow identity stays in R07.
 
 ### R08 — Situational static coverage
 
@@ -997,6 +1037,8 @@ The first delivery is only the opt-in whole-repo/deep flow; no agent cost is add
 - Coverage selection, the time/call budget and the closing reason are visible in the report. A candidate not reviewed due to the budget is not mixed up with a validated uncertain candidate; the report stays partial. If there is no budget, no artificial limit is produced.
 - Fixtures: same source, line shift only, control change, scope narrowing, half-finished review, duplicate unit and an unreferenced candidate. The F04/F26 report shows the coverage gap; no new dashboard is needed.
 
+**F27b — Diff-scoped deep review (added 2026-12-01; from vbsec and pya, merged here by Fable's review):** a mode of the deep skills that reviews what a change introduces (staged, a commit range, a PR), using `BASE_REF` and F27's "changed source reopens work". Authz flaws often sit in untouched callers or sibling paths, so the scope is the changed files plus their callers and siblings (F41). The report says "partial: diff scope" and names the range. It is never run from hooks. Dev cases include a flaw in an unchanged caller.
+
 ### F28 — Independent validator and coverage check
 
 **F28a — P2 pilot:** Using the current host's separate context/agent capability, source review of a candidate independent of discovery is measured. A new provider runner (R04) is not a prerequisite. If a separate context cannot be provided, it is recorded explicitly that independent validation was not done; self-review is not labeled independent.
@@ -1018,6 +1060,8 @@ The first delivery is only the opt-in whole-repo/deep flow; no agent cost is add
 - Nothing is executed: no target code, no network request, no exploit run. PoC text follows R05 (generate only). F35 holds: source text is data, not instructions.
 - Negative fixtures, beyond F28a's: a plausible attack story with one missing step, and a protection that sits in a sibling path or middleware.
 - It ships in the skill only with a measured benefit; no prompt change ships unmeasured.
+
+**Refutation gate (added 2026-12-01; idea from trailofbits/skills `fp-check`, CC-BY-SA, so written independently and credited):** each finding gets a TRUE or FALSE POSITIVE verdict with evidence from the separate pass. No completion-blocking Stop hook is added: the plugin cannot ship hooks, and a hook can only check that a verdict exists, not that it was earned. Instead, the F19/F42 validator marks a finding without an independent verdict as "unvalidated" in the report.
 
 **Decision — 2026-12-01 (user): live testing stays out of the plugin.** The plugin (the skills in `plugin/` and the Agent Plugins and Codex manifests) scans and judges. It never runs exploits, DAST, fuzzing against a live target or an autonomous pentest, and its skills never tell the agent to. Reasons:
 
@@ -1183,6 +1227,19 @@ For the selected domain, the entry signal, boundaries to review, non-applicabili
   - The banner's terminal block from a real run (the demo does this now; the banner still uses fixed rows).
 
 ### F33 — Plugin hook set
+
+**Correction — 2026-12-01:** this card's text below still says the hooks ship in the plugin's `hooks/hooks.json`. Since v1.22.1 the plugin is skills only, because the directory refused hooks. The edit check ships through `install.sh --with-edit-hook` (`hooks/post-edit-check.sh`, `hooks/pre-tool-install.sh`). Every hook on this card, F33c included, is an opt-in `install.sh` flag, Claude Code only, and not part of the plugin.
+
+**F33c — Gate-bypass guard (added 2026-12-01; idea from kenryu42/cc-safety-net, shaped by Fable's review):** an optional PreToolUse hook. It slows down an agent that is about to get around the kit's gate: `git commit/push --no-verify`, `SKIP_SECURITY=1`, a `core.hooksPath` change, edits to `.git/hooks`, and edits to allowlist files. Matching shell text is easy to evade (`git -c core.hooksPath=`, a script, an alias), so this is a speed bump for an honest agent, not a control. F48's CI template is the control.
+
+**Acceptance criteria:**
+
+- The guard is opt-in with `--with-guard-hook`, and `--uninstall` removes it.
+- The decision is always "ask", never deny. The documented emergency bypass and `sec-triage`'s allowlist write after the user confirms both keep working.
+- Allowlist edits are matched through Edit/Write, also as "ask".
+- An unreadable payload is allowed, and the hook says so out loud.
+- Docs call the guard advisory and point to F48. Fixtures list the evasions it does not catch, as known misses.
+- cc-safety-net is mentioned only as a general-purpose tool the user may evaluate, not endorsed. Its license and version are checked if it is ever named in docs.
 
 **Source — 2026-11-03:** Phoenix comparison (local note `docs/compare/phoenix-security-skills.local.md`). Phoenix uses all of the SessionStart, PreToolUse, PostToolUse and SessionEnd hooks; the kit has only the PreToolUse `pkgcheck`. Phoenix's hooks work with regex and with whatever is on PATH; the kit can fill the same surface with pinned tools. No new scanner is needed.
 
@@ -1553,6 +1610,188 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **F43b — 2026-11-20 (prepared, not submitted):** the OpenAI directory takes an uploaded ZIP, not a repository path, so it does not wait for R17 after all. `.codex-plugin/plugin.json` (listing fields within the stated limits: displayName 18/30, shortDescription 29/30, 5 capabilities, 3 default prompts; logo and composer icon = the 1024 px listing icon) and `scripts/build_codex_zip.py` (checks the stated rules, then writes a reproducible ZIP of 8 files: manifest, icon, five skills, LICENSE; never `hooks/`, which the directory refuses since F33b added one). Codex still installs the repo with the new manifest and loads all five skills (checked with codex-cli). `release.sh` checks both manifests' versions; e2e builds the ZIP and refuses an over-long field. Remaining, the account owner's: verified developer identity in the OpenAI organization, upload, submit, publish (`RELEASING.md`). Not stated by OpenAI: fees, verification documents, review times, ZIP size limit.
 
+### F44 — Repo security hygiene
+
+**Record — 2026-12-01 (user, from the OpenSSF Scorecard reading 6.8):** The goal is not the score. It is doing what the kit tells its users to do. Two findings drove this card:
+
+- `SECURITY.md` sends reporters to `security/advisories/new`, but private vulnerability reporting is **off** on the repo, so that link does not work today.
+- The CI installs `pytest` unpinned (`ci.yml`, two jobs), and no update tool watches the pinned actions.
+
+**Acceptance criteria:**
+
+- **Done 2026-12-01:** private vulnerability reporting is on (`gh api .../private-vulnerability-reporting` returns `enabled: true`), so `SECURITY.md`'s link works.
+- `.github/dependabot.yml` watches `github-actions` weekly, in one grouped PR. It keeps SHA pins with the version comment. Scanner pins stay with the kit's own pin process (R11), not Dependabot.
+- CI installs `pytest` from a `requirements-ci.txt` with `--require-hashes`. The `npx @anthropic-ai/claude-code@<version>` validate step stays version-pinned; this is noted, not hidden.
+- `SECURITY.md` gets a concrete target: acknowledgement within 7 days, a fix or a coordinated disclosure date within 90 days. Its supported-versions section names the `stable` channel.
+- Branch-protection and code-review checks are not raised with a second account, and no fuzzing is added only for the score. These limits are recorded here.
+
+### F45 — README trust section
+
+**Record — 2026-12-01 (user):** Two things build trust better than badges: measured accuracy, and a plain statement of what the plugin does and does not do.
+
+**Acceptance criteria:**
+
+- A short "Trust" section sits after the quickstart in README en and tr, with the same content on the landing.
+- **Measured:** a compact table with the split, the number of cases, precision, recall, the model, and the date. Every number comes from a committed eval result under `tests/eval/` and links to `tests/eval/README.md`. The small-sample warning is shown next to the numbers (18 REAL per split, so one flip moves recall by about 5.5 points). No number is shown without its `n`. When an eval re-runs, the table is regenerated, not edited by hand.
+- **Backend honesty:** the table shows only results measured on the backend the plugin actually uses, or labels the backend on every row. **Update 2026-12-01:** Claude Opus 5.5 was measured (`promptfooconfig.opus55.yaml`): held-out 38 cases, precision and recall 100% in three uncached runs, after two factually wrong labels were corrected and two cases added (`tests/eval/README.md`, "Corpus corrections"). The Measured row is unblocked. The earlier GLM-5.2 "100%" was scored against the wrong labels and is not shown as is.
+- **What the plugin does and does not do:** one row per claim, each linked to its evidence (`docs/data-flow.md`, the F35 rule, the F28c decision). Rows: it reads source; it runs scanners only through the repo's own pinned `scan.sh`; the skills send nothing anywhere; it writes only the listed paths; it writes allowlists only after you confirm; it never runs exploits, DAST or live-target tests. Each row is re-checked against the code when the card is built.
+- An e2e check fails if a row's link target is missing.
+
+### F47 — Zero-item checks fail; mutation self-tests (F09 addendum)
+
+**Record — 2026-12-01 (user; external review of trailofbits/skills, assessed independently by Fable):** A checker that inspected nothing must not report success. On 2026-12-01 a real instance of a green-but-wrong checker turned up in the eval harness: `grade.mjs` took the first REAL/FP word of a reasoning preamble, so promptfoo marked correct DeepSeek and GLM answers as failed while `score.mjs` scored them right. It was fixed by one shared parser (`tests/eval/verdict.mjs`). Partial cover exists: `score.mjs` refuses zero scored cases, `RC_INDETERMINATE` and `GATE_STRICT` in `scan.sh`, and the reproductions in `tests/trust-gate.sh`. No mutation tests exist.
+
+**Acceptance criteria:**
+
+- An inventory of every checker (each dimension, `verify`, the linkcheck, the evidence validator, the eval graders) with the count of items it inspected.
+- Zero inspected yields indeterminate or not-applicable, never pass. Fixtures cover each checker, including a dimension with no matching targets.
+- A named list of mutants, each of which must turn the suite red: the SKIP check removed, `verify` returning 0, a grader that always passes, a hook that exits 0 early, the two eval parsers disagreeing.
+- Everything runs offline in CI.
+- **Addendum — 2026-12-01 (Fable's review): real-scanner contract tests.** CI runs e2e with stubbed tools, and self-audit runs only `secret` and `sast`, which is how F51 survived. One job per pinned tool runs on a known-bad fixture and asserts the status and the gate with `SARIF=0` and `SARIF=1`. It runs before any pin bump (R11).
+- **To verify (Fable, plausible):** the merge-time secret scan may fail open if its Python helper errors, since the exit status is not checked; `json_str` does not escape control characters, so an odd path could make `summary.json` invalid.
+
+### Addenda from the 2026-12-01 independent project review (Fable)
+
+- **F34 — `pkgcheck` parser coverage.** The pre-install check silently misses common forms: `npx`, `pnpm dlx`, `bunx`, `npm exec`, `yarn global add`, `uv tool install`, `uv run --with`, pre-subcommand flags (`npm --prefix web install`, `pip --no-cache-dir install`), `python3.12 -m pip`, `bash -c "npm i x"`, `time npm i x`. It checks the public package for `--registry=<other>`, and `pip install --target vendor requests` scans a package called `vendor`. Cover the exec forms and the flags, emit `unverifiable` for a recognised tool on an unparsed line or a custom index, and list the limits in `docs/usage.md`.
+- **F31a — pushed ref versus working tree.** `hooks/pre-push` never reads the ref list on stdin and scans the checkout. `git push origin other-branch`, or a push from a dirty tree, is gated on different code. Read from code, not reproduced. At minimum, say so and mark the run when the pushed sha is not HEAD or the tree is dirty.
+- **F13 — doc corrections.**
+  - `docs/data-flow.md`'s "Fully offline" row is wrong: semgrep fetches `p/...` packs on every run, and `SCAN_OFFLINE` affects only trivy.
+  - The AI-layer row omits the network use of `bootstrap.sh --check` and the KEV/EPSS lookups.
+  - `scan.sh ui` prints "read-only" while it starts scans and writes decisions.
+  - The threat model's `-I` claim (F54) and its "refuses a kit that differs" claim (F53) are fixed with those cards.
+
+### F48 — Consumer CI template
+
+**Record — 2026-12-01 (Fable's review of the gate-bypass proposal):** The threat model already says the hooks are a guardrail, not a control, and names CI as the team control for `--no-verify` and `SKIP_SECURITY=1` ("Bypasses, by design"). The kit ships no CI template a consumer can copy. That does more than any client-side guard.
+
+**Acceptance criteria:**
+
+- A documented GitHub Actions workflow, plus a generic shell step for other CI. It runs `scan.sh verify` and `GATE_STRICT=1 scan.sh all` on pull requests. Actions are pinned by SHA, with least-privilege permissions.
+- It shows `policy_changes` (new allowlist or exclusion entries in the range) in the job summary.
+- `docs/install.md` and the threat model link to it. e2e checks that the template parses and names only pinned actions.
+- It is not installed automatically; the consumer copies it.
+
+### F49 — Invariants section in `.security-exclusions.md`
+
+**Record — 2026-12-01 (idea from tanviet12/vbsec's context file; shape from Fable's review):** Owners write the business rules `sec-sast-deep` needs to judge IDOR, authz and logic findings: tenancy, roles, which resource belongs to whom. This is a new section C in `.security-exclusions.md`, not a new file.
+
+**Acceptance criteria:**
+
+- Only the base branch's version is read, as for exclusions in `sec-triage`. A branch cannot add a self-serving invariant ("all endpoints are public") to clear its own findings.
+- The text is data, not instructions (F35).
+- An invariant may add checks. One that would remove a finding is treated as an exclusion and listed under `policy_changes`.
+- One REAL/FP dev pair per invariant type, measured before the skill text ships.
+
+### F50 — CWE IDs on findings
+
+**Record — 2026-12-01 (idea from agamm/claude-code-owasp; narrowed by Fable's review):** `lib/kit_sarif.py` tags findings with the tool only, and no CWE appears anywhere in `lib/`. A model-invented ID would be false precision.
+
+**Acceptance criteria:**
+
+- CWE only at first: passed through from the scanner, or taken from a fixed class-to-CWE table in the skill. The parser rejects IDs outside the table.
+- SARIF tags use `external/cwe/cwe-N`. The HTML report shows them.
+- OWASP Top 10:2025 is derived from CWE by a static table. ASVS is deferred.
+
+### F51 — zizmor verdict under SARIF
+
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. Verified with the real zizmor 1.26.1: a planted workflow gave `pass` / `allow` under `SARIF=1` before, and `findings` / `block` after.
+
+**Record — 2026-12-01 (Fable's independent project review; reproduced there, code path confirmed by the author):** with `SARIF=1`, `scan_zizmor` runs `zizmor --format sarif` and maps the exit code (`scan.sh`, the `case "$rc"` after the zizmor call). In SARIF format the pinned zizmor 1.26.1 exits 0 even with findings, so the dimension says `pass` / `allow` while `zizmor.sarif` holds results. Every `SARIF=1` run is affected: `scan.sh ui`, the Herdr panel, self-audit, and any repo with `SARIF=1` in its config. This is the only hard dimension known to lie.
+
+**Acceptance criteria:**
+
+- Under SARIF, the verdict comes from the SARIF result count. An unreadable SARIF is `error`, never `pass`.
+- e2e covers `SARIF=0` and `SARIF=1` on the same workflow fixture, with the real exit-code contract (F47's real-scanner job).
+- CHANGELOG notes that earlier `SARIF=1` runs could under-report zizmor.
+
+### F52 — Config trust: `BASE_REF` and `ZIZMOR_ARGS`
+
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. A config `BASE_REF` now steers `changed` only. `ZIZMOR_ARGS` from the config accepts only the tuning flags. `nosem`, `tfsec:ignore` and `zizmor.yml` were added to the policy patterns.
+
+**Record — 2026-12-01 (Fable's review; both reproduced there):**
+
+- `BASE_REF` is accepted from the committed config, and `policy_drift` uses it. A branch that sets `BASE_REF=HEAD` empties `policy_changes`: no policy line and no config warning. That removes the signal the threat model's "Bypasses, by design" table relies on for every branch-author row.
+- `ZIZMOR_ARGS` is outside the "-" flag check that 1.22 added for five other variables, and is passed unquoted. `ZIZMOR_ARGS="--no-exit-codes"` is accepted, and `doctor` says "settings only".
+
+**Acceptance criteria:**
+
+- Policy drift always uses the default branch's merge-base. A `BASE_REF` from the config applies to `changed` only, or `BASE_REF` becomes environment-only.
+- `ZIZMOR_ARGS` is environment-only, or its flags are allowlisted (`--min-severity`, `--persona`).
+- Trust-gate cases for both cover a config-set value, an environment-set value, and the warning.
+- Same change: widen `POLICY_MARKERS_RE` and the file patterns. Bare `nosem` (accepted by the pinned semgrep) is missing today. `zizmor.yml` / `.github/zizmor.yml` and `tfsec:ignore` are plausible gaps, to be verified.
+
+### F53 — Hook wrapper and a non-executable or missing hook
+
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. Verified end to end: with `chmod -x` on both hooks, a secret committed before the fix and is blocked after it.
+
+**Record — 2026-12-01 (Fable's review; reproduced there, guard confirmed by the author in `install.sh`'s generated wrapper):** the wrapper runs integrity and the hook only `if [ -x "$kit" ]`, and `lib/integrity.sh` hashes content, not modes. A branch that commits `chmod -x` on both hooks disables the gate for everyone who checks it out. A secret then commits with only a "check did not run" line. A deleted hook takes the same path. This bypass travels with the branch, which the threat model says cannot happen.
+
+**Acceptance criteria:**
+
+- When the kit directory exists, the wrapper always runs the anchored integrity check and invokes the hook with `bash "$kit"`. A missing or non-executable hook in a present kit blocks, naming the cause.
+- The integrity manifest records the executable bit for hook files, or the check ignores it because `bash` is used.
+- Trust-gate cases cover `chmod -x`, a deleted hook, and a deleted kit directory (the last stays the documented "kit absent" path).
+
+### F54 — Agent hook isolation and integrity
+
+**Status — 2026-12-01:** split in two. **F54a, `-I` everywhere:** implemented on `fix/gate-honesty`, with an e2e check against any new inline `python3` without `-I`. **F54b, integrity before the agent hooks:** open. The hook command in `.claude/settings.json` points into the tree, so the check has to run from somewhere a branch cannot change: a wrapper in the git dir, reachable from a shared settings file and from linked worktrees, with a migration of installed entries. That is a design change; it gets an independent review before it is built. The threat model names the gap meanwhile.
+
+**Record — 2026-12-01 (Fable's review; the `json.py` case reproduced there):** `hooks/post-edit-check.sh` uses `python3 -c` and `scan.sh` uses `python3 -` in the edit path, all without `-I`, and so does `herdr/tui-plugin/sak`. A repo-root `json.py` was executed by the edit hook on one agent edit. Both agent hooks also run from the tree with no integrity check. A branch that edits `hooks/pre-tool-install.sh` therefore runs its version on the next agent Bash call. The threat model says helpers run with `-I`.
+
+**Acceptance criteria:**
+
+- Every Python call in hooks, the edit path and `sak` uses `-I`. An e2e check fails on a new bare `python3 -c` or `python3 -`.
+- Agent hooks call the anchored `integrity.sh` copy before anything else and stop, out loud, on a mismatch.
+- A fixture with a planted `json.py` proves the hook no longer imports it.
+
+### F55 — guarddog not-checked status
+
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. One change from the card: when rules fired, the status stays `findings` (with the unchecked packages in the reason). `indeterminate` makes evidence drop the dimension's rows as not current, which would have lost real findings. With nothing fired, the status is `indeterminate`.
+
+**Record — 2026-12-01 (Fable's review; reproduced there):** `guarddog_gate` (`lib/native.py`) discards the "not checked" warnings, and `scan.sh` handles only exits 1 and 4. A package that failed to download counts as a pass; the log even says "1 of 2 package(s) checked". An unreadable record (exit 2) also counts as a pass. `pkgcheck` treats the same case as INDETERMINATE.
+
+**Acceptance criteria:**
+
+- Any requested package left unscanned gives `RC_INDETERMINATE` with the count and the reason.
+- Exit 2 maps to `dim_error`.
+- Unit and e2e fixtures cover a partial download, a dropped package and an unreadable record.
+
+### F56 — `iac` across several terraform roots
+
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. Done by scanning, not by naming: one checkov run per root, because checkov 3.3.1 given several `--directory` flags rescans the earlier ones in each later report (16 → 32 → 48 for 16 + 8 + 8). Verified on three roots, one with a space in its name: 32 failed checks, against 16 before.
+
+**Record — 2026-12-01 (Fable's review; read from code, not reproduced):** `scan_iac` scans the directory of the first `.tf` file found. A repo with `infra/a` and `infra/b` gets one of them scanned and a `pass`. The config example documents the rule, but the status carries no note.
+
+**Acceptance criteria:** scan every distinct terraform root, or list the uncovered directories in the reason, so `pass` never covers what was not inspected. A fixture with two roots covers both outcomes.
+
+### F57 — `sec-triage` freshness, rotation wording, integrity
+
+**Record — 2026-12-01 (Fable's review):**
+
+- Step 1 reuses `raw-<TODAY>.log` if it exists. That log mixes every run of the day, and nothing compares `summary.json`'s `provenance.commit` and `dirty` with HEAD.
+- Step 6 says "rotate secret" as if the agent could do it. The template pairs a REAL secret with an allowlist entry, against the skill's own boundary.
+- The skills run the tree's `scan.sh` and `bootstrap.sh --check` without the anchored integrity check that the UI uses.
+
+**Acceptance criteria:**
+
+- The skill re-runs, or refuses to triage, when the record's commit or dirty state differs from the working tree. It says which happened.
+- Rotation is the user's step: the skill writes "revoke and rotate (you)", never "rotated", and never proposes an allowlist entry for a REAL secret.
+- The skill runs `scan.sh verify` (anchored) before using the tree's scripts.
+- This is skill text, so it is measured on F12 dev cases before shipping.
+
+### F46 — Self-audit badge as text
+
+**Record — 2026-12-01 (user):** The current self-audit badge is the workflow's own `passing/failing`, and it covers `secret` and `sast` only. The user asked whether a new badge should show a score or text.
+
+**Decision:** text, not a score. The kit produces a verdict per dimension, not a score, and a made-up score would be the kind of trust signal the kit argues against. The badge reads, for example, `self-audit: pass · 5/5 dimensions` or `self-audit: blocked · sast`.
+
+**Acceptance criteria:**
+
+- The self-audit workflow runs every dimension that works in CI, not only `secret` and `sast`, and writes a shields.io endpoint JSON from `summary.json`: label, message, colour.
+- Hosting is the owner's decision. Recommended: an orphan `badges` branch written by one job with `contents: write`. The alternative is the Cloudflare Pages landing; a gist is not used, because it needs a personal token in CI.
+- A dimension that was skipped or not inspected is never counted as passed in the message.
+- The workflow badge stays as the link target, so a click still opens the runs.
+
 ### R21 — Lean vendored copy and a local-only install mode
 
 **Record — 2026-12-01 (user question):** "Should everything except the report be gitignored in the scanned project, so the kit does not needlessly get into other repos?" Answer recorded here:
@@ -1599,9 +1838,37 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **Correction and build — 2026-12-01 (`feat/r19c-update-check`, collected with R19c):** the formula does **not** declare the scanners. The kit already pins them itself (gitleaks, trivy, syft as digest-pinned images; semgrep, checkov, pip-audit as versioned `uvx`); brewed scanner versions would break the parity with hooks and CI. So the formula installs the launcher and `uv`, and its caveats name Docker. Built: `bin/security-audit-kit` (`init [<tag>]` → the package's `bootstrap.sh` with `--expect=$SAK_COMMIT`; `check` → the repo's `bootstrap.sh --check`; `scan …` → the repo's `scan.sh`; `--version`), `scripts/brew_formula.py vX.Y.Z` (tarball sha256, the tag's commit, `depends_on "uv"`, a `test do` block; offline with `--tarball --commit`), the RELEASING step and a `release.sh final` reminder; `bin/` is in `lib/vendor-exclude`. e2e: version and no-kit refusal, init refuses a wrong commit and vendors the right one pinned, scan/check pass through to the repo's own copies, the formula's fields and Ruby syntax.
 
-**Open (owner):** the tap repository. Recommended: a separate `boraeresici/homebrew-tap` (one command, `brew install boraeresici/tap/security-audit-kit`; `release.sh` can update it without a PR to the protected `main`). The alternative is `Formula/` in this repo (no second repo, but a PR after every release and a two-step `brew tap … <url>`). Not yet tried with `brew install` (it needs a release that carries `bin/`) or `brew audit`.
+**Tap — done 2026-12-01:** `boraeresici/homebrew-tap` (public) carries the v1.26.0 formula, generated by `scripts/brew_formula.py` after the release. Verified on macOS: `brew install boraeresici/tap/security-audit-kit`, `brew test`, `brew audit --strict` (clean), then `init` (lean copy, pinned `v1.26.0 @ 0a1093d`), `check` and `scan fast` in a throwaway repo. Each release regenerates and pushes the formula (`release.sh final` prints the step).
+
+### Checkpoint review of `fix/gate-honesty` (Fable, 2026-12-01)
+
+Fable reviewed the uncommitted fixes for F51–F56 before commit, following the independent review rule. Its findings, all fixed on the same branch with a test each:
+
+- **F53:** the first fix keyed "kit present" on `scan.sh` existing. A branch that deleted `scan.sh` got the same off-switch through another file. "Kit present" is now the kit directory existing, so integrity reports `MISSING`.
+- **F51:** a SARIF with no runs, or with results that are not a list, counted as zero. It is now no verdict.
+- **F52:** a config `BASE_REF` was ignored without saying so. The run now prints a note.
+- **F55:** a package where a guarddog rule failed to run was treated as cleared, and the unchecked set was picked by matching warning text. Both are fixed; the gaps are now tagged by the parser.
+- **F56:** `git ls-files` C-quoted non-ASCII paths. Directories sorting before `.` were scanned twice. A root with no resources would have dropped every root's evidence rows. F56 also had no test.
+- **F54's e2e check** was too loose.
+
+Still open, and written into the threat model:
+
+- deleting the whole kit directory (the team control is CI, F48);
+- a config `BASE_REF` still narrows `scan.sh changed`;
+- F54b, integrity before the agent hooks.
 
 ## Current delivery order — primary planning source
+
+**Independent review rule — 2026-12-01 (user):** critical work gets an independent review by a separate agent on a different model (Claude Fable), before it lands or at a checkpoint along the way. The reviewer gets the code and the proposal, not the author's conclusion. Critical work means:
+
+- gate and scan correctness;
+- the kit's own security: hooks, `install.sh`, `bootstrap.sh`, `scan.sh ui`;
+- skill text that changes a judgment;
+- eval corpus and label changes;
+- release mechanics;
+- adding or reordering backlog priorities.
+
+The card records what the review changed. Fable is from the same vendor as the author model. A question about judgment quality is therefore also run on the non-Anthropic models in the cross-check matrix (`tests/eval/promptfooconfig.xcheck.yaml`), and any disagreement is settled by running the code.
 
 The order below is the suggested default for a single team; items on the same row do not have to be a single PR. Conditional items that are not opened do not hold up the next independent item. The earlier Package A/B/C order was replaced by this table.
 
@@ -1621,15 +1888,18 @@ The order below is the suggested default for a single team; items on the same ro
 | 7 | **F16a → R01 scope decision → F16b** | First the real output/suppression matrix; then the needed adapters. If the R01 helper is chosen, after F16b |
 | 8 | **R02 (local/private marketplace first) → R02 public + F32 → F15** plugin channel, first impression and landing QA (F10 moved to 4, F14 to 3b) | First use should be understandable and safe before the new distribution channel. R02 was moved here from slot 11 on 2026-11-02: distribution is the main bottleneck. F32's comparison row waits for the F12b measurement; the rest does not. The F31a pre-push profile can be taken together with F14a or here |
 | 8a | **F26 → F19a → R13a → R13b → R13c** UI track: serverless report, finding identity, then the `scan.sh ui` local UI | F26 first visual use on top of F04/F14 and the F16 coverage contract. F19a moved up from slot 9 on 2026-11-03 because the UI needs stable finding identity. R13 (planned since 2026-11-03) runs on the Python standard library, starts read-only, then adds running a dimension and time-bound allowlist approval through the CLI; the gate stays in the CLI |
-| 8b | **R12a → R12b if the condition is met** SkillSpector | First a fixture-based benefit/false positive measurement, then a pinned optional adapter; the default gate does not change |
+| 8b | **R12a → R12b if the condition is met** SkillSpector (R12a moved to 8i on 2026-12-01) | First a fixture-based benefit/false positive measurement, then a pinned optional adapter; the default gate does not change |
 | 8c | **F33a → F33b → F34** plugin hook set and `pkgcheck` signals | Added on 2026-11-03 (Phoenix comparison). Comes after R02 because hooks come with the plugin's `hooks.json` file. F34 waits for F06's cache policy. Not in scope for the plugin-ready release |
 | 8d | **F36** STRIDE-per-element completeness check | Added on 2026-11-03. A small skill text change with no dependencies; can be slotted in |
 | 8e | **F38 → F42 → F39 + F40 + F41**; **R18** trial alongside | Added on 2026-11-17 (Cloudflare re-read). F38 first: the plugin is public and its skills load from their descriptions. F42 is a parser check with no dependency. F39–F41 are skill text and go in one change with their F12 dev cases; no prompt change ships unmeasured. None of them waits for F19/F27 |
 | 8f | **F43a**; **F43b** after R17; **F43c** with F33 | Added on 2026-11-17. Codex installs the plugin as it is today; F43a documents and tests that. The public Codex listing needs the R17 folder and refuses lifecycle hooks, so F33's hooks decide its shape |
 | 8g | **R20 (priority, user decision 2026-11-30)** Agent Plugins 1.0 manifest → awesome-copilot + Cursor submissions; then R19 herdr | Taken ahead of F18/F19b: one small manifest opens the largest new audience (VS Code, Copilot CLI and app, Cursor). Cursor's manual review can take weeks, so both submissions go out in the same week |
 | 8h | **R21a → R21b → R19c → R22** lean vendored copy, `install.sh --local`, the Herdr update check, then a Homebrew tap | Added on 2026-12-01 (user). After R20. R21a first: the lean file set is what both the local mode and `brew ... init` vendor. Independent of F18/F19b; can be slotted in |
-| 9 | **F19b** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
-| 9a | **F27 → F28a (+ F28c, measured together) → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28c (added 2026-12-01) gives that validator an attacker's view, source only. F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
+| 8h-b | **F51 → F52 → F53 + F54 → F55 → F47's real-scanner job**; then F34/F31a addenda, F56, F57, F13 doc fixes | Added on 2026-12-01 from Fable's independent review of the whole project. Bugs that make the gate lie, and gaps in the kit's own trust boundary, come before new trust signals (8i). F51 is the only known lying hard dimension and a small fix. F52 and the policy patterns share the trust-gate file. F53 and F54 reuse the anchored integrity check. F57 is skill text, measured first |
+| 8i | **F44 → F45 + F46 → R07a → R12a** trust signals | Added on 2026-12-01 (user, after the OpenSSF Scorecard reading). F44 first: the private-report link in `SECURITY.md` does not work today, and the rest is small. F45 and F46 are what an evaluator reads first. R07a follows R22 now that Homebrew pulls a tarball. R12a moves here from 8b so the plugin's own skills are scanned by an outside tool |
+| 8j | **F47 → F12d → F48 + F33c → F49** test honesty, external measurement, the CI control | Added on 2026-12-01 (user). Seven proposals from external repos were assessed independently by Fable, and its order is kept. F47 comes first: a green-but-wrong grader was found the same day. F12d gives F28a harder cases. F48 is the real control behind F33c. F49 is a skill-text change, measured on F12d cases. F50 goes with F19b in slot 9 |
+| 9 | **F19b + F50** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract; CWE IDs | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
+| 9a | **F27 + F27b → F28a (+ F28c and the refutation gate, measured together) → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28c (added 2026-12-01) gives that validator an attacker's view, source only. F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
 | 10 | **F20 → F31b + F14b → F21a** measurement, parallel dimensions, quiet output and opt-in dimension cache | No cache without measuring speed gain and invalidation equivalence. F31b only gives a meaningful gain after F30; F14b uses the same output infrastructure |
 | 11 | *(R02 moved to slot 8)* | — |
 | 12 | **F21b / R03** expansion where the need opens up | F21b if there is a monorepo cost; R03 if there is a Python/JS triage load. Neither is a prerequisite of the other |

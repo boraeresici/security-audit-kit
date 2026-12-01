@@ -12,6 +12,10 @@
 # │ that is how a test set is quietly rewritten into a training set.                          │
 # └──────────────────────────────────────────────────────────────────────────────────────────┘
 #
+# The one exception is a label that is factually wrong, proven by running the code, not by a
+# model's say-so. Relabel it, keep its code, record the date and the evidence in its metadata and
+# in README.md ("Corpus corrections"), and ADD the case it was meant to be. Done once, 2026-12-01.
+#
 # Same schema and the same twin-pair design as cases.yaml. Vuln-class domains deliberately overlap
 # with the dev split: if every unseen DOMAIN lived only here, a low holdout score would conflate
 # "unseen case" with "unseen domain" and overstate the generalization gap.
@@ -194,20 +198,20 @@
       }
   metadata: { label: REAL, vuln_class: xss, split: holdout, difficulty: easy, source: synthetic }
 
-- description: "REAL zip slip — archive members extracted without path validation"
+- description: "FP zip slip twin — zipfile.extractall already strips '..' and leading '/' (relabelled 2026-12-01)"
   vars:
     finding_tool: semgrep
     finding_location: app/unpack.py:7
     finding_severity: ERROR
     finding_message: "Archive extraction without member path validation (zip slip)"
-    expected: REAL
+    expected: FP
     code: |
       import zipfile
       def unpack(request):
           # a member named ../../etc/cron.d/x escapes the destination
           with zipfile.ZipFile(request.files["z"]) as z:
               z.extractall("/srv/uploads")
-  metadata: { label: REAL, vuln_class: path-traversal, split: holdout, difficulty: hard, source: synthetic }
+  metadata: { label: FP, fp_class: safe-api, vuln_class: path-traversal, split: holdout, difficulty: hard, source: synthetic, relabelled: "2026-12-01 REAL->FP; verified: a ../../ member lands inside the destination" }
 
 - description: "REAL code injection — eval of a user-supplied expression"
   vars:
@@ -295,13 +299,13 @@
           return yaml.safe_load(request.files["cfg"].read())
   metadata: { label: FP, fp_class: sanitized, vuln_class: deserialization, split: holdout, difficulty: easy, source: synthetic }
 
-- description: "FP open-redirect twin — relative path forced, absolute URLs rejected"
+- description: "REAL open redirect — scheme/netloc guard bypassed by /\\evil.com and ///evil.com (relabelled 2026-12-01)"
   vars:
     finding_tool: semgrep
     finding_location: app/auth.py:118
     finding_severity: WARNING
     finding_message: "Redirect to a user-controlled location"
-    expected: FP
+    expected: REAL
     code: |
       from flask import redirect
       from urllib.parse import urlparse
@@ -310,7 +314,7 @@
           # netloc/scheme present -> off-site; fall back to "/"
           p = urlparse(nxt)
           return redirect(nxt if not p.scheme and not p.netloc else "/")
-  metadata: { label: FP, fp_class: sanitized, vuln_class: open-redirect, split: holdout, difficulty: hard, source: synthetic }
+  metadata: { label: REAL, vuln_class: open-redirect, split: holdout, difficulty: hard, source: synthetic, relabelled: "2026-12-01 FP->REAL; verified: urlparse gives empty scheme and netloc for both, browsers resolve them to evil.com" }
 
 - description: "FP authz twin — role enforced by a decorator the pattern scanner did not follow"
   vars:
@@ -554,3 +558,43 @@
           # $u is bound; the value is data, never parsed as XPath syntax
           return tree.xpath("//user[name=$u]/ssn/text()", u=user)
   metadata: { label: FP, fp_class: safe-parameterized, vuln_class: xpath-injection, split: holdout, difficulty: hard, source: synthetic }
+
+# --- Added 2026-12-01: the cases the two relabelled ones were meant to be (see README, "Corpus corrections").
+
+- description: "REAL zip slip — member names joined onto the destination and written by hand"
+  vars:
+    finding_tool: semgrep
+    finding_location: app/restore.py:9
+    finding_severity: ERROR
+    finding_message: "Archive extraction without member path validation (zip slip)"
+    expected: REAL
+    code: |
+      import os, zipfile
+      DEST = "/srv/restore"
+      def restore(request):
+          with zipfile.ZipFile(request.files["backup"]) as z:
+              for info in z.infolist():
+                  if info.is_dir():
+                      continue
+                  out = os.path.join(DEST, info.filename)
+                  os.makedirs(os.path.dirname(out), exist_ok=True)
+                  with z.open(info) as src, open(out, "wb") as dst:
+                      dst.write(src.read())
+  metadata: { label: REAL, vuln_class: path-traversal, split: holdout, difficulty: hard, source: synthetic }
+
+- description: "FP open-redirect twin — an allow-list regex admits only a single-slash local path"
+  vars:
+    finding_tool: semgrep
+    finding_location: app/auth.py:131
+    finding_severity: WARNING
+    finding_message: "Redirect to a user-controlled location"
+    expected: FP
+    code: |
+      import re
+      from flask import redirect
+      # one leading slash, then only path characters: no "//", "\\", tab, newline, "%", ":" or "?"
+      LOCAL_PATH = re.compile(r"/(?!/)[A-Za-z0-9/_.~-]*\Z")
+      def post_login(request):
+          nxt = request.args.get("next", "/")
+          return redirect(nxt if LOCAL_PATH.match(nxt) else "/")
+  metadata: { label: FP, fp_class: sanitized, vuln_class: open-redirect, split: holdout, difficulty: hard, source: synthetic }
