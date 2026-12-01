@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-01
+
 ### Upgrade notes
 - `bootstrap.sh <tag>` from this release on vendors a lean copy: the kit's tests, landing page,
   maintainer scripts, other hosts' packages and planning notes stay out of
