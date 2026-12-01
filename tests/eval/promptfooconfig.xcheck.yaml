@@ -1,0 +1,62 @@
+# Cross-check matrix (2026-12-01): two Anthropic models and three non-Anthropic families judge the
+# SAME cases in ONE run (same prompt, corpus, grader, split, day). Purpose: where models disagree
+# with each other or with a label, the case is checked by running its code, not by majority vote.
+# That is how the two wrong held-out labels were found on 2026-12-01 (README, "Corpus corrections").
+#
+# Run:   EVAL_CONFIG=promptfooconfig.xcheck.yaml bash run.sh                       # dev
+#        EVAL_SPLIT=holdout EVAL_CONFIG=promptfooconfig.xcheck.yaml bash run.sh    # reportable
+#
+# Keys (tests/eval/.env.local, gitignored): ANTHROPIC_API_KEY, OPENROUTER_API_KEY. GLM-5.1 via DashScope
+# was left out: its key returned 401 on 2026-12-01, and GLM-5.3 through OpenRouter covers the family.
+# A provider whose key is missing is dropped; the rest still run (run.sh --filter-providers).
+#
+# Pins: OpenRouter ids are pinned to a dated snapshot where one exists (deepseek-v4-pro-0813).
+# glm-5.3 and kimi-k3.1-pro have no dated id on OpenRouter; record the date of each run.
+# The Anthropic entries need adaptive thinking set explicitly: promptfoo 0.121.17 otherwise sends
+# `temperature`, which these models reject with a 400.
+description: "sec-triage REAL/FP judgment — cross-check matrix (Anthropic + DeepSeek + GLM + Kimi)"
+
+prompts:
+  - file://triage_prompt.md
+
+providers:
+  - id: anthropic:messages:claude-opus-5-5
+    label: claude-opus-5-5
+    config:
+      thinking:
+        type: adaptive
+      effort: high
+      max_tokens: 16000
+  - id: anthropic:messages:claude-fable-5-2
+    label: claude-fable-5-2
+    config:
+      effort: high          # thinking is always on; an explicit thinking config other than adaptive is a 400
+      max_tokens: 16000
+  - id: openai:chat:deepseek/deepseek-v4-pro-0813
+    label: deepseek-v4-pro-0813
+    config:
+      apiBaseUrl: https://openrouter.ai/api/v1
+      apiKeyEnvar: OPENROUTER_API_KEY
+      max_tokens: 16000
+  - id: openai:chat:z-ai/glm-5.3
+    label: glm-5.3
+    config:
+      apiBaseUrl: https://openrouter.ai/api/v1
+      apiKeyEnvar: OPENROUTER_API_KEY
+      max_tokens: 16000
+  - id: openai:chat:moonshotai/kimi-k3.1-pro
+    label: kimi-k3.1-pro
+    config:
+      apiBaseUrl: https://openrouter.ai/api/v1
+      apiKeyEnvar: OPENROUTER_API_KEY
+      max_tokens: 16000
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.mjs   # shared by every backend config — keep scores comparable
+
+# Both splits are loaded; run.sh selects one via --filter-metadata split=<dev|holdout>.
+tests:
+  - file://cases.yaml
+  - file://cases.holdout.yaml

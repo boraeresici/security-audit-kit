@@ -1,0 +1,32 @@
+# Claude Opus 5.5 variant of promptfooconfig.yaml: same prompt, corpus and grader, so scores are
+# directly comparable with the opus-4-8 baseline and the other backends. Added 2026-12-01 for the
+# F45 "Measured" row: the skills run on whatever model the host uses, and Claude Code defaults to
+# Opus 5.5. Run: EVAL_CONFIG=promptfooconfig.opus55.yaml [EVAL_SPLIT=holdout] bash run.sh
+# Needs ANTHROPIC_API_KEY (tests/eval/.env.local, gitignored). Keep the model pinned.
+description: "sec-triage REAL/FP judgment eval — Claude Opus 5.5 (the model Claude Code runs the skills on)"
+
+prompts:
+  - file://triage_prompt.md
+
+providers:
+  - id: anthropic:messages:claude-opus-5-5   # current default model in Claude Code (2026-12-01)
+    config:
+      # Opus 5.5 rejects `temperature` (400). promptfoo 0.121.17 does not know this model, so it
+      # sends temperature=0 unless thinking is on; adaptive thinking (always on for this model
+      # anyway) makes it omit the field. Effort is set explicitly: the API default on Opus 5.5 is
+      # `medium`; `high` is the floor for judgment work. max_tokens leaves room for thinking.
+      thinking:
+        type: adaptive
+      effort: high
+      max_tokens: 16000
+
+defaultTest:
+  assert:
+    - type: javascript
+      value: file://grade.mjs   # shared by every backend config — keep scores comparable
+
+# Both splits are loaded; run.sh selects one via --filter-metadata split=<dev|holdout>.
+# Default runs score the dev split. cases.holdout.yaml must not be read while tuning the prompt.
+tests:
+  - file://cases.yaml
+  - file://cases.holdout.yaml

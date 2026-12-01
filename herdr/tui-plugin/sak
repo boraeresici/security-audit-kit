@@ -24,7 +24,7 @@ hold(){ # a pane closes when its command exits: keep the output up until a key (
 
 # The focused pane's folder, from herdr's context. Nothing else is guessed.
 focused_cwd(){
-  python3 -c 'import json,os,sys
+  python3 -I -c 'import json,os,sys
 try:
     c = json.loads(os.environ.get("HERDR_PLUGIN_CONTEXT_JSON") or "{}")
 except ValueError:
@@ -53,7 +53,7 @@ need_kit(){
 status(){
   local root="$1" rec="$1/$RECORD_REL"
   if [ ! -f "$rec" ]; then say "No scan yet in $root."; return 0; fi
-  python3 - "$rec" <<'PY'
+  python3 -I - "$rec" <<'PY'
 import json, sys
 try:
     s = json.load(open(sys.argv[1], encoding="utf-8"))
