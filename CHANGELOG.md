@@ -14,6 +14,23 @@ All notable changes to this project are documented here. The format is based on
   so their hooks record the new manifest.
 
 ### Added
+- **Update check in the Herdr panel and plugin (R19c).** *Check for updates* shows the repo's pinned
+  kit version against the latest release, from the repo's own `bootstrap.sh --check` (on click, and
+  at most once a day per repo in the panel). *Update…* opens a tab with the upgrade notes and the
+  exact command; nothing is updated for you. The panel carries its own version (held by
+  `release.sh`) and says when it is older than the latest release.
+- `bootstrap.sh --check` ends with the exact update command, `bootstrap.sh <tag> --expect=<commit>`
+  (the tag's commit from the fetch it already makes), and what follows: review the diff, commit,
+  teammates re-run `install.sh`. It still changes nothing.
+- **Triage button in the Herdr panel (R19b).** With findings, one click types a fixed triage request
+  into an idle agent in the same space (Claude Code, Codex, …) and focuses it, or starts an installed
+  agent in a new tab with the request as its first task. Never automatic, never into a working agent.
+- **Homebrew formula and the `security-audit-kit` command (R22).** `bin/security-audit-kit` is a
+  launcher: `init` vendors the installed release pinned with `--expect=<its commit>`, `check` runs the
+  repo's own `bootstrap.sh --check`, and `scan …` runs the repo's own `scan.sh`, so the brewed version
+  never decides what the hooks and CI run. `scripts/brew_formula.py vX.Y.Z` writes the formula (the
+  tarball's sha256, the tag's commit, `depends_on "uv"`); `release.sh final` prints the step.
+  `bin/` is left out of the vendored copy.
 - **`install.sh --local` (R21b).** Keeps an install out of the team's git: the kit's paths (the
   vendored kit, the copied skills, the config, the scan record, `decisions.json`) go into
   `.git/info/exclude` between marker lines, never `.gitignore`. Hooks run in this clone only. The
@@ -29,6 +46,9 @@ All notable changes to this project are documented here. The format is based on
   copy, the three tamper cases and an upgrade from a full copy.
 
 ### Fixed
+- Herdr panel: a `git rev-parse` that fails for another reason than "not a git repository" (right
+  after the app starts, say) is retried, instead of showing "not in a git repository" until the
+  focus moves.
 - `scan.sh` with an unknown command exits 2 before anything is written. It used to open a run and
   write `summary.json` as BLOCKED (rc=2), replacing the last real scan's record.
 - Herdr panel and TUI plugin: on a repo pinned to a kit older than 1.23 (no `scan.sh ui`), *Open

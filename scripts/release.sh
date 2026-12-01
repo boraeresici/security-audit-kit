@@ -88,6 +88,12 @@ require_plugin_version(){
     v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$f" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
     [ "$v" = "$1" ] || die "$f has version '${v:-none}', expected '$1' — bump it with the CHANGELOG"
   done
+  # The Herdr desktop panel (R19c) carries its version in the mod: const VERSION = "X.Y.Z";
+  f=herdr/security-audit-kit/mods/security-audit-kit/main.js
+  if [ -f "$f" ]; then
+    v="$(grep -E '^const VERSION = "' "$f" | head -1 | sed 's/.*"\([^"]*\)".*/\1/')"
+    [ "$v" = "$1" ] || die "$f has VERSION '${v:-none}', expected '$1' — bump it with the CHANGELOG"
+  fi
   # The herdr TUI plugin (R19) is TOML: version = "X.Y.Z".
   f=herdr/tui-plugin/herdr-plugin.toml
   if [ -f "$f" ]; then
@@ -286,6 +292,7 @@ cmd_final(){
       && ok "created release v$ver (latest)" || warn "gh release create failed — tag is pushed, create the release manually"
   fi
   ok "v$ver released."
+  say "NEXT (Homebrew, R22): python3 scripts/brew_formula.py v$ver --out <tap checkout>/Formula/security-audit-kit.rb, then commit and push the tap (RELEASING.md)"
 }
 
 case "$CMD" in

@@ -1495,7 +1495,9 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - **Installed from GitHub (herdr 0.9.5):** `herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable` resolved the subfolder and `stable` (version 1.25.0, commit `f8f00ee`); the preview listed every action and pane command; a pane from the installed plugin ran; `herdr plugin update` reported up to date. herdr's managed checkout holds the whole repo, so the kit's own `scan.sh` sits at its root: `sak` never runs it (the e2e decoy check covers this). Uninstalled afterwards; herdr leaves the checkout and empty config and state folders, which were removed by hand.
 - **Listed:** the owner added the repo topics `herdr-mod` and `herdr-plugin` (and, for discovery, `security`, `sast`, `security-tools`, `claude-code-plugin`, `agent-skills`, `devsecops`). herdr.dev/mods and herdr.dev/tui/plugins index within the hour.
 
-*R19b — later:* a *Send to agent* action that types `/sec-triage` (or the host's skill name) into a chosen agent pane, through herdr's pane CLI; a `worktree.created` event that offers, never runs, a scan. Each after the trial shows the CLI's behaviour.
+*R19b — built 2026-12-01 (desktop panel; collected on `feat/r19c-update-check`):* a *Triage* button (user: short labels; *Open results* became *Results*) and palette entry, shown when the verdict is not clean. An agent in the shown space (`agents()`, focused first, then most recent) gets a fixed request typed with `hc send` and takes focus; a working agent is not typed into (the button is dimmed). With no agent, an installed one from `knownAgents()` (Claude Code first) starts in a new tab in the repo with the request as `task`. The request is plain words naming the `sec-triage` skill and the record, so it works with the plugin's namespaced skill and the repo's copy. e2e: the only `hc` call, the `task` path, the working guard. **Not done:** the TUI plugin side (`herdr agent list` returned no agents to read the shape from; to do once a TUI agent reports in), and the `worktree.created` offer.
+
+*R19b — originally:* a *Send to agent* action that types `/sec-triage` (or the host's skill name) into a chosen agent pane, through herdr's pane CLI; a `worktree.created` event that offers, never runs, a scan. Each after the trial shows the CLI's behaviour.
 
 ### R19c — Update check and a guided update in the Herdr panel and plugin
 
@@ -1512,6 +1514,8 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - **Tests:** e2e runs the TUI action against a local kit repo fixture (as F25's `--check` tests do): behind, up to date, unreachable; the mod check asserts the only network path is `bootstrap.sh --check` in a tab or `exec`, and that no `bootstrap.sh <tag>` is executed by the mod.
 
 **Order:** after R21b (slot 8h), before R22.
+
+**Built — 2026-12-01 (`feat/r19c-update-check`):** `bootstrap.sh --check` prints `bootstrap.sh <tag> --expect=<commit>` (from the tag it already fetches for the notes; no extra request) and the follow-up steps. The panel has *Check for updates* (palette entry too), *Update…* when behind, a result row kept per repo in `localStorage` with its age, an automatic check at most once a day (local spaces only), and `const VERSION` held by `release.sh` with a "this panel is older" line. The TUI plugin has a fifth action, *check for updates*, a split running the repo's `bootstrap.sh --check`. e2e: the `--expect` command (and that `--check` runs nothing), F37 bumps the panel version, the mod's only `bash` call is `bootstrap.sh --check`, the TUI action runs it and nothing else.
 
 ### R18 — `npx skills add` as a second install channel (trial)
 
@@ -1592,6 +1596,10 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - `RELEASING.md`: the tap update step. No moving ref: the formula always names a tag.
 
 **Order:** after R20, and after R21a, since `init` vendors the lean set.
+
+**Correction and build — 2026-12-01 (`feat/r19c-update-check`, collected with R19c):** the formula does **not** declare the scanners. The kit already pins them itself (gitleaks, trivy, syft as digest-pinned images; semgrep, checkov, pip-audit as versioned `uvx`); brewed scanner versions would break the parity with hooks and CI. So the formula installs the launcher and `uv`, and its caveats name Docker. Built: `bin/security-audit-kit` (`init [<tag>]` → the package's `bootstrap.sh` with `--expect=$SAK_COMMIT`; `check` → the repo's `bootstrap.sh --check`; `scan …` → the repo's `scan.sh`; `--version`), `scripts/brew_formula.py vX.Y.Z` (tarball sha256, the tag's commit, `depends_on "uv"`, a `test do` block; offline with `--tarball --commit`), the RELEASING step and a `release.sh final` reminder; `bin/` is in `lib/vendor-exclude`. e2e: version and no-kit refusal, init refuses a wrong commit and vendors the right one pinned, scan/check pass through to the repo's own copies, the formula's fields and Ruby syntax.
+
+**Open (owner):** the tap repository. Recommended: a separate `boraeresici/homebrew-tap` (one command, `brew install boraeresici/tap/security-audit-kit`; `release.sh` can update it without a PR to the protected `main`). The alternative is `Formula/` in this repo (no second repo, but a PR after every release and a two-step `brew tap … <url>`). Not yet tried with `brew install` (it needs a release that carries `bin/`) or `brew audit`.
 
 ## Current delivery order — primary planning source
 

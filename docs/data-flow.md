@@ -21,6 +21,7 @@ Three different things, kept apart:
 | Command / layer | Runs locally | Network: downloads | Sends data about your repo |
 |---|---|---|---|
 | `bootstrap.sh` | yes | the kit from its git repo (`KIT_REPO`) | nothing (a `git ls-remote` / clone of the kit) |
+| Homebrew (`brew install`, R22) | yes | the release tarball from GitHub (sha256-pinned in the formula) and `uv`; `security-audit-kit init` then runs `bootstrap.sh` (row above) | nothing beyond Homebrew's own requests |
 | first run of any `uvx` tool | — | the pinned tool from PyPI | nothing |
 | first run of any Docker dimension, `warm` | — | pinned images by digest (ghcr.io, Docker Hub) | nothing |
 | `secret`, `staged` (gitleaks) | yes | image only | **nothing** |
@@ -40,7 +41,7 @@ Three different things, kept apart:
 | `verify`, `doctor`, `allowlist`, `evidence`, `report`, `rules-test` | yes | — | nothing |
 | HTML report (`REPORT=html`, `scan.sh report`) | yes | — | nothing: one self-contained file, no scripts, no external fetch, opens offline |
 | `scan.sh ui` (local view) | yes, a server on 127.0.0.1 only | — | nothing: it reads the record and `decisions.json` and serves them to your browser on this machine; starting a scan or writing a decision runs the local `scan.sh`; no external fetch |
-| Herdr panel and plugin (`herdr/`, R19) | yes, inside Herdr | — (installing them: Herdr or your agent fetches the folder from GitHub) | nothing: they read the repo's record and start the repo's own `scan.sh` in a terminal; what that scan sends is in the rows above |
+| Herdr panel and plugin (`herdr/`, R19) | yes, inside Herdr | — (installing them: Herdr or your agent fetches the folder from GitHub). The update check (R19c) runs the repo's `bootstrap.sh --check`: a `git ls-remote` of the kit repo and one CHANGELOG fetch, on click or at most once a day | nothing: they read the repo's record and start the repo's own `scan.sh` in a terminal; what that scan sends is in the rows above. The update check sends what `bootstrap.sh --check` sends: a request to the kit's git host |
 | AI layer (`/sec-triage`, `/sec-audit`, other skills) | **no** | — | **what the agent reads**: source files, findings, config, scan output. It goes to the model provider your coding agent uses, under that provider's terms. The kit does not control this, and it is the largest flow by far |
 
 **What `all` sends**, in short: rule-pack names (semgrep), your Python and JS dependency names and

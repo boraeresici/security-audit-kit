@@ -152,7 +152,16 @@ if [ "$DO_CHECK" = "1" ]; then
     else
       warn "could not read $latest's CHANGELOG -> read its Upgrade notes before updating"
     fi
+    # The exact, pinned command (R19c): the commit the tag resolves to, from the fetch above, so the
+    # update refuses a tag that moved in between. Printed, never run.
+    tsha="$(git -C "$nt" rev-parse -q --verify "refs/tags/$latest^{commit}" 2>/dev/null || true)"
     rm -rf "$nt"
+    if [ -n "$tsha" ]; then
+      echo "to update, after reading the notes above:"
+      echo "  bash $DEST_REL/bootstrap.sh $latest --expect=$tsha"
+      echo "  git diff --stat -- $DEST_REL      # review, then commit the change"
+      echo "  teammates, after they pull: bash $DEST_REL/install.sh"
+    fi
   fi
   exit 1   # usable in automation: 0=up to date, 1=update available
 fi

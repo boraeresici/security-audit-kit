@@ -33,6 +33,12 @@ title = "Security: open results"
 contexts = ["workspace"]
 command = ["bash", "sak", "open", "results"]
 
+[[actions]]
+id = "update"
+title = "Security: check for updates"
+contexts = ["workspace"]
+command = ["bash", "sak", "open", "update"]
+
 [[panes]]
 id = "scan-fast"
 title = "security scan fast"
@@ -56,3 +62,9 @@ id = "results"
 title = "security results"
 placement = "tab"
 command = ["bash", "sak", "run", "ui"]
+
+[[panes]]
+id = "update"
+title = "security update check"
+placement = "split"
+command = ["bash", "sak", "update"]

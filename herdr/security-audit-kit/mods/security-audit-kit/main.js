@@ -4,12 +4,40 @@
 // commands a person would type, in a terminal they can see.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home, window } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home, window, agents, knownAgents, hc } from "herdr";
 
 const KIT = "tools/security-audit-kit/scan.sh";
 const RECORD = "docs/security/scan-findings";
 // `scan.sh ui` came with kit 1.23; an older pinned kit has no local results view.
 const UI = "tools/security-audit-kit/lib/ui_server.py";
+// R19c: the update check is the repo's own bootstrap.sh --check (read-only: a git ls-remote and one
+// CHANGELOG fetch). The update itself is never run from here: Update… opens a tab with the notes and
+// the exact pinned command.
+const BOOT = "tools/security-audit-kit/bootstrap.sh";
+// R19b: what "Send to agent" types. Plain words, so it works whether the skills come from the plugin
+// (security-audit-kit:sec-triage) or from the repo's .claude/skills (sec-triage), in any agent.
+const TRIAGE = "Triage the latest security scan of this repo with the sec-triage skill (record: docs/security/scan-findings/summary.json).";
+const DAY = 24 * 60 * 60 * 1000;
+// This panel's own version, held by release.sh with the kit's manifests.
+const VERSION = "1.25.0";
+
+function semver(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? "").trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+function older(a, b) { // a < b, both X.Y.Z
+  const x = semver(a), y = semver(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+}
+function storeKey(root) { return `security-audit-kit.update:${root}`; }
+function loadUpdate(root) {
+  try { return JSON.parse(localStorage.getItem(storeKey(root)) ?? "null"); } catch { return null; }
+}
+function saveUpdate(root, u) {
+  try { localStorage.setItem(storeKey(root), JSON.stringify(u)); } catch { /* per-viewer cache only */ }
+}
 const BOOTSTRAP = "https://github.com/boraeresici/security-audit-kit#quickstart";
 
 // Where the person is working: the focused terminal's folder. When a mod has focus (this panel,
@@ -78,6 +106,9 @@ export default class SecurityAuditKit extends View {
         else if (c === "scan-all") this.scan("all");
         else if (c === "open-results") this.openResults();
         else if (c === "refresh") this.reload(cx);
+        else if (c === "check-updates") this.checkUpdates(cx);
+        else if (c === "update") this.openUpdate();
+        else if (c === "send-to-agent") this.sendToAgent(cx);
         cx.notify();
       }
     });
@@ -92,12 +123,18 @@ export default class SecurityAuditKit extends View {
     this.locKey = key;
     this.loc = loc;
     cx.spawn(async (cx) => {
-      let root = null;
+      // Only git's own "not a git repository" means no repo. Anything else (the app just started and
+      // the person's environment is not ready, a slow disk, a timeout) is transient: forget the place
+      // so the 2 s follow() tick asks again, instead of showing "not in a git repository" until the
+      // focus moves.
+      let root = null, transient = false;
       try {
-        const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: loc.cwd, on: loc.on, timeout: 5000 });
+        const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: loc.cwd, on: loc.on, timeout: 15000 });
         if (r.code === 0) root = r.stdout.trim();
-      } catch { root = null; }
+        else transient = !/not a git repository/i.test(r.stderr);
+      } catch { transient = true; }
       if (key !== this.locKey) return;
+      if (transient) { this.locKey = null; this.state = "idle"; cx.notify(); return; }
       if (root === this.root && this.state !== "idle") return;
       this.root = root;
       this.runId = null;
@@ -143,6 +180,8 @@ export default class SecurityAuditKit extends View {
     this.summary = summary;
     this.head = head;
     this.state = "ready";
+    this.upd = loadUpdate(root);
+    if (!this.loc?.on && (!this.upd || Date.now() - (this.upd.at ?? 0) > DAY)) this.checkUpdates(cx);
     publish(summary ? verdict(summary).level : null);
     if (fresh) {
       const v = verdict(summary);
@@ -150,6 +189,67 @@ export default class SecurityAuditKit extends View {
                level: v.level, action: { name: "security-audit-kit.open-results" } });
     }
     cx.notify();
+  }
+
+  // bootstrap.sh --check: exit 0 up to date, 1 update available, 2 cannot tell (offline, no tags).
+  checkUpdates(cx) {
+    const root = this.root, on = this.loc?.on ?? null;
+    if (!root || this.state !== "ready" || this.checkingUpdates) return;
+    this.checkingUpdates = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let u = { at: Date.now(), code: 2, cur: null, latest: null };
+      try {
+        const r = await exec("bash", [`${root}/${BOOT}`, "--check"], { cwd: root, on, timeout: 60000 });
+        const pick = (re) => (re.exec(r.stdout) ?? [])[1]?.trim() ?? null;
+        u = { at: Date.now(), code: r.code, cur: pick(/^vendored version\s*:\s*(\S+)/m), latest: pick(/^latest tag\s*:\s*(\S+)/m) };
+      } catch { /* code 2: cannot tell */ }
+      this.checkingUpdates = false;
+      if (root !== this.root) return;
+      this.upd = u;
+      saveUpdate(root, u);
+      cx.notify();
+    });
+  }
+
+  // The agent to hand the triage to: one in the shown space, the focused or most recently active.
+  targetAgent() {
+    const space = spaces().find((s) => s.active)?.id;
+    const here = agents().filter((a) => a.space === space);
+    here.sort((a, b) => (b.focused - a.focused) || (b.seq - a.seq));
+    return here[0] ?? null;
+  }
+
+  // Send to agent (R19b): only on a click. An agent in this space gets the triage request typed
+  // into it (not while it is working) and takes focus; with none, an installed agent starts in a new
+  // tab in the repo with the request as its first task.
+  sendToAgent(cx) {
+    if (this.state !== "ready" || !this.summary) return;
+    const a = this.targetAgent();
+    if (a) {
+      if (a.status === "working") return;
+      cx.spawn(async () => {
+        try { await hc(["send", a.address, TRIAGE]); run("agent.focus", { terminal: a.address }); } catch { /* the agent is gone */ }
+      });
+      return;
+    }
+    const root = this.root, on = this.loc?.on ?? null, space = this.loc?.space ?? undefined;
+    cx.spawn(async () => {
+      let pick = null;
+      try {
+        const known = await knownAgents({ on });
+        pick = known.find((k) => k.installed && k.key === "claude") ?? known.find((k) => k.installed && k.agent) ?? null;
+      } catch { pick = null; }
+      if (!pick || root !== this.root) return;
+      run("tab.new", { name: "security triage", folder: root, space, argv: pick.run, task: TRIAGE });
+    });
+  }
+
+  // Update…: the notes and the exact command, in a tab the person reads; nothing is updated here.
+  openUpdate() {
+    if (this.state !== "ready") return;
+    run("tab.new", { name: "security update", folder: this.root, space: this.loc?.space ?? undefined,
+                     argv: ["bash", BOOT, "--check"] });
   }
 
   // The record folder changes when a scan writes summary.json: refresh then (local repos only).
@@ -188,10 +288,26 @@ export default class SecurityAuditKit extends View {
     }
   }
 
+  updateRow(t) {
+    const u = this.upd, rows = [];
+    let line = "Kit version: not checked yet", color = t.dim;
+    if (this.checkingUpdates) line = "Checking for updates…";
+    else if (u && u.code === 0) { line = `Kit ${u.cur ?? "?"} · up to date`; color = t.done; }
+    else if (u && u.code === 1) { line = `Kit ${u.cur ?? "?"} · ${u.latest ?? "?"} is out`; color = t.working; }
+    else if (u) line = "Kit version: could not check (offline, or an older kit)";
+    rows.push(div().text_size(11).text_color(color).child(u?.at && !this.checkingUpdates ? `${line} · checked ${ago(new Date(u.at).toISOString())}` : line));
+    const buttons = h_flex().gap(6).child(this.button(t, "check-updates", "Check for updates", (cx) => this.checkUpdates(cx), false, this.checkingUpdates || !!this.loc?.on));
+    rows.push(u?.code === 1 ? buttons.child(this.button(t, "update", "Update…", () => this.openUpdate(), false, false)) : buttons);
+    if (u?.latest && older(VERSION, u.latest)) {
+      rows.push(div().text_size(11).text_color(t.working).child(`This panel is ${VERSION}; ${u.latest} is out. Ask your agent to add the Herdr mod again.`));
+    }
+    return v_flex().gap(6).pt(6).border_t(1).border_color(t.border).children(rows);
+  }
+
   button(t, id, label, onClick, primary, disabled) {
     const b = div().id(id).px(10).py(5).rounded(6).text_size(12)
       .bg(primary ? t.solid : t.raised).text_color(disabled ? t.dim : primary ? t.solid_foreground : t.foreground);
-    return (disabled ? b : b.hover((s) => s.bg(primary ? t.accent : t.hover)).on_click(() => onClick())).child(label);
+    return (disabled ? b : b.hover((s) => s.bg(primary ? t.accent : t.hover)).on_click((_e, cx) => onClick(cx))).child(label);
   }
 
   render(cx) {
@@ -226,11 +342,19 @@ export default class SecurityAuditKit extends View {
       body.push(h_flex().gap(6).pt(4)
         .child(this.button(t, "scan-fast", "Scan fast", () => this.scan("fast"), true))
         .child(this.button(t, "scan-all", "Scan all", () => this.scan("all"), false))
-        .child(this.button(t, "open-results", this.hasUi === false ? "Open report" : "Open results", () => this.openResults(), false, this.hasUi === false && !this.report)));
+        .child(this.button(t, "open-results", this.hasUi === false ? "Report" : "Results", () => this.openResults(), false, this.hasUi === false && !this.report)));
       if (this.hasUi === false) body.push(div().text_size(11).text_color(t.working).child(this.report
-        ? `This repo's kit is older than 1.23 (no live view): Open report opens ${this.report.split("/").pop()}.`
+        ? `This repo's kit is older than 1.23 (no live view): Report opens ${this.report.split("/").pop()}.`
         : "No report yet. Scan all writes one (this repo's kit is older than 1.23, so there is no live view)."));
-      body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage stays in your agent: /sec-triage."));
+      if (s) {
+        const v = verdict(s), a = this.targetAgent();
+        if (v.level !== "success") {
+          const label = a?.status === "working" ? "Triage (busy)" : "Triage";
+          body.push(h_flex().child(this.button(t, "send-to-agent", label, (cx) => this.sendToAgent(cx), true, a?.status === "working")));
+        }
+      }
+      body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage happens in your agent: nothing is sent until you click."));
+      body.push(this.updateRow(t));
     } else {
       body.push(div().text_color(t.muted).child("Looking for the repo…"));
     }

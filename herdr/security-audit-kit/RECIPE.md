@@ -19,7 +19,7 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   moved)." and "Not inspected: <dimensions>" (status `error` or `skipped`).
 - **Dimensions:** one row each, the name on the left in `foreground`, the status on the right:
   `pass` in `done`; `findings` and `error` in `blocked`; anything else in `dim`.
-- **Buttons:** *Scan fast* (`solid` / `solid_foreground`), *Scan all* and *Open results*
+- **Buttons:** *Scan fast* (`solid` / `solid_foreground`), *Scan all* and *Results*
   (`raised`), 12px, rounded 6.
 - A last line in `dim`: "Runs this repo's own pinned scan.sh in a new tab. Triage stays in your
   agent: /sec-triage."
@@ -30,7 +30,8 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 
 ## How it behaves
 
-- **Which repo:** the focused terminal's folder; when a mod has focus, the shown tab's first
+- **Which repo:** (a failed `git rev-parse` other than git's "not a git repository", e.g. right after
+  the app starts, is retried on the next tick, never shown as "not in a git repository") the focused terminal's folder; when a mod has focus, the shown tab's first
   terminal; else the shown space's folder. `git rev-parse --show-toplevel` there gives the repo. It
   re-checks every 2 s and only re-reads when the place changes.
 - **The kit:** present when `<repo>/tools/security-audit-kit/scan.sh` is a file.
@@ -42,23 +43,40 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   "SARIF=1", "REPORT=html", "bash", "tools/security-audit-kit/scan.sh", "fast" | "all"]`. The scan runs
   in that visible terminal, with the person's environment, as if they typed it. `SARIF=1 REPORT=html`
   only add output (`evidence.json` and `report-<date>.html`); the gate is the same.
-- **Open results:** with kit 1.23 or later, `tab.new` with `argv: ["bash",
+- **Results:** with kit 1.23 or later, `tab.new` with `argv: ["bash",
   "tools/security-audit-kit/scan.sh", "ui"]`: the kit serves the record on 127.0.0.1 and opens the
-  browser itself. With an older kit the button reads **Open report** and opens the newest
+  browser itself. With an older kit the button reads **Report** and opens the newest
   `report-<date>.html` with `open` (macOS) or `xdg-open` (Linux); with no report yet it is dimmed and
   says that Scan all writes one.
+- **Triage (R19b):** when the verdict is not clean, a primary button. With an agent in the shown
+  space (`agents()`, the focused one or the most recent), it types a
+  fixed request into it with `hc(["send", address, TRIAGE])` and focuses it; while that agent is
+  working the button reads "Triage (busy)" and is dimmed. With none, it opens a tab in the repo with an
+  installed agent from `knownAgents()` (Claude Code first) and the request as its first task
+  (`tab.new {argv, task}`). The request is plain words, "Triage the latest security scan of this repo
+  with the sec-triage skill (record: docs/security/scan-findings/summary.json).", so it works with the
+  plugin's or the repo's skills. Nothing is sent without a click.
+- **Update check (R19c), a row under a thin top border:** "Kit v1.20.0 · v1.25.0 is out · checked 3 min
+  ago" in `working`, "Kit v1.25.0 · up to date" in `done`, or "could not check" in `dim`, with
+  *Check for updates* and, when behind, *Update…*. The check is the repo's own `bash
+  tools/security-audit-kit/bootstrap.sh --check` through `exec` (read-only: a `git ls-remote` and one
+  CHANGELOG fetch; exit 0 up to date, 1 behind, 2 cannot tell), on click and at most once a day per
+  repo; the result is kept in `localStorage`. *Update…* opens a tab running that same `--check`,
+  which shows the upgrade notes and the exact command (`bootstrap.sh <tag> --expect=<sha>`); the
+  panel never runs an update. When the latest release is newer than the panel's own `VERSION`, a line
+  asks to add the mod again.
 - **A record without dimensions** (a run that never scanned) reads `no result (<command> exited <n>)`
   in `blocked`, never "clean".
 - **Status dot:** the panel publishes `setShared("security-audit-kit.level", "error" | "warning" |
   "success" | null)` for an optional top-bar button (below).
 - **Palette:** "Security: open panel" (`mod.open {name: "security-audit-kit"}`), "Security: scan
-  fast", "Security: scan all", "Security: open results", "Security: refresh status" (the last four
-  are this mod's commands and need a shown copy).
+  fast", "Security: scan all", "Security: open results", "Security: refresh status", "Security: check
+  for updates", "Security: send to agent for triage" (all but the first are this mod's commands and need a shown copy).
 
 ## Built from
 
 - `mods/security-audit-kit/main.js`: one `View`. `herdr` functions: `spaces`, `panes`, `focused`,
-  `exec` (only `git rev-parse`, `test -f`, `ls` of the record folder, and `open`/`xdg-open` on the report file), `readTextFile`, `watchFolder`, `run` (`tab.new`),
+  `agents`, `knownAgents`, `hc` (only `send` of the triage request), `exec` (only `git rev-parse`, `test -f`, `ls` of the record folder, `bash <kit>/bootstrap.sh --check`, and `open`/`xdg-open` on the report file), `readTextFile`, `watchFolder`, `run` (`tab.new`),
   `notify`, `nextCommand`, `setShared`, `home`, `theme`, `checking`.
 - `mods/security-audit-kit/mod.json`: `place: "none"` (it never docks itself into a layout), size
   300, the palette entries above.
@@ -96,4 +114,8 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   so and offers no buttons.
 - *Scan fast* opens a tab in the repo running `bash tools/security-audit-kit/scan.sh fast`; when it
   writes the record, the panel updates and a notification appears.
-- The palette lists the five "Security:" entries.
+- The palette lists the seven "Security:" entries.
+- With findings and an idle agent in the space, *Triage* types the request into it; with no
+  agent, it opens one with the request.
+- *Check for updates* shows the pinned version and the latest; when behind, *Update…* opens a tab with
+  the notes and the `--expect` command, and nothing in the repo changes.

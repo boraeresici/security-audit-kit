@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# security-audit-kit — the command a package manager installs (R22, Homebrew). It is a launcher, not a
+# scanner: every scan runs the repo's OWN vendored, pinned tools/security-audit-kit/scan.sh, so a
+# machine's installed version never decides what the team's hooks and CI run.
+#
+#   security-audit-kit init [<tag>] [bootstrap options]   vendor the kit into this repo, pinned
+#                                                          (default: this install's version, with
+#                                                          --expect=<its commit>), then install.sh
+#   security-audit-kit check                               is this repo's pinned kit behind? (read-only)
+#   security-audit-kit scan <command> [args]               this repo's scan.sh <command>
+#   security-audit-kit --version | help
+#
+# Environment (set by the package): SAK_VERSION (X.Y.Z of this install), SAK_COMMIT (the commit its
+# tag resolves to, 40 hex). Without SAK_COMMIT, init passes no --expect and says so.
+set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
+KIT_REL="tools/security-audit-kit"
+
+die(){ printf 'security-audit-kit: %s\n' "$*" >&2; exit "${2:-1}"; }
+repo_root(){ git rev-parse --show-toplevel 2>/dev/null || die "not inside a git repository (run git init first)" 2; }
+
+case "${1:-help}" in
+  --version|-V)
+    printf 'security-audit-kit %s\n' "${SAK_VERSION:-unknown}" ;;
+  help|-h|--help)
+    awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "${BASH_SOURCE[0]:-$0}" ;;
+  init)
+    shift
+    tag=""
+    case "${1:-}" in v[0-9]*|[0-9]*) tag="$1"; shift ;; esac
+    root="$(repo_root)" || exit $?
+    cd "$root" || exit 2
+    expect=()
+    if [ -z "$tag" ]; then
+      [ -n "${SAK_VERSION:-}" ] || die "no tag given and this install does not know its version: security-audit-kit init v<X.Y.Z>" 2
+      tag="v${SAK_VERSION#v}"
+      if [ -n "${SAK_COMMIT:-}" ]; then expect=("--expect=$SAK_COMMIT")
+      else printf 'security-audit-kit: no commit recorded for %s -> vendoring without --expect\n' "$tag" >&2; fi
+    fi
+    # The package's own bootstrap.sh does the vendoring: the same script a person would download.
+    exec bash "$HERE/bootstrap.sh" "$tag" ${expect[@]+"${expect[@]}"} "$@" ;;
+  check)
+    root="$(repo_root)" || exit $?
+    cd "$root" || exit 2
+    # The repo's own bootstrap.sh when it has one (the pinned kit's view), else the package's.
+    if [ -f "$KIT_REL/bootstrap.sh" ]; then exec bash "$KIT_REL/bootstrap.sh" --check
+    else exec bash "$HERE/bootstrap.sh" --check; fi ;;
+  scan)
+    shift
+    root="$(repo_root)" || exit $?
+    [ -f "$root/$KIT_REL/scan.sh" ] || die "the kit is not vendored in $root: security-audit-kit init" 3
+    cd "$root" || exit 2
+    exec bash "$KIT_REL/scan.sh" "$@" ;;
+  *)
+    die "unknown command: $1 (init | check | scan <command> | --version | help)" 64 ;;
+esac

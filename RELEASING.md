@@ -239,6 +239,20 @@ has to be findable without reading every diff.
 - Always regenerate `CHECKSUMS` (`scan.sh checksums`) whenever kit files change, before tagging —
   a stale manifest makes `scan.sh verify` fail for consumers.
 
+## Homebrew formula (R22)
+
+After the final tag exists (its tarball and sha256 exist only then), write the formula into a checkout
+of the tap repository and push it:
+
+```sh
+python3 scripts/brew_formula.py vX.Y.Z --out ../homebrew-tap/Formula/security-audit-kit.rb
+cd ../homebrew-tap && git commit -am "security-audit-kit X.Y.Z" && git push
+```
+
+The formula pins the tarball's sha256 and records the tag's commit, which `security-audit-kit init`
+passes as `--expect`. It installs a launcher and `uv`; it never brings scanners of its own.
+`release.sh final` prints this step.
+
 ## The OpenAI plugin directory (ChatGPT and Codex) — F43b
 
 The OpenAI directory takes an uploaded ZIP, not a repository path. The ZIP is built from the plugin

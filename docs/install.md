@@ -154,10 +154,15 @@ they download nothing, install nothing and set no gate knob. A repo without the 
 to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/sec-triage`).
 
 **Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
-was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
+was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Results*
 (`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
-palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With a kit older
-than 1.23, which has no `scan.sh ui`, *Open results* becomes *Open report* and opens that report in
+palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With findings, *Triage* types a
+triage request into an idle agent in the same space (or starts one in a new tab with it); nothing is
+sent until you click. *Check for updates*
+shows the repo's pinned kit version against the latest release (the kit's own `bootstrap.sh
+--check`, on click or once a day); *Update…* opens a tab with the upgrade notes and the exact
+`bootstrap.sh <tag> --expect=<sha>` command to run yourself. With a kit older
+than 1.23, which has no `scan.sh ui`, *Results* becomes *Report* and opens that report in
 the browser. Ask your agent in Herdr to add it:
 
 ```text
@@ -176,10 +181,29 @@ choice. Listed at [herdr.dev/mods](https://herdr.dev/mods).
 herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable
 ```
 
-It adds four actions: *Security: scan fast* and *scan all* (a split pane), *last result* (a popup)
-and *open results* (`scan.sh ui` in a tab). The repo is the focused pane's. herdr shows the plugin's
+It adds five actions: *Security: scan fast* and *scan all* (a split pane), *last result* (a popup),
+*open results* (`scan.sh ui` in a tab) and *check for updates* (`bootstrap.sh --check` in a split). The repo is the focused pane's. herdr shows the plugin's
 commands before it installs. `--ref stable` follows releases only, and `herdr plugin update`
 fetches the next one. Listed at [herdr.dev/tui/plugins](https://herdr.dev/tui/plugins/).
+
+## Homebrew (macOS, Linux)
+
+From 1.26 the kit also comes as a Homebrew formula. It installs one command, `security-audit-kit`,
+and `uv`; the scanners stay pinned by the kit itself (digest-pinned images, versioned `uvx`), so the
+brewed command never changes what your hooks and CI run.
+
+```bash
+brew install boraeresici/tap/security-audit-kit
+cd your-repo
+security-audit-kit init        # vendors this release into tools/security-audit-kit, pinned with
+                               # --expect=<its commit>, and runs install.sh (any bootstrap option works)
+security-audit-kit check       # is this repo's pinned kit behind? (read-only)
+security-audit-kit scan all    # the repo's own tools/security-audit-kit/scan.sh all
+```
+
+`init <tag>` vendors another release. The secret, container and sbom scans need Docker, which
+Homebrew does not install for you; without it they are skipped and say so. `brew upgrade` updates the
+command only: the repo's pinned kit moves when you run `init` with the new version and commit it.
 
 ## Updates
 
