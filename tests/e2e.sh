@@ -1986,10 +1986,10 @@ R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
 rm -rf "$R19T"
 # An unknown command is refused before any record: it once wrote summary.json as BLOCKED (rc=2) and
 # replaced the last real scan's record (a front end asked a 1.20 kit for `ui`).
-UNK_BEFORE="$(cat "$TARGET/docs/security/scan-findings/summary.json" 2>/dev/null | cksum)"
+UNK_BEFORE="$(cksum 2>/dev/null < "$TARGET/docs/security/scan-findings/summary.json")"
 UNK_OUT="$( (cd "$TARGET" && bash tools/security-audit-kit/scan.sh no-such-command) 2>&1)"; UNK_RC=$?
 [ "$UNK_RC" -eq 2 ] && grep -q 'unknown command: no-such-command' <<<"$UNK_OUT" && ! grep -q 'BLOCKED' <<<"$UNK_OUT" \
-  && [ "$(cat "$TARGET/docs/security/scan-findings/summary.json" 2>/dev/null | cksum)" = "$UNK_BEFORE" ] \
+  && [ "$(cksum 2>/dev/null < "$TARGET/docs/security/scan-findings/summary.json")" = "$UNK_BEFORE" ] \
   && ok "scan.sh: an unknown command exits 2 and leaves the scan record untouched" || no "scan.sh: unknown command (rc=$UNK_RC): $UNK_OUT"
 grep -rhiE '(curl|wget|git clone|bootstrap\.sh v)[^`]*\| *(ba)?sh|bootstrap\.sh (<tag>|v[0-9])' "$KIT_SRC"/plugin/skills/*/SKILL.md >/dev/null \
   && no "R02: a skill pipes a download into a shell" || ok "R02: no skill pipes a download into a shell"
