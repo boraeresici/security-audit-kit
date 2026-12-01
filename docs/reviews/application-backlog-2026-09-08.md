@@ -72,6 +72,9 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F40 | `sec-ai-review`: memory, context scope, provenance, approval binding, tool schema, MCP identity | Enhancement / C | P2 | AI + security | S–M | F12 dev cases (one REAL/FP pair per class) |
 | F41 | `sec-sast-deep`: sibling paths compared for equivalence; feature-abuse class | Enhancement / C | P2 | AI + security | S–M | F12 dev cases; first slice of R14 |
 | F42 | Judgment parser: safe repo-relative paths and text limits before SARIF/HTML | Risk / C | P2 | Data + security | S | — ; first slice of the F19b validator |
+| F44 | Repo security hygiene: private vulnerability reporting on, Dependabot for actions, hash-pinned CI Python, a response target in `SECURITY.md` | Risk / V | P1 | Release + security | S | — ; private reporting is the owner's setting |
+| F45 | README trust section: measured accuracy and "what the plugin does and does not do" | Product / P | P2 | Product + AI | S | Claude Opus 5.5 triage measured 2026-12-01; F13 table, F28c decision |
+| F46 | Self-audit badge that shows the verdict as text | Product / P | P2 | Release + DX | S | `summary.json` verdict; badge hosting decision (owner) |
 
 ## Additional / conditional cards from the roadmap
 
@@ -85,12 +88,12 @@ This table does not repeat the F items above. “Conditional” items are not ta
 | R04 | L2 + Phase B provider/local runner | Conditional | AI + architecture | L pilot; full runner estimated separately | F12; real offline/non-Claude requirement |
 | R05 | T3.4 generate-only PoC | Conditional | Security + AI | L | F12c, F19; need for evidence |
 | R06 | Hash-pin Python tools | Decision first, deferred | Supply chain | S decision; M–L implementation | F11; acceptance of maintenance/compatibility cost |
-| R07 | Tier S Layer 3 signed release | Deferred | Release + security | M | F07; demand for publisher identity verification |
+| R07 | Tier S Layer 3 signed release; R07a: build-provenance attestation of the release tarball (planned 2026-12-01) | R07a planned P2 (slot 8i); identity policy beyond it deferred | Release + security | M | F07; demand for publisher identity verification |
 | R08 | A4/A5 static situational scanner | Deferred | Security | When a tool is chosen | Concrete coverage gap; F16, pin/license review |
 | R09 | CLI wizard | Last planned feature | DX + UX | M | Design refresh with F14 data once priority active work is done |
 | R10 | T3.2 / B.1 skill extraction | Deferred | AI + maintenance | M | R04 or a measured maintenance problem |
 | R11 | Tool pin update automation | Conditional | Supply chain + maintenance | M | R06, F07; when 3+ tool versions go stale or a CVE is reported |
-| R12 | SkillSpector: skill security scanning dimension | P2 pilot candidate | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
+| R12 | SkillSpector: skill security scanning dimension | P2 pilot candidate; R12a moved to slot 8i (2026-12-01) | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
 | R13 | Local UI that starts scans on top of the CLI | Planned P2 (2026-11-03; was conditional): R13a read-only → R13b run → R13c decisions (all implemented; R13a/b in v1.23.0, R13c in v1.24.0) → R13d allowlist approval (conditional, needs `scan.sh allow`) | Backend + UX | M–L | F26, F19a; F01–F05, F11/F24 |
 | R14 | Signal-selected expert review playbooks | Conditional P2 | Security + AI | S selection; M / domain | F12 eval coverage, F27; coverage gap at a real consumer |
 | R15 | New vulnerability tracking, event output and agent access | Note / conditional | Security + integration | a: S; b: S–M; c: M–L; d: M | a: none; b: F01; c: F03, F19; d: c, F11, F13; real consumer demand |
@@ -547,6 +550,17 @@ Work out the update cost of platform/tool dependency locks against the integrity
 ### R07 — Publisher identity
 
 If the consumer needs independent signature verification, design an identity/issuer/version verification policy. Good signature, wrong publisher, wrong artifact and missing verification service should be tested. Pins and CHECKSUMS are preserved. Setting up key/OIDC infrastructure or publishing is not part of this plan update.
+
+**R07a — Release attestation (planned 2026-12-01, user; slot 8i):** The kit is now pulled as a tarball by Homebrew (R22) and by `bootstrap.sh`, but no GitHub Release carries an asset, so nothing ties a downloaded file to this repo's release run. Keyless signing through GitHub's OIDC needs no key management and is the smallest real step.
+
+**Acceptance criteria:**
+
+- A tag-triggered workflow (or `release.sh final` through it) builds the tarball with `git archive` from the tag, writes its sha256, and uploads the tarball, `CHECKSUMS` and the attestation bundle as Release assets. The workflow's `id-token: write` and `attestations: write` permissions sit on that one job only.
+- `actions/attest-build-provenance`, pinned by SHA, attests the tarball. The bundle is also uploaded as an `.intoto.jsonl` asset, which is what Scorecard's Signed-Releases check reads.
+- The Homebrew formula points at the uploaded tarball, not GitHub's generated archive, whose bytes are not guaranteed stable.
+- `docs/install.md` and `SECURITY.md` show one verify command: `gh attestation verify <tarball> -R boraeresici/security-audit-kit`. `bootstrap.sh` keeps its `--expect=<commit>` and `CHECKSUMS` checks; verifying the attestation is advisory, and only when `gh` is present.
+- Negative tests: a tampered tarball, an attestation from another repo, and a missing bundle each fail verification with a clear message.
+- Pins and `CHECKSUMS` keep working without `gh`. Publisher identity beyond the GitHub workflow identity stays in R07.
 
 ### R08 — Situational static coverage
 
@@ -1553,6 +1567,46 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **F43b — 2026-11-20 (prepared, not submitted):** the OpenAI directory takes an uploaded ZIP, not a repository path, so it does not wait for R17 after all. `.codex-plugin/plugin.json` (listing fields within the stated limits: displayName 18/30, shortDescription 29/30, 5 capabilities, 3 default prompts; logo and composer icon = the 1024 px listing icon) and `scripts/build_codex_zip.py` (checks the stated rules, then writes a reproducible ZIP of 8 files: manifest, icon, five skills, LICENSE; never `hooks/`, which the directory refuses since F33b added one). Codex still installs the repo with the new manifest and loads all five skills (checked with codex-cli). `release.sh` checks both manifests' versions; e2e builds the ZIP and refuses an over-long field. Remaining, the account owner's: verified developer identity in the OpenAI organization, upload, submit, publish (`RELEASING.md`). Not stated by OpenAI: fees, verification documents, review times, ZIP size limit.
 
+### F44 — Repo security hygiene
+
+**Record — 2026-12-01 (user, from the OpenSSF Scorecard reading 6.8):** The goal is not the score. It is doing what the kit tells its users to do. Two findings drove this card:
+
+- `SECURITY.md` sends reporters to `security/advisories/new`, but private vulnerability reporting is **off** on the repo, so that link does not work today.
+- The CI installs `pytest` unpinned (`ci.yml`, two jobs), and no update tool watches the pinned actions.
+
+**Acceptance criteria:**
+
+- **Done 2026-12-01:** private vulnerability reporting is on (`gh api .../private-vulnerability-reporting` returns `enabled: true`), so `SECURITY.md`'s link works.
+- `.github/dependabot.yml` watches `github-actions` weekly, in one grouped PR. It keeps SHA pins with the version comment. Scanner pins stay with the kit's own pin process (R11), not Dependabot.
+- CI installs `pytest` from a `requirements-ci.txt` with `--require-hashes`. The `npx @anthropic-ai/claude-code@<version>` validate step stays version-pinned; this is noted, not hidden.
+- `SECURITY.md` gets a concrete target: acknowledgement within 7 days, a fix or a coordinated disclosure date within 90 days. Its supported-versions section names the `stable` channel.
+- Branch-protection and code-review checks are not raised with a second account, and no fuzzing is added only for the score. These limits are recorded here.
+
+### F45 — README trust section
+
+**Record — 2026-12-01 (user):** Two things build trust better than badges: measured accuracy, and a plain statement of what the plugin does and does not do.
+
+**Acceptance criteria:**
+
+- A short "Trust" section sits after the quickstart in README en and tr, with the same content on the landing.
+- **Measured:** a compact table with the split, the number of cases, precision, recall, the model, and the date. Every number comes from a committed eval result under `tests/eval/` and links to `tests/eval/README.md`. The small-sample warning is shown next to the numbers (18 REAL per split, so one flip moves recall by about 5.5 points). No number is shown without its `n`. When an eval re-runs, the table is regenerated, not edited by hand.
+- **Backend honesty:** the table shows only results measured on the backend the plugin actually uses, or labels the backend on every row. **Update 2026-12-01:** Claude Opus 5.5 was measured (`promptfooconfig.opus55.yaml`): held-out 38 cases, precision and recall 100% in three uncached runs, after two factually wrong labels were corrected and two cases added (`tests/eval/README.md`, "Corpus corrections"). The Measured row is unblocked. The earlier GLM-5.2 "100%" was scored against the wrong labels and is not shown as is.
+- **What the plugin does and does not do:** one row per claim, each linked to its evidence (`docs/data-flow.md`, the F35 rule, the F28c decision). Rows: it reads source; it runs scanners only through the repo's own pinned `scan.sh`; the skills send nothing anywhere; it writes only the listed paths; it writes allowlists only after you confirm; it never runs exploits, DAST or live-target tests. Each row is re-checked against the code when the card is built.
+- An e2e check fails if a row's link target is missing.
+
+### F46 — Self-audit badge as text
+
+**Record — 2026-12-01 (user):** The current self-audit badge is the workflow's own `passing/failing`, and it covers `secret` and `sast` only. The user asked whether a new badge should show a score or text.
+
+**Decision:** text, not a score. The kit produces a verdict per dimension, not a score, and a made-up score would be the kind of trust signal the kit argues against. The badge reads, for example, `self-audit: pass · 5/5 dimensions` or `self-audit: blocked · sast`.
+
+**Acceptance criteria:**
+
+- The self-audit workflow runs every dimension that works in CI, not only `secret` and `sast`, and writes a shields.io endpoint JSON from `summary.json`: label, message, colour.
+- Hosting is the owner's decision. Recommended: an orphan `badges` branch written by one job with `contents: write`. The alternative is the Cloudflare Pages landing; a gist is not used, because it needs a personal token in CI.
+- A dimension that was skipped or not inspected is never counted as passed in the message.
+- The workflow badge stays as the link target, so a click still opens the runs.
+
 ### R21 — Lean vendored copy and a local-only install mode
 
 **Record — 2026-12-01 (user question):** "Should everything except the report be gitignored in the scanned project, so the kit does not needlessly get into other repos?" Answer recorded here:
@@ -1621,13 +1675,14 @@ The order below is the suggested default for a single team; items on the same ro
 | 7 | **F16a → R01 scope decision → F16b** | First the real output/suppression matrix; then the needed adapters. If the R01 helper is chosen, after F16b |
 | 8 | **R02 (local/private marketplace first) → R02 public + F32 → F15** plugin channel, first impression and landing QA (F10 moved to 4, F14 to 3b) | First use should be understandable and safe before the new distribution channel. R02 was moved here from slot 11 on 2026-11-02: distribution is the main bottleneck. F32's comparison row waits for the F12b measurement; the rest does not. The F31a pre-push profile can be taken together with F14a or here |
 | 8a | **F26 → F19a → R13a → R13b → R13c** UI track: serverless report, finding identity, then the `scan.sh ui` local UI | F26 first visual use on top of F04/F14 and the F16 coverage contract. F19a moved up from slot 9 on 2026-11-03 because the UI needs stable finding identity. R13 (planned since 2026-11-03) runs on the Python standard library, starts read-only, then adds running a dimension and time-bound allowlist approval through the CLI; the gate stays in the CLI |
-| 8b | **R12a → R12b if the condition is met** SkillSpector | First a fixture-based benefit/false positive measurement, then a pinned optional adapter; the default gate does not change |
+| 8b | **R12a → R12b if the condition is met** SkillSpector (R12a moved to 8i on 2026-12-01) | First a fixture-based benefit/false positive measurement, then a pinned optional adapter; the default gate does not change |
 | 8c | **F33a → F33b → F34** plugin hook set and `pkgcheck` signals | Added on 2026-11-03 (Phoenix comparison). Comes after R02 because hooks come with the plugin's `hooks.json` file. F34 waits for F06's cache policy. Not in scope for the plugin-ready release |
 | 8d | **F36** STRIDE-per-element completeness check | Added on 2026-11-03. A small skill text change with no dependencies; can be slotted in |
 | 8e | **F38 → F42 → F39 + F40 + F41**; **R18** trial alongside | Added on 2026-11-17 (Cloudflare re-read). F38 first: the plugin is public and its skills load from their descriptions. F42 is a parser check with no dependency. F39–F41 are skill text and go in one change with their F12 dev cases; no prompt change ships unmeasured. None of them waits for F19/F27 |
 | 8f | **F43a**; **F43b** after R17; **F43c** with F33 | Added on 2026-11-17. Codex installs the plugin as it is today; F43a documents and tests that. The public Codex listing needs the R17 folder and refuses lifecycle hooks, so F33's hooks decide its shape |
 | 8g | **R20 (priority, user decision 2026-11-30)** Agent Plugins 1.0 manifest → awesome-copilot + Cursor submissions; then R19 herdr | Taken ahead of F18/F19b: one small manifest opens the largest new audience (VS Code, Copilot CLI and app, Cursor). Cursor's manual review can take weeks, so both submissions go out in the same week |
 | 8h | **R21a → R21b → R19c → R22** lean vendored copy, `install.sh --local`, the Herdr update check, then a Homebrew tap | Added on 2026-12-01 (user). After R20. R21a first: the lean file set is what both the local mode and `brew ... init` vendor. Independent of F18/F19b; can be slotted in |
+| 8i | **F44 → F45 + F46 → R07a → R12a** trust signals | Added on 2026-12-01 (user, after the OpenSSF Scorecard reading). F44 first: the private-report link in `SECURITY.md` does not work today, and the rest is small. F45 and F46 are what an evaluator reads first. R07a follows R22 now that Homebrew pulls a tarball. R12a moves here from 8b so the plugin's own skills are scanned by an outside tool |
 | 9 | **F19b** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
 | 9a | **F27 → F28a (+ F28c, measured together) → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28c (added 2026-12-01) gives that validator an attacker's view, source only. F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
 | 10 | **F20 → F31b + F14b → F21a** measurement, parallel dimensions, quiet output and opt-in dimension cache | No cache without measuring speed gain and invalidation equivalence. F31b only gives a meaningful gain after F30; F14b uses the same output infrastructure |

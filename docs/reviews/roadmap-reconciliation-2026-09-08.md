@@ -5,6 +5,25 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-01 — Claude triage measured (Opus 5.5); two held-out labels corrected; private vulnerability reporting on
+
+- **Measurement:** the triage eval ran on Claude Opus 5.5 for the first time (`promptfooconfig.opus55.yaml`; promptfoo 0.121.17 needed adaptive thinking set explicitly, or it sent `temperature` and every call failed with a 400). Dev 32/32. Held-out on the corrected 38 cases: precision and recall 100% in three uncached runs. Total cost about $4.
+- **Corpus:** Opus 5.5 disagreed with two held-out labels, and running the code proved both labels wrong: `zipfile.extractall` is not zip-slip-able, and a `urlparse` redirect guard is bypassable. They were relabelled with the evidence in their metadata, and the two cases they were meant to be were added. The prompt did not change. Older GLM and Qwen held-out results had agreed with the wrong labels, so their "100%" hid two misses.
+- **F45:** the Measured half is unblocked.
+- **F44:** private vulnerability reporting was turned on, at the owner's request, so the link in `SECURITY.md` now works. The rest of F44 stays open.
+
+## 2026-12-01 — Trust signals planned: F44, F45, F46, R07a; R12a moved forward (slot 8i)
+
+The user asked whether raising the OpenSSF Scorecard (6.8, measured on `3e66f5c`) is worth it, and what else would make the plugin more trustworthy. The answer: fix what is real, not the score. Slot **8i** after 8h:
+
+- **F44:** repo hygiene. `SECURITY.md` links to private advisories, but private vulnerability reporting is off, so the link fails today. The card also covers Dependabot for actions, hash-pinned CI `pytest`, and a response target.
+- **F45:** a README trust section with measured accuracy (from the committed eval, `n` always shown) and a "does / does not do" table linked to evidence.
+- **F46:** a self-audit badge that shows the verdict as text, not a score, over every CI-capable dimension. Hosting is the owner's choice.
+- **R07a:** a build-provenance attestation of the release tarball, now that R22 (released in v1.26.0) has Homebrew pulling a tarball. Today no release carries an asset.
+- **R12a:** moved here from 8b, so an outside tool scans the plugin's own skills.
+
+Branch protection, code review and fuzzing are not raised for the score; F44 records why. R22 itself needed no new slot: it shipped in v1.26.0, and only the tap repository (the owner's step) is open.
+
 ## 2026-12-01 — R21a and R21b built; R19c added (update check in the Herdr panel)
 
 - **R21a (PR #78):** `bootstrap.sh` vendors a lean copy (about half the size); `lib/vendor-exclude` lists the development paths, and `lib/integrity.sh` accepts them as absent while still catching a removed, added or edited file. The same PR fixes two bugs found by the owner in Herdr on a v1.20.0 repo: an unknown `scan.sh` command no longer overwrites the scan record, and *Open results* on a kit older than 1.23 opens the newest HTML report instead of running `scan.sh ui`.

@@ -47,6 +47,7 @@ directly comparable. Set the matching key in `tests/eval/.env.local` (gitignored
 | Backend | Config | Key env var | Run (add `EVAL_SPLIT=holdout` for the reportable number) |
 |---|---|---|---|
 | Anthropic Claude (default) | `promptfooconfig.yaml` | `ANTHROPIC_API_KEY` | `bash tests/eval/run.sh` |
+| Anthropic Claude Opus 5.5 | `promptfooconfig.opus55.yaml` | `ANTHROPIC_API_KEY` | `EVAL_CONFIG=promptfooconfig.opus55.yaml bash tests/eval/run.sh` |
 | Qwen 3.7 Max (DashScope) | `promptfooconfig.qwen.yaml` | `DASHSCOPE_API_KEY` | `EVAL_CONFIG=promptfooconfig.qwen.yaml bash tests/eval/run.sh` |
 | GLM-5.1 (DashScope) | `promptfooconfig.glm-ds.yaml` | `DASHSCOPE_API_KEY` | `EVAL_CONFIG=promptfooconfig.glm-ds.yaml bash tests/eval/run.sh` |
 | GLM-5.2 via Z.ai | `promptfooconfig.glm.yaml` | `ZAI_API_KEY` | `EVAL_CONFIG=promptfooconfig.glm.yaml bash tests/eval/run.sh` |
@@ -84,7 +85,29 @@ Most REAL cases have an FP **twin**: same vuln class, differing by one decisive 
 allow-list, reachability, safe API variant), tagged `difficulty: hard`. Twins are what give the
 corpus resolving power — without them, every FP is obvious and the score saturates at 100%.
 
-> **Interpretation warning:** 18 REAL cases per split ⇒ one flip moves recall ~5.5pp. Scores are
+> **Claude Opus 5.5 result (2026-12-01):** `promptfooconfig.opus55.yaml` (adaptive thinking,
+> effort `high`), uncached. Dev 32/32. **Held-out (38, corrected): precision 100%, recall 100%,
+> TP=19 FP=0 FN=0 TN=19 in all three runs** (Brier 0.018–0.019). Before the correction below, on
+> the old 36 labels, the three runs scored precision 100 / 94.4 / 94.4% and recall 94.4% each; every
+> miss was one of the two mislabelled cases. Cost of the whole measurement: about $4 at $4 / $20 per
+> million tokens (promptfoo reports $0 because its price table predates this model).
+>
+> **Corpus corrections (2026-12-01).** Two held-out labels were wrong, found when Opus 5.5 disagreed
+> with them and each was then checked by running it, not by trusting the model:
+> - *zip slip* (`app/unpack.py:7`) was labelled REAL, but `zipfile.extractall` strips `..` and a
+>   leading `/`: a `../../escape.txt` member lands inside the destination. Relabelled **FP**.
+> - *open-redirect twin* (`app/auth.py:118`) was labelled FP, but its `urlparse` scheme/netloc guard
+>   passes `/\evil.com` and `///evil.com`, which browsers resolve to `evil.com`. Relabelled **REAL**.
+>
+> Neither was edited for a model's sake; the labels were factually wrong, and each case keeps its
+> code. The two cases they were meant to be were **added**: a hand-written zip extraction that
+> escapes the destination (REAL, verified), and an allow-list regex redirect guard (FP, checked
+> against `//`, `\`, `///`, tab, newline and `%2F` bypasses). The held-out split is now 38 cases,
+> 19 REAL. The prompt was not changed. Earlier held-out results below were scored against the old
+> labels: GLM-5.2 (both runs) and Qwen agreed with both wrong labels, so their "100%" includes two
+> misses; GLM-5.1 judged the redirect correctly.
+
+> **Interpretation warning:** 18–19 REAL cases per split ⇒ one flip moves recall ~5.5pp. Scores are
 > directional; do **not** rank backends off them (roadmap L1b/L1c).
 
 > **NIM result (2026-07-10, after the Phase-A evidence bar):** GLM-5.2 (`z-ai/glm-5.2` via NIM),
@@ -96,8 +119,8 @@ corpus resolving power — without them, every FP is obvious and the score satur
 > prompt** as a blind check — GLM got all six right. Corpus is now saturated for GLM again (next
 > iteration needs harder cases). See `docs/compare/feature-comparison.md`.
 >
-> **The Claude default backend is still unmeasured.** The key authenticates, but every inference
-> call returns `credit balance is too low` (400).
+> *(Superseded 2026-12-01: the Claude backend is now measured, see the Opus 5.5 result above. The
+> base `promptfooconfig.yaml` still pins `claude-opus-4-8`.)*
 >
 > **Free-tier rate limits:** NIM / z.ai return provider errors at the default concurrency 4 (score.mjs
 > excludes them, so a rate-limited run reports on fewer cases). Add `EVAL_CONCURRENCY=2` if you see them.
