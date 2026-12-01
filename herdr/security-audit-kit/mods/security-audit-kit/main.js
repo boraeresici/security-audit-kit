@@ -177,7 +177,7 @@ export default class SecurityAuditKit extends View {
   render(cx) {
     const t = theme();
     const head = v_flex().gap(2)
-      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Security audit kit"))
+      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Security Audit Kit"))
       .child(div().text_size(11).text_color(t.dim).truncate().child(tilde(this.root ?? this.loc?.cwd) ?? "Focus a terminal in a repo"));
     const body = [];
 

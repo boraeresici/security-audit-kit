@@ -1,15 +1,15 @@
-# Security audit kit
+# Security Audit Kit
 
 A side panel that shows the security scan record of the repo you are working in, and starts a scan
 or the local results view with one click. It reads what [security-audit-kit](https://github.com/boraeresici/security-audit-kit)
 already wrote in the repo and runs only that repo's own pinned `tools/security-audit-kit/scan.sh`, in
 a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 
-![Security audit kit](preview.png)
+![Security Audit Kit](preview.png)
 
 ## What you see
 
-- **Header:** "Security audit kit" (13px, semibold, `foreground`), then the repo root in `dim` 11px,
+- **Header:** "Security Audit Kit" (13px, semibold, `foreground`), then the repo root in `dim` 11px,
   with the home folder shown as `~`.
 - **Verdict** (14px, semibold): `blocked by <dimension, …>` in `blocked`, `findings in <…> (not
   blocking)` in `working`, or `clean` in `done`.
