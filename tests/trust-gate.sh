@@ -279,22 +279,22 @@ echo "-- F53 (2026-12-01 review): a branch cannot switch the gate off by droppin
 Q="$W/q"; newrepo "$Q"
 ( cd "$Q" && git "${G[@]}" checkout -q -b noexec && chmod -x $K/hooks/pre-commit $K/hooks/pre-push \
   && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm noexec -n ) >/dev/null 2>&1
-out="$(cd "$Q" && echo a > fa && git add fa && git "${G[@]}" commit -qm fa 2>&1)"
+out="$(cd "$Q" && echo a > f53a.txt && git add f53a.txt && git "${G[@]}" commit -qm f53a 2>&1)"
 ! grep -q 'did not run' <<<"$out" && grep -qE '\[scan:secret\]|scan staged' <<<"$out" \
   && ok "F53: a non-executable kit hook still runs (through bash), with integrity checked first" || no "F53: chmod -x hook skipped: $out"
 ( cd "$Q" && git reset -q --soft HEAD 2>/dev/null; git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
 ( cd "$Q" && git "${G[@]}" checkout -q -b nohook && git rm -q $K/hooks/pre-commit \
   && SKIP_SECURITY=1 git "${G[@]}" commit -qm nohook -n ) >/dev/null 2>&1
-out="$(cd "$Q" && echo b > fb && git add fb && git "${G[@]}" commit -qm fb 2>&1)"; rc=$?
+out="$(cd "$Q" && echo b > f53b.txt && git add f53b.txt && git "${G[@]}" commit -qm f53b 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && grep -qE 'MISSING|missing' <<<"$out" \
   && ok "F53: a deleted kit hook blocks the commit instead of skipping the check" || no "F53: deleted hook (rc=$rc): $out"
-out="$(cd "$Q" && echo c > fc && git add fc && SKIP_SECURITY=1 git "${G[@]}" commit -qm fc 2>&1)"; rc=$?
+out="$(cd "$Q" && echo c > f53c.txt && git add f53c.txt && SKIP_SECURITY=1 git "${G[@]}" commit -qm f53c 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && ok "F53: SKIP_SECURITY=1 is still the emergency bypass with the hook deleted" || no "F53: SKIP_SECURITY=1 blocked (rc=$rc): $out"
 ( cd "$Q" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
 # Same off-switch, another file (Fable x-check): "kit present" must not hinge on scan.sh existing.
 ( cd "$Q" && git "${G[@]}" checkout -q -b noscan && git rm -q $K/scan.sh \
   && SKIP_SECURITY=1 git "${G[@]}" commit -qm noscan -n ) >/dev/null 2>&1
-out="$(cd "$Q" && echo d > fd && git add fd && git "${G[@]}" commit -qm fd 2>&1)"; rc=$?
+out="$(cd "$Q" && echo d > f53d.txt && git add f53d.txt && git "${G[@]}" commit -qm f53d 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && grep -q 'MISSING .*scan.sh' <<<"$out" \
   && ok "F53: deleting the kit's scan.sh blocks (MISSING), it does not read as a worktree without the kit" || no "F53: scan.sh deleted (rc=$rc): $out"
 
