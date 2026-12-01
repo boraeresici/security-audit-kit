@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- **Herdr panel and plugin (R19).** `herdr/security-audit-kit/` is a Herdr desktop mod: a side panel
+  with the focused repo's last scan (verdict, each dimension, what was not inspected, whether the
+  code moved since), *Scan fast*, *Scan all* and *Open results* buttons that run the repo's own
+  pinned `scan.sh` in a visible terminal tab, a notification when a scan finishes, and command
+  palette entries; its recipe describes an optional top-right Security button with a status dot.
+  `herdr/tui-plugin/` is a herdr terminal-app plugin with the same four actions, installed with
+  `herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable`. Neither
+  downloads, installs or sets a gate knob; e2e checks both, including that the plugin never runs a
+  `scan.sh` from its own checkout. `release.sh` holds the plugin's version with the other manifests.
+  README buttons and docs/install.md "In Herdr".
+
 ### Changed
 - README (en, tr): an install-buttons row under the badges: one-click VS Code (stable channel),
   and Claude Code, Codex, Copilot CLI and Cursor buttons that open each host's install steps.

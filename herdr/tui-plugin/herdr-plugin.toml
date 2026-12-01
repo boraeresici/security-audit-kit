@@ -1,0 +1,58 @@
+# security-audit-kit for the herdr terminal workspace (herdr.dev/tui). It runs the focused repo's own
+# pinned scanner, tools/security-audit-kit/scan.sh, in a herdr pane; it never downloads anything and
+# never runs a scanner of its own. Install from the stable channel (release tags only):
+#   herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable
+id = "security-audit-kit"
+name = "Security audit kit"
+version = "1.24.0"
+min_herdr_version = "0.9.5"
+description = "Scan the focused repo with its own pinned security-audit-kit, see the last result, open the local results UI."
+platforms = ["macos", "linux"]
+
+[[actions]]
+id = "scan-fast"
+title = "Security: scan fast"
+contexts = ["workspace"]
+command = ["bash", "sak", "open", "scan-fast"]
+
+[[actions]]
+id = "scan-all"
+title = "Security: scan all"
+contexts = ["workspace"]
+command = ["bash", "sak", "open", "scan-all"]
+
+[[actions]]
+id = "status"
+title = "Security: last result"
+contexts = ["workspace"]
+command = ["bash", "sak", "open", "status"]
+
+[[actions]]
+id = "results"
+title = "Security: open results"
+contexts = ["workspace"]
+command = ["bash", "sak", "open", "results"]
+
+[[panes]]
+id = "scan-fast"
+title = "security scan fast"
+placement = "split"
+command = ["bash", "sak", "run", "fast"]
+
+[[panes]]
+id = "scan-all"
+title = "security scan all"
+placement = "split"
+command = ["bash", "sak", "run", "all"]
+
+[[panes]]
+id = "status"
+title = "security status"
+placement = "popup"
+command = ["bash", "sak", "status"]
+
+[[panes]]
+id = "results"
+title = "security results"
+placement = "tab"
+command = ["bash", "sak", "run", "ui"]

@@ -88,6 +88,12 @@ require_plugin_version(){
     v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$f" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
     [ "$v" = "$1" ] || die "$f has version '${v:-none}', expected '$1' — bump it with the CHANGELOG"
   done
+  # The herdr TUI plugin (R19) is TOML: version = "X.Y.Z".
+  f=herdr/tui-plugin/herdr-plugin.toml
+  if [ -f "$f" ]; then
+    v="$(grep -E '^version[[:space:]]*=' "$f" | head -1 | sed 's/.*"\([^"]*\)".*/\1/')"
+    [ "$v" = "$1" ] || die "$f has version '${v:-none}', expected '$1' — bump it with the CHANGELOG"
+  fi
 }
 
 # install.sh removes a skill copy only if it is provably the kit's, and a RELEASED template is one of

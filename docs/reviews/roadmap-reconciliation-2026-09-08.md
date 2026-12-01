@@ -4,6 +4,14 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
+## 2026-12-01 — R19 built: a Herdr desktop panel and a herdr TUI plugin
+
+Trying the plugin showed that the user runs the Herdr **desktop** app, whose extensions are JavaScript mods that draw native panels, not the TUI's `herdr-plugin.toml`. The user chose to build both: a mod with the repo's last scan, Scan and Open results buttons and palette entries (plus, as an opt-in in its recipe, a top-right Security button with a status dot), and the TUI plugin as detailed. Both run only the focused repo's own `scan.sh`. Tried live on the owner's machine; e2e covers both. Details on the R19 card.
+
+## 2026-12-01 — R19 detailed with the user
+
+The remaining herdr pages were read (plugins, marketplace, agent skill, integrations, add-herdr-support). The user chose: the plugin in `herdr-plugin/` in this repo, served by the `stable` branch; a terminal summary plus a link to `scan.sh ui`; the focused pane's repo only; the agent handoff as a later slice (R19b). R19a's acceptance criteria are on the card. A trial with the herdr 0.9.5 already on the owner's machine (a throwaway linked plugin, removed afterwards) confirmed the manifest shape and that the plugin context carries the focused pane's cwd, so the plugin can find the project without guessing. Next: R19a code.
+
 ## 2026-12-01 — v1.24.0 released (R13c, R20); plugin update verified in VS Code
 
 - **v1.24.0:** shipped R13c (decisions from `scan.sh ui`) and R20 (Agent Plugins 1.0 manifest, the VS Code one-click install, the `stable` channel). RC → dogfood → final. The RC dogfood was OK on clones of TMS, TMS's kit branch (upgrade from a v1.20.0 pin), buzz-hermes-stack and a fresh install, with no `error` dimension. The release was cut with `RELEASE_BRANCH=`: `release` stays at v1.22.1 for the Claude directory review, and `stable` moved to v1.24.0.

@@ -125,6 +125,40 @@ the Agent Plugins 1.0 schema in e2e, and `claude plugin validate` still passes w
 after an uninstall, from `#stable`: the plugin page opens and the five skills appear in the `/` menu. Copilot CLI and Cursor are still the hosts' documented paths, not
 tested ones.
 
+## In Herdr
+
+[Herdr](https://herdr.dev) runs coding agents in a workspace of terminals. The kit has a panel for
+the Herdr desktop app and a plugin for the herdr terminal app. Both run the focused repo's own
+vendored, pinned `tools/security-audit-kit/scan.sh` in a terminal you can see, and nothing else:
+they download nothing, install nothing and set no gate knob. A repo without the kit gets a pointer
+to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/sec-triage`).
+
+**Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
+was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
+(`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
+palette. Ask your agent in Herdr to add it:
+
+```text
+Add the Herdr mod at https://github.com/boraeresici/security-audit-kit/tree/stable/herdr/security-audit-kit
+```
+
+The agent reads its [`RECIPE.md`](../herdr/security-audit-kit/RECIPE.md) and copies
+`mods/security-audit-kit/` into `~/.config/herdr-app/mods/`. Open it with *Security: open panel*. The
+recipe also describes an optional **Security** button at the top right, next to Files and Changes,
+with a red, amber or green dot; it needs your own copies of Herdr's layout and tab bar, so it is your
+choice. Listed at [herdr.dev/mods](https://herdr.dev/mods).
+
+**herdr terminal app (a plugin, herdr 0.9.5 or later):**
+
+```bash
+herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable
+```
+
+It adds four actions: *Security: scan fast* and *scan all* (a split pane), *last result* (a popup)
+and *open results* (`scan.sh ui` in a tab). The repo is the focused pane's. herdr shows the plugin's
+commands before it installs. `--ref stable` follows releases only, and `herdr plugin update`
+fetches the next one. Listed at [herdr.dev/tui/plugins](https://herdr.dev/tui/plugins/).
+
 ## Updates
 
 Hosts update a plugin by pulling the branch it was installed from, so the channel you install from

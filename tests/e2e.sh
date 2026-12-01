@@ -813,6 +813,7 @@ awk '!done && /^## \[/ { print "## [99.0.0] - 2026-01-01"; print ""; print "### 
 for F37M in plugin/.claude-plugin/plugin.json plugin/plugin.json codex/plugin.json; do   # release.sh holds every manifest to the version
   sed -i.bak 's/"version": *"[^"]*"/"version": "99.0.0"/' "$F37/kit/$F37M" && rm -f "$F37/kit/$F37M.bak"
 done
+sed -i.bak 's/^version = "[^"]*"/version = "99.0.0"/' "$F37/kit/herdr/tui-plugin/herdr-plugin.toml" && rm -f "$F37/kit/herdr/tui-plugin/herdr-plugin.toml.bak"
 ( cd "$F37/kit" && { git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }; } \
   && git config user.email e2e@test && git config user.name e2e \
   && bash scripts/skill-sums.sh >/dev/null 2>&1 \
@@ -1870,6 +1871,86 @@ for k in ("name", "version", "description", "author", "homepage", "repository", 
 skills = sorted(d for d in os.listdir(os.path.join(root, "plugin/skills")) if os.path.isfile(os.path.join(root, "plugin/skills", d, "SKILL.md")))
 assert len(skills) == 5, skills
 PY
+# R19: the herdr integrations. herdr/security-audit-kit/ is a Herdr Desktop mod (listed at herdr.dev/mods)
+# and herdr/tui-plugin/ a herdr TUI plugin (herdr.dev/tui/plugins). Neither host is in CI, so the
+# folders, the manifests and the entry script are checked here: each runs the focused repo's OWN
+# tools/security-audit-kit/scan.sh and nothing else, downloads nothing and sets no gate knob.
+R19W="$(printf '%s\n' security-audit-kit/RECIPE.md security-audit-kit/preview.png \
+  security-audit-kit/mods/security-audit-kit/main.js security-audit-kit/mods/security-audit-kit/mod.json \
+  security-audit-kit/mods/security-audit-kit/shield.svg tui-plugin/herdr-plugin.toml tui-plugin/sak | LC_ALL=C sort)"
+R19G="$(cd "$KIT_SRC/herdr" && find . \( -type f -o -type l \) ! -name .DS_Store ! -name gpui-kit.d.ts ! -name herdr.d.ts ! -name jsconfig.json | sed 's|^\./||' | LC_ALL=C sort)"
+[ "$R19G" = "$R19W" ] && [ -z "$(find "$KIT_SRC/herdr" -type l)" ] \
+  && ok "R19: herdr/ holds the Desktop mod (recipe, preview, three files) and the TUI plugin (manifest, script) — nothing else" \
+  || no "R19: herdr/ contents: $(tr '\n' ' ' <<<"$R19G")"
+python3 - "$KIT_SRC" <<'PY' && ok "R19: the TUI manifest's fields, version and argv commands, and the mod's palette and calls, are what the kit allows" || no "R19: herdr manifest or mod wrong"
+import json, os, re, sys
+root = sys.argv[1]
+c = json.load(open(os.path.join(root, "plugin/.claude-plugin/plugin.json")))
+toml_path = os.path.join(root, "herdr/tui-plugin/herdr-plugin.toml")
+try:
+    import tomllib
+    t = tomllib.load(open(toml_path, "rb"))
+except ModuleNotFoundError:
+    t = None
+if t is not None:
+    assert {"id", "name", "version", "min_herdr_version"} <= set(t), set(t)
+    assert set(t) <= {"id", "name", "version", "min_herdr_version", "description", "platforms", "actions", "panes"}, set(t)
+    assert t["id"] == "security-audit-kit" and t["version"] == c["version"], (t["id"], t["version"])
+    panes = {p["id"] for p in t["panes"]}
+    assert panes == {"scan-fast", "scan-all", "status", "results"}, panes
+    for p in t["panes"]:
+        assert p["placement"] in {"overlay", "popup", "split", "tab", "zoomed"}, p
+        assert p["command"][:2] == ["bash", "sak"] and p["command"][2] in {"run", "status"}, p["command"]
+    for a in t["actions"]:
+        assert a["command"][:3] == ["bash", "sak", "open"] and a["command"][3] in panes, a["command"]
+else:
+    v = re.search(r'^version\s*=\s*"([^"]*)"', open(toml_path).read(), re.M)
+    assert v and v.group(1) == c["version"]
+mod = os.path.join(root, "herdr/security-audit-kit/mods/security-audit-kit")
+m = json.load(open(os.path.join(mod, "mod.json")))
+assert m.get("place") == "none", m.get("place")   # never docks itself into a person's layout
+js = open(os.path.join(mod, "main.js"), encoding="utf-8").read()
+handled = set(re.findall(r'c === "([a-z-]+)"', js))
+for e in m.get("palette", []):
+    cmd = e["command"]
+    assert cmd == "mod.open" and e.get("args") == {"name": "security-audit-kit"} \
+        or cmd.startswith("security-audit-kit.") and cmd.split(".", 1)[1] in handled, e
+assert 'const KIT = "tools/security-audit-kit/scan.sh";' in js
+for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile", "hc("):
+    assert bad not in js, bad
+assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test"}, re.findall(r'exec\("([^"]+)"', js)
+assert set(re.findall(r'argv: \["bash", (\w+), ', js)) == {"KIT"}, "tab.new must run the repo's own scan.sh"
+PY
+R19T="$(mktemp -d)"; mkdir -p "$R19T/repo/tools/security-audit-kit" "$R19T/repo/sub" "$R19T/plug/tools/security-audit-kit" "$R19T/bare"
+cp "$KIT_SRC/herdr/tui-plugin/sak" "$R19T/plug/sak"
+# The repo's own scan.sh records how it was run; a decoy beside the plugin must never run.
+# shellcheck disable=SC2016  # the fake scan.sh expands $* and $PWD when it runs, not here
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$*" "$PWD" > "%s/ran"\nexit 7\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/scan.sh"
+printf '#!/usr/bin/env bash\ntouch "%s/decoy"\n' "$R19T" > "$R19T/plug/tools/security-audit-kit/scan.sh"
+git -C "$R19T/repo" init -q; git -C "$R19T/bare" init -q
+mkdir -p "$R19T/repo/docs/security/scan-findings"
+printf '{"command":"all","timestamp":"2026-12-01T10:00:00","seconds":3,"gate":{"blocked_by":["sast"]},"dimensions":[{"name":"sast","status":"findings"},{"name":"container","status":"skipped"}]}\n' \
+  > "$R19T/repo/docs/security/scan-findings/summary.json"
+r19(){ (cd "$R19T/plug" && env -u HERDR_BIN_PATH HERDR_PLUGIN_CONTEXT_JSON="$1" bash sak "${@:2}" </dev/null 2>&1); }
+R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo/sub\"}" run fast)"; R19RC=$?
+REPO_REAL="$(cd "$R19T/repo" && pwd -P)"
+[ "$R19RC" -eq 7 ] && [ "$(cat "$R19T/ran" 2>/dev/null)" = "fast|$REPO_REAL" ] && [ ! -e "$R19T/decoy" ] && grep -q 'BLOCKED by sast' <<<"$R19O" \
+  && ok "R19: the TUI script runs the focused repo's own scan.sh from its root, passes its exit code, shows the record — never the plugin's copy" \
+  || no "R19: TUI run (rc=$R19RC, ran=$(cat "$R19T/ran" 2>/dev/null), decoy=$([ -e "$R19T/decoy" ] && echo yes)): $R19O"
+R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo\"}" status)"
+grep -q 'BLOCKED by sast' <<<"$R19O" && grep -q 'not inspected: container' <<<"$R19O" \
+  && ok "R19: the status pane shows the verdict and the dimensions not inspected" || no "R19: TUI status: $R19O"
+rm -f "$R19T/ran"
+R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/bare\"}" run all)"; R19RC=$?
+[ "$R19RC" -eq 3 ] && grep -q 'not installed' <<<"$R19O" && grep -q 'installs nothing' <<<"$R19O" && [ ! -e "$R19T/ran" ] && [ ! -e "$R19T/decoy" ] \
+  && ok "R19: a repo without the kit gets the install pointer and exit 3; nothing runs" || no "R19: TUI no-kit (rc=$R19RC): $R19O"
+R19O="$(r19 '{"focused_pane_cwd":"relative/path"}' run fast)"; R19RC=$?
+R19P="$(r19 'not json' run fast)"; R19PRC=$?
+[ "$R19RC" -eq 2 ] && [ "$R19PRC" -eq 2 ] && [ ! -e "$R19T/ran" ] && [ ! -e "$R19T/decoy" ] \
+  && ok "R19: no usable focused folder (relative path, bad JSON) is refused; nothing is guessed" || no "R19: TUI bad context (rc=$R19RC/$R19PRC): $R19O / $R19P"
+R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
+[ "$R19RC" -eq 64 ] && ok "R19: the TUI script opens only the manifest's panes" || no "R19: TUI open accepted an unknown pane (rc=$R19RC)"
+rm -rf "$R19T"
 grep -rhiE '(curl|wget|git clone|bootstrap\.sh v)[^`]*\| *(ba)?sh|bootstrap\.sh (<tag>|v[0-9])' "$KIT_SRC"/plugin/skills/*/SKILL.md >/dev/null \
   && no "R02: a skill pipes a download into a shell" || ok "R02: no skill pipes a download into a shell"
 if have claude; then

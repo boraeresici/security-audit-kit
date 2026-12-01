@@ -97,7 +97,7 @@ This table does not repeat the F items above. “Conditional” items are not ta
 | R16 | Optional external dynamic adapter (nuclei reference) | Conditional | Security + integration | M | F17 registry (done), F16b normalizer; real consumer request for a live-target check |
 | R17 | The plugin in its own folder, so the directory scan sees only the plugin | Implemented 2026-11-22 (unreleased); new directory submission is the user's step | Release + DX | M | R02 (released); the first directory review's outcome |
 | R18 | `npx skills add` as a second install channel for the skills | Trial (2026-11-17) | DX + release | S | R02 (released); F38 first, so a skill installed without the scanner stays quiet on a question |
-| R19 | herdr plugin: a scan widget and its results in the herdr agent workspace | Planned, to be detailed with the user (2026-11-30) | DX + distribution | S–M | R13a/b/c (`scan.sh ui`), F19a; the repo's vendored kit |
+| R19 | herdr plugin: a scan widget and its results in the herdr agent workspace | Planned; detailed with the user 2026-12-01 (R19a first version, R19b agent handoff later); trial first | DX + distribution | S–M | R13a/b/c (`scan.sh ui`), F19a; the repo's vendored kit |
 | R20 | Agent Plugins 1.0: one manifest for Copilot (VS Code, CLI, app) and Cursor; awesome-copilot and Cursor Marketplace listings | **Released in v1.24.0 (2026-12-01)**; priority (user, 2026-11-30). Remaining: awesome-copilot and Cursor Marketplace submissions (the user's) | DX + distribution | S–M | R17 (plugin folder), F38 (host-neutral skills); a release tag carrying the manifest |
 | R21 | Lean vendored copy (runtime files only) and an `install.sh --local` mode that leaves no committed trace | Planned P2 (user, 2026-12-01) | DX + release | S–M | F10 (install/uninstall), Tier S `CHECKSUMS` + install anchor; R22 reuses the lean file set |
 | R22 | Homebrew tap: `brew install` for the kit and its scanners; `init` vendors a pinned copy | Planned P2 (user, 2026-12-01); npm considered and not taken | DX + distribution | M | R21 (lean file set), F07 (release artifacts and checksums), F08 (channels) |
@@ -1402,7 +1402,7 @@ The baseline already saw both smaller flaws (ReDoS, a client-only quota) and cal
 
 Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp and opencode read skills folders and have no store. Not a fit: Raycast, Zellij, tmux and VS Code extensions. Watch: Superset's planned plugin marketplace. Unverified: the GitHub Marketplace, pre-commit and Homebrew rules, and the Smithery and Cline marketplace status. Items 3–7 get cards only when the user asks.
 
-### R19 — herdr plugin: scan and results in the herdr agent workspace (planned; detail with the user)
+### R19 — herdr plugin: scan and results in the herdr agent workspace (detailed 2026-12-01)
 
 **Record — 2026-11-30 (user decision):** herdr (herdr.dev, Apache 2.0, TUI v0.9.5) is a terminal workspace that runs coding agents such as Claude Code and Codex in panes, and it has a plugin directory. The user's reasoning: herdr is funded and its ecosystem is growing, so being listed there brings users. The goal is a herdr widget that picks the project to scan, starts the scan, and gives access to the results. Detail is to be worked out with the user before any code.
 
@@ -1426,14 +1426,49 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - **Possible event:** `worktree.created` offers, but does not run, a scan.
 - **Contract kept:** the plugin downloads nothing, never bypasses the gate, and runs the same commands as a terminal, so the R13b integrity check and env rules still apply. It never passes `SKIP_SECURITY`.
 
-**Open questions for the detail session:**
-- **Where it lives.** The marketplace looks for the manifest on the default branch. Is the repo root required, or is a subfolder found (`herdr-plugin/`)? A topic on the main repo lists the main repo itself.
-- **The widget's UI.** A terminal pane with text output, or the local web UI in a pane? Plugin v1 has no native UI.
-- **The project picker.** The current pane's repo only, or a list of the user's repos (the kit is one repo per install)?
-- **Results.** `summary.json` and `evidence.json` from the repo, or `scan.sh ui`'s pages? Can a link handler open a finding?
-- **Relation to herdr's agent features.** Can a scan's result be sent to the Claude/Codex pane for `/sec-triage`?
-- **Versioning and tests.** A `herdr-plugin.toml` version that `release.sh` checks like the plugin manifests. A CI smoke test without herdr installed (manifest parse, actions' argv).
-- **Docs.** A row in `docs/data-flow.md` (herdr runs local commands, no fetch) and in the threat model (an unsandboxed host runs our commands as the user). README channel line.
+**Detail session — 2026-12-01 (user decisions, after reading the remaining herdr pages):**
+
+*What the remaining docs say (herdr 0.9.5, `/tui/docs/plugins/`, `/marketplace/`, `/agent-skill/`, `/integrations/`, `/add-herdr-support/`):*
+- **Layout.** A manifest may sit in a subdirectory, and one repo can hold several plugins, each listed separately. The listing needs the repo topic `herdr-plugin` and the manifest on the default branch; it is not reviewed.
+- **Runtime.** Commands are argv arrays, not run through a shell, with the plugin directory as cwd. herdr injects `HERDR_BIN_PATH`, `HERDR_SOCKET_PATH`, `HERDR_PLUGIN_ROOT`, `HERDR_PLUGIN_STATE_DIR`, `HERDR_PLUGIN_CONTEXT_JSON` (workspace, tab, focused pane, worktree) and the workspace, tab and pane ids. Whether the context carries the focused pane's cwd is not stated.
+- **UI.** Panes are terminal only (`overlay`, `popup`, `split`, `tab`, `zoomed`); native non-terminal UI is not in plugin v1. A clicked http(s) link opens in the system browser.
+- **Install and updates.** `herdr plugin install owner/repo[/subdir]` clones with git and shows a preview of the source and commands; `--ref` pins a revision; `herdr plugin update` refetches the ref recorded at install. `min_herdr_version` is enforced. Plugins are neither reviewed nor sandboxed.
+- **Other integration types** (`herdr integration install <agent>`, `pane report-agent`) are for coding agents, not for a tool like this one. The herdr agent skill teaches agents the `herdr` CLI (`pane run`, `pane read`, `pane wait-output`); exact syntax is in the CLI reference, not read.
+
+*Decisions (user, 2026-12-01):*
+1. **Location:** `herdr-plugin/` in this repo. One release flow: `release.sh` holds its version with the other manifests, and the `stable` branch serves it (`herdr plugin install boraeresici/security-audit-kit/herdr-plugin --ref stable`). The `herdr-plugin` topic goes on this repo (the owner's step).
+2. **Results:** a terminal summary plus the UI link. A pane prints the record's status from `summary.json` (verdict, counts, uninspected and skipped dimensions, freshness); *Open results* starts `scan.sh ui` in a pane, and Ctrl+click on its 127.0.0.1 URL opens the browser.
+3. **Agent handoff:** later, a separate slice (R19b), after herdr's pane CLI is tried. Always a user action, never automatic.
+4. **Project:** the focused pane's or worktree's repo only, matching one install per repo.
+
+*R19a — first version, acceptance criteria:*
+- **Files:** `herdr-plugin/herdr-plugin.toml` (`id`, `name`, `version`, `min_herdr_version`, `description`, `platforms` = macOS and Linux) and one POSIX-bash entry script, `herdr-plugin/sak`. Nothing else executable; no `[[build]]`, no `[[startup]]`.
+- **Actions** (argv into the entry script): *Scan fast* and *Scan all* (split pane), *Status* (popup), *Open results* (tab running `scan.sh ui`). A key binding only if herdr has a free convention for it.
+- **Project resolution:** `focused_pane_cwd` from `HERDR_PLUGIN_CONTEXT_JSON` (the trial confirmed it), then `git rev-parse --show-toplevel`. No path found: say so and stop. No guessing from `$HOME` or the plugin's own checkout.
+- **The pinned scanner only:** the script runs the project's own `tools/security-audit-kit/scan.sh`, never the copy inside the plugin checkout (that would bypass the repo's pin). Kit missing: print that the kit is not installed in this repo and the `bootstrap.sh <tag>` line; install nothing. The plugin downloads nothing, never sets `SKIP_SECURITY` or other gate knobs, and passes no user text into a shell (argv only).
+- **Status pane:** reads `docs/security/scan-findings/summary.json` with the kit's own reader (no second parser), shows the verdict, counts, `not inspected` dimensions and the record's age; "no scan yet" when absent.
+- **Versioning:** `release.sh` holds `version` equal to the plugin manifests; `min_herdr_version` is the version tried.
+- **Tests (CI has no herdr):** e2e parses the TOML (required fields, only known tables, every command is argv whose first element is the entry script), runs the entry script with fake context JSON against a fixture repo (resolves the repo; kit missing → the bootstrap message and exit status; never touches the plugin checkout's `scan.sh`), and shellcheck covers it. The R17 check keeps `plugin/` unchanged: the herdr plugin is a separate folder.
+- **Docs:** `docs/install.md` section; README channel line and an install button that opens it; `docs/data-flow.md` row (herdr runs local commands, fetches nothing for us); threat model row (an unsandboxed host runs our commands as the user; the install preview shows them).
+
+*Trial — 2026-12-01 (herdr 0.9.5, already installed on the owner's machine through Homebrew; a throwaway probe plugin, linked, then unlinked and its empty config and state folders removed):*
+- **The manifest shape works as drafted:** `id`, `name`, `version`, `min_herdr_version`, `description`, `platforms = ["macos", "linux"]`, `[[actions]]` with `contexts = ["workspace"]` and an argv `command`, `[[panes]]` with `placement = "split"`. `herdr plugin link` printed the parsed plugin back.
+- **The project path is given:** `HERDR_PLUGIN_CONTEXT_JSON` carries `focused_pane_cwd` and `workspace_cwd` (also `focused_pane_id`, `invocation_source`, workspace and tab ids and labels). For a plugin pane, `focused_pane_cwd` is the pane that had focus before the plugin pane opened, so it names the user's project. No `herdr pane get` call is needed; `herdr pane list` also reports `cwd` and `foreground_cwd` per pane.
+- **Runtime:** commands run with the plugin root as cwd. The env carries `HERDR_BIN_PATH`, `HERDR_ENV=1`, `HERDR_PANE_ID` (for a plugin pane, the new pane), `HERDR_PLUGIN_ACTION_ID` or `HERDR_PLUGIN_ENTRYPOINT_ID`, `HERDR_PLUGIN_ROOT`, `HERDR_PLUGIN_CONFIG_DIR` (`~/.config/herdr/plugins/config/<id>`), `HERDR_PLUGIN_STATE_DIR` (`~/.local/state/herdr/plugins/<id>`), the socket path and the workspace and tab ids.
+- **Panes close when their command exits.** The status pane must wait for a key before it exits.
+- **CLI:** `herdr plugin action invoke <id> --plugin <plugin>`; `herdr plugin pane open --plugin <plugin> --entrypoint <pane-id> [--placement overlay|split|tab|zoomed]`. `pane send-text`, `send-keys`, `run` and `wait-output` exist for R19b.
+- **Not tried yet** (needs the plugin on a GitHub branch): `herdr plugin install boraeresici/security-audit-kit/herdr-plugin --ref stable` (whether the managed checkout keeps the whole repo), and `herdr plugin update`. Tried in R19a once the folder is on a branch, before the docs name the command.
+
+*Herdr Desktop — 2026-12-01 (found while trying it; user decision: both, together):* the user runs the **Herdr desktop app** (`Herdr.app` 0.1.18 on `herdr-core` 0.1.22), which is not the herdr TUI and does not read `herdr-plugin.toml`. It has its own extension system, **mods**: JavaScript (gpui-kit) views drawn natively, with `exec`, `readTextFile`, `watchFolder`, `notify`, palette entries in `mod.json` and app commands (`tab.new`, `layout.select`, …); documented in `~/.config/herdr-app/AGENTS.md`, checked with `herdr-app check`. Mods are listed at herdr.dev/mods from a public repo with the `herdr-mod` topic and a folder holding `RECIPE.md`, `preview.png` and `mods/<name>/` (larger repos keep it under `herdr/<name>/`, as sodiumsun/agenttrail and runkids/skillshare do); a person's agent installs one by reading the recipe. That gives the widget the user asked for: a panel, not only terminal panes. The user chose to build both the mod and the TUI plugin, and for the panel: a palette toggle for everyone, plus an optional top-right **Security** button with a status dot next to Herdr's Files and Changes, described in the recipe (it needs the person's own copies of the layout and the tab bar).
+
+*Built — 2026-12-01 (`feat/r19-herdr`):*
+- **Desktop mod** `herdr/security-audit-kit/`: `mods/security-audit-kit/{main.js, mod.json, shield.svg}`, `RECIPE.md`, `preview.png` (a demo repo, no personal paths). It follows the focused terminal's repo (the shown tab's first terminal when a mod has focus), reads `summary.json`, watches the record folder, notifies on a new run, publishes a level for the optional button, and opens `tab.new` with `bash tools/security-audit-kit/scan.sh fast|all|ui` in the repo. `place: "none"`: it never docks itself. Tried live on the owner's machine (`herdr-app check` passes; the panel, the button and its dot, and the palette work; the owner ran *Scan fast* from it).
+- **TUI plugin** `herdr/tui-plugin/`: `herdr-plugin.toml` (four actions, four panes: two splits, a popup, a tab) and the `sak` script: the repo from `focused_pane_cwd`, `scan.sh` from that repo only, exit 2 without a usable folder, 3 without the kit, a herdr notification after a scan, a key to close. Linked and tried in herdr 0.9.5, then unlinked.
+- **Plumbing:** `release.sh` holds the TOML `version`; F37 bumps it; CI shellchecks `sak`; e2e R19 checks the folder contents, the manifest's fields and argv, the mod's palette and calls (only `git` and `test -f` through `exec`, no `fetch`, no gate knob, `tab.new` only with the repo's `scan.sh`), and runs `sak` against a fixture repo with a decoy `scan.sh` beside the plugin.
+- **Docs:** `docs/install.md` "In Herdr", README (en, tr) Herdr button, `docs/data-flow.md` and `docs/threat-model.md` rows, CHANGELOG.
+- **Not yet:** `herdr plugin install …/herdr/tui-plugin --ref stable` needs the folder on `stable` (the next release); the listings need the repo topics `herdr-mod` and `herdr-plugin` (the owner's step) and appear within the hour.
+
+*R19b — later:* a *Send to agent* action that types `/sec-triage` (or the host's skill name) into a chosen agent pane, through herdr's pane CLI; a `worktree.created` event that offers, never runs, a scan. Each after the trial shows the CLI's behaviour.
 
 ### R18 — `npx skills add` as a second install channel (trial)
 

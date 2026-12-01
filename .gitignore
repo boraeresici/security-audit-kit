@@ -25,3 +25,8 @@ __pycache__/
 
 # scripts/build_codex_zip.py output
 dist/
+
+# Herdr writes its type files into a mod folder on `herdr-app check`; they are Herdr's, not ours.
+herdr/**/gpui-kit.d.ts
+herdr/**/herdr.d.ts
+herdr/**/jsconfig.json
