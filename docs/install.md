@@ -66,6 +66,16 @@ file added anywhere (an excluded folder included) and an edit to the list itself
 an older, full copy removes the development paths. A copy made with `cp -R` of the whole repo also
 verifies.
 
+**Trying it alone first: `--local`.** `bash tools/security-audit-kit/install.sh --local` (or
+`bootstrap.sh <tag> --local`) writes the kit's paths into `.git/info/exclude` between marker lines:
+the vendored kit, the skills it copied, `.security-audit.conf`, `.security-exclusions.md`, the scan
+record and `decisions.json`. That file is never committed, so `git status` stays clean and the team
+sees nothing; `.gitignore` is not touched. The hooks run as usual, in this clone only, and teammates
+and CI do not run the kit until it is committed. Later installs keep the choice. `--shared` takes
+the block out (then commit as above); `--uninstall` removes it and leaves the rest of
+`.git/info/exclude` as it was. A path git already tracks cannot be hidden this way; the install says
+so.
+
 **One install per repository.** The kit is repo-scoped by design: hooks are wired through
 that repo's `core.hooksPath`, `.security-audit.conf` carries that repo's SAST paths, and
 findings land in that repo's `docs/security/scan-findings/`. A backend and a frontend in

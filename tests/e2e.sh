@@ -442,7 +442,9 @@ PY
   # opens only the paths it is given (evidence, summary, out), checked below.
   # ui_server.py (R13c) reads it to show decisions live and writes it only by running scan.sh decide;
   # it is started by `scan.sh ui` alone, never by a hook or a scan (checked below).
-  F19R="$(cd "$KIT_SRC" && { grep -rlE --include='*.py' --include='*.sh' --include='pre-*' 'decisions(\.json|\.py)|DECISIONS_FILE|attach_reviews|apply_reviews' lib hooks plugin install.sh bootstrap.sh 2>/dev/null | grep -vxE 'lib/(decisions|evidence|report_html|ui_server)\.py'
+  # install.sh names decisions.json once, as a path --local hides from git (R21b); it never reads it.
+  F19R="$(cd "$KIT_SRC" && { grep -rlE --include='*.py' --include='*.sh' --include='pre-*' 'decisions(\.json|\.py)|DECISIONS_FILE|attach_reviews|apply_reviews' lib hooks plugin install.sh bootstrap.sh 2>/dev/null | grep -vxE 'lib/(decisions|evidence|report_html|ui_server)\.py|install\.sh'
+    grep -nE 'decisions(\.json|\.py)|DECISIONS_FILE|attach_reviews|apply_reviews' install.sh | grep -vF "printf '%s\\n' /.security-audit.conf /.security-exclusions.md /docs/security/scan-findings/ /docs/security/decisions.json"
     awk '/^scan_(decide|evidence)\(\)\{/{d=1} d&&/^}/{d=0;next} !d' scan.sh | grep -nE 'decisions\.py|DECISIONS_FILE' | grep -v '^[0-9]*:DECISIONS_FILE='; } )"
   [ -z "$F19R" ] && ok "F19a: decisions.json is written by scan.sh decide and only read to show decisions — the gate does not read it" \
     || no "F19a: decisions.json is read outside decide/evidence: $F19R"
@@ -1525,6 +1527,28 @@ vendor_kit "$TSO/tools/security-audit-kit"
 [ -f "$TSO/.claude/skills/sec-triage/SKILL.md" ] && ok "--skills-only: skills installed" || no "--skills-only: skills missing"
 [ -z "$(git -C "$TSO" config core.hooksPath 2>/dev/null || true)" ] && ok "--skills-only: core.hooksPath NOT set" || no "--skills-only: hooksPath should be unset"
 rm -rf "$TSO"
+
+echo "-- R21b: install.sh --local keeps the install out of the team's git (.git/info/exclude) --"
+R21L="$(mktemp -d)"; ( cd "$R21L" && git init -q && printf 'print(1)\n' > app.py && git add -A \
+  && git -c user.email=e2e@test -c user.name=e2e commit -qm init ) >/dev/null 2>&1
+vendor_kit "$R21L/tools/security-audit-kit"
+# An exclude file whose last line has no newline: removing the block must give back exactly this.
+printf '# own rules\n*.swp' > "$R21L/.git/info/exclude"; cp "$R21L/.git/info/exclude" "$R21L.orig"
+( cd "$R21L" && bash tools/security-audit-kit/install.sh --local ) >/dev/null 2>&1
+R21S="$(cd "$R21L" && git status --porcelain)"
+[ -z "$R21S" ] && grep -q '^# >>> security-audit-kit --local' "$R21L/.git/info/exclude" && grep -q '^\*\.swp$' "$R21L/.git/info/exclude" \
+  && ok "R21b: --local hides the kit, skills, config and record from git status; the repo's own exclude rules stay" \
+  || no "R21b: --local left: $R21S"
+( cd "$R21L" && bash tools/security-audit-kit/install.sh ) >/dev/null 2>&1
+[ "$(grep -c '^# >>> security-audit-kit --local' "$R21L/.git/info/exclude")" = 1 ] && [ -z "$(cd "$R21L" && git status --porcelain)" ] \
+  && ok "R21b: a later plain install keeps --local, with one block" || no "R21b: --local not kept on re-run"
+( cd "$R21L" && bash tools/security-audit-kit/install.sh --shared ) >/dev/null 2>&1
+grep -q '^?? tools/' <<<"$(cd "$R21L" && git status --porcelain)" && cmp -s "$R21L/.git/info/exclude" "$R21L.orig" \
+  && ok "R21b: --shared takes the block out (the kit shows in git status again; exclude byte for byte)" || no "R21b: --shared"
+( cd "$R21L" && bash tools/security-audit-kit/install.sh --local && bash tools/security-audit-kit/install.sh --uninstall ) >/dev/null 2>&1
+cmp -s "$R21L/.git/info/exclude" "$R21L.orig" && ok "R21b: --uninstall removes the block; .git/info/exclude is restored byte for byte" \
+  || no "R21b: uninstall left: $(tail -3 "$R21L/.git/info/exclude" | tr '\n' '|')"
+rm -rf "$R21L" "$R21L.orig"
 
 echo "-- F10: install keeps the hooks a repo already has, says so, and can be undone --"
 # f10repo <dir>: a repo with the kit vendored and one commit.

@@ -4,6 +4,12 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
+
+## 2026-12-01 — R21a and R21b built; R19c added (update check in the Herdr panel)
+
+- **R21a (PR #78):** `bootstrap.sh` vendors a lean copy (about half the size); `lib/vendor-exclude` lists the development paths, and `lib/integrity.sh` accepts them as absent while still catching a removed, added or edited file. The same PR fixes two bugs found by the owner in Herdr on a v1.20.0 repo: an unknown `scan.sh` command no longer overwrites the scan record, and *Open results* on a kit older than 1.23 opens the newest HTML report instead of running `scan.sh ui`.
+- **R21b:** `install.sh --local` keeps an install out of the team's git through `.git/info/exclude`; `--shared` and `--uninstall` take it out, byte for byte.
+- **R19c (user decision):** an update check and a guided update in the Herdr panel and plugin. The check reports (`bootstrap.sh --check`, on click or daily); the update opens a visible tab with the notes and the exact pinned command, and never runs by itself. Slot 8h, after R21b.
 ## 2026-12-01 — F28c added: attacker-persona validation; live testing stays out of the plugin; status gaps closed
 
 - **F28c:** The user asked whether the plugin should run white-hat checks with security-focused models. The useful part became **F28c**, a sub-item of F28a. The independent validator builds the attack path in source with a reference for every step, and an incomplete path is never REAL. Models are chosen per role on the F12 split, not by their label. It is measured with F28a in slot 9a and stays source-only.

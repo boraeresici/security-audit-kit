@@ -40,6 +40,11 @@ UNINSTALL=0
 # (security-audit-kit@security-audit-kit): copying them too would load each skill twice.
 NO_SKILLS=0
 WITH_SKILLS=0
+# --local (R21b): keep the install out of the team's git. The kit's paths go into .git/info/exclude
+# (never committed, never .gitignore), between marker lines. Remembered: later runs keep it; --shared
+# takes the block out again.
+LOCAL=0
+SHARED=0
 for arg in "$@"; do
   case "$arg" in
     --skills-only)     SKILLS_ONLY=1 ;;
@@ -48,8 +53,10 @@ for arg in "$@"; do
     --uninstall)       UNINSTALL=1 ;;
     --no-skills)       NO_SKILLS=1 ;;
     --with-skills)     WITH_SKILLS=1 ;;
+    --local)           LOCAL=1 ;;
+    --shared)          SHARED=1 ;;
     "") ;;
-    *) echo "unknown option: $arg (usage: install.sh [--skills-only | --no-skills | --with-skills] [--with-agent-hook] [--with-edit-hook] | --uninstall)"; exit 2 ;;
+    *) echo "unknown option: $arg (usage: install.sh [--skills-only | --no-skills | --with-skills] [--with-agent-hook] [--with-edit-hook] [--local | --shared] | --uninstall)"; exit 2 ;;
   esac
 done
 
@@ -128,6 +135,67 @@ kit_copy(){
   [ -f "$KIT/plugin/skills/$s/SKILL.md" ] && [ "$sum" = "$(fsum "$KIT/plugin/skills/$s/SKILL.md")" ] && return 0
   grep -qx "$s $sum" "$KIT/lib/released-skills.sums" 2>/dev/null
 }
+# ---- --local (R21b): the kit's paths in .git/info/exclude, between these two lines -------------
+EXCLUDE_FILE="$GITDIR/info/exclude"
+LB_BEGIN="# >>> security-audit-kit --local: written by install.sh; install.sh --shared or --uninstall removes it"
+LB_END="# <<< security-audit-kit --local"
+# local_block <write|remove> [path...]: edits only the marked block. A file that did not end with a
+# newline gets one before the block, recorded, so removing the block restores the file byte for byte.
+local_block(){
+  EXCLUDE_FILE="$EXCLUDE_FILE" LB_BEGIN="$LB_BEGIN" LB_END="$LB_END" STATE="$STATE" python3 -I - "$@" <<'PYEOF4'
+import os, sys
+path, begin, end = os.environ["EXCLUDE_FILE"], os.environ["LB_BEGIN"], os.environ["LB_END"]
+action, paths = sys.argv[1], sys.argv[2:]
+try:
+    text = open(path, encoding="utf-8").read()
+except FileNotFoundError:
+    text = None
+state = {}
+try:
+    for line in open(os.environ["STATE"], encoding="utf-8"):
+        k, _, v = line.rstrip("\n").partition("=")
+        state[k] = v
+except FileNotFoundError:
+    pass
+def strip_block(t):
+    lines = t.split("\n")
+    if begin not in lines:
+        return t, False
+    i = lines.index(begin)
+    j = lines.index(end, i) if end in lines[i:] else len(lines) - 1
+    out = lines[:i] + lines[j + 1:]
+    return "\n".join(out), True
+base, had = strip_block(text or "")
+if had and state.get("local_added_nl") == "1" and base.endswith("\n"):
+    base = base[:-1]
+added_nl = "0"
+if action == "write":
+    if base and not base.endswith("\n"):
+        base += "\n"; added_nl = "1"
+    base += "\n".join([begin] + paths + [end]) + "\n"
+    print(added_nl)
+if text is None and action == "remove":
+    sys.exit(0)
+if text is None and action == "write":
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+if base == "" and text is None:
+    sys.exit(0)
+with open(path, "w", encoding="utf-8") as f:
+    f.write(base)
+PYEOF4
+}
+# The paths this install put in the repo that git would otherwise show: the kit, the skills it
+# copied, the config, the scan record and decisions, and a settings.json it created.
+local_paths(){
+  local s
+  printf '/%s/\n' "$KIT_REL"
+  for s in $SKILLS; do kit_copy "$s" && printf '/.claude/skills/%s/\n' "$s"; done
+  printf '%s\n' /.security-audit.conf /.security-exclusions.md /docs/security/scan-findings/ /docs/security/decisions.json
+  if { [ "$(state_get agent_hook)" = 1 ] || [ "$(state_get edit_hook)" = 1 ]; } \
+     && ! git -C "$ROOT" ls-files --error-unmatch .claude/settings.json >/dev/null 2>&1; then
+    printf '/.claude/settings.json\n'
+  fi
+}
 HOOK_CMD="bash \"\$CLAUDE_PROJECT_DIR/$KIT_REL/hooks/pre-tool-install.sh\""
 EDIT_HOOK_CMD="bash \"\$CLAUDE_PROJECT_DIR/$KIT_REL/hooks/post-edit-check.sh\""
 
@@ -183,6 +251,9 @@ PYEOF2
   if [ "$(state_get edit_hook)" = 1 ] && [ -f "$ROOT/.claude/settings.json" ] && have python3; then
     settings_hook remove PostToolUse "Edit|Write" "$EDIT_HOOK_CMD" 60 \
       && ok "removed the edit check from .claude/settings.json" || miss ".claude/settings.json left as is (not valid JSON?)"
+  fi
+  if [ "$(state_get local)" = 1 ] && have python3; then
+    local_block remove >/dev/null && ok "removed the --local block from .git/info/exclude"
   fi
   rm -f "$STATE"
   ok "kept: .security-audit.conf, .security-exclusions.md, docs/security/scan-findings/, $KIT_REL/ (remove the kit dir yourself)"
@@ -425,6 +496,25 @@ if [ "$EDIT_HOOK" = "1" ]; then
 else
   miss "not wired (opt-in). Enable with: bash $KIT_REL/install.sh --with-edit-hook"
   echo "      what it does: after the agent edits a file, one semgrep pass on it; advisory, never blocks"
+fi
+
+if [ "$SHARED" = 1 ] || [ "$LOCAL" = 1 ] || [ "$(state_get local)" = 1 ]; then
+  echo "== local or shared =="
+  if ! have python3; then
+    miss "python3 missing -> .git/info/exclude not changed"
+  elif [ "$SHARED" = 1 ]; then
+    local_block remove >/dev/null; state_del local; state_del local_added_nl
+    ok "--shared: the kit's paths are no longer hidden from git; commit them to share the install"
+  else
+    # shellcheck disable=SC2046  # one path per word; the paths hold no spaces
+    nl="$(local_block write $(local_paths))"
+    state_set local 1; state_set local_added_nl "${nl:-0}"
+    ok "--local: the kit's paths are in .git/info/exclude (not committed); git status stays clean of them"
+    # shellcheck disable=SC2046  # one path per word; the paths hold no spaces
+    tracked="$(cd "$ROOT" && git ls-files -- $(local_paths | sed 's|^/||; s|/$||') 2>/dev/null | head -5 | tr '\n' ' ')"
+    [ -n "$tracked" ] && miss "already tracked, so not hidden (git rm --cached them yourself if you want): $tracked"
+    miss "only this clone runs the kit: teammates and CI do not get it until it is committed (install.sh --shared)"
+  fi
 fi
 
 echo "== integrity =="
