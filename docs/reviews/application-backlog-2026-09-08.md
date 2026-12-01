@@ -1595,6 +1595,10 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **Order:** after R20, and after R21a, since `init` vendors the lean set.
 
+**Correction and build — 2026-12-01 (`feat/r19c-update-check`, collected with R19c):** the formula does **not** declare the scanners. The kit already pins them itself (gitleaks, trivy, syft as digest-pinned images; semgrep, checkov, pip-audit as versioned `uvx`); brewed scanner versions would break the parity with hooks and CI. So the formula installs the launcher and `uv`, and its caveats name Docker. Built: `bin/security-audit-kit` (`init [<tag>]` → the package's `bootstrap.sh` with `--expect=$SAK_COMMIT`; `check` → the repo's `bootstrap.sh --check`; `scan …` → the repo's `scan.sh`; `--version`), `scripts/brew_formula.py vX.Y.Z` (tarball sha256, the tag's commit, `depends_on "uv"`, a `test do` block; offline with `--tarball --commit`), the RELEASING step and a `release.sh final` reminder; `bin/` is in `lib/vendor-exclude`. e2e: version and no-kit refusal, init refuses a wrong commit and vendors the right one pinned, scan/check pass through to the repo's own copies, the formula's fields and Ruby syntax.
+
+**Open (owner):** the tap repository. Recommended: a separate `boraeresici/homebrew-tap` (one command, `brew install boraeresici/tap/security-audit-kit`; `release.sh` can update it without a PR to the protected `main`). The alternative is `Formula/` in this repo (no second repo, but a PR after every release and a two-step `brew tap … <url>`). Not yet tried with `brew install` (it needs a release that carries `bin/`) or `brew audit`.
+
 ## Current delivery order — primary planning source
 
 The order below is the suggested default for a single team; items on the same row do not have to be a single PR. Conditional items that are not opened do not hold up the next independent item. The earlier Package A/B/C order was replaced by this table.

@@ -184,6 +184,25 @@ It adds five actions: *Security: scan fast* and *scan all* (a split pane), *last
 commands before it installs. `--ref stable` follows releases only, and `herdr plugin update`
 fetches the next one. Listed at [herdr.dev/tui/plugins](https://herdr.dev/tui/plugins/).
 
+## Homebrew (macOS, Linux)
+
+From 1.26 the kit also comes as a Homebrew formula. It installs one command, `security-audit-kit`,
+and `uv`; the scanners stay pinned by the kit itself (digest-pinned images, versioned `uvx`), so the
+brewed command never changes what your hooks and CI run.
+
+```bash
+brew install boraeresici/tap/security-audit-kit
+cd your-repo
+security-audit-kit init        # vendors this release into tools/security-audit-kit, pinned with
+                               # --expect=<its commit>, and runs install.sh (any bootstrap option works)
+security-audit-kit check       # is this repo's pinned kit behind? (read-only)
+security-audit-kit scan all    # the repo's own tools/security-audit-kit/scan.sh all
+```
+
+`init <tag>` vendors another release. The secret, container and sbom scans need Docker, which
+Homebrew does not install for you; without it they are skipped and say so. `brew upgrade` updates the
+command only: the repo's pinned kit moves when you run `init` with the new version and commit it.
+
 ## Updates
 
 Hosts update a plugin by pulling the branch it was installed from, so the channel you install from

@@ -731,6 +731,42 @@ if ( cd "$T4" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 
   ok "R21a: re-vendoring over a full copy removes the development paths; verify passes"
 else no "R21a: upgrade from a full copy"; fi
 rm -rf "$T4"
+# R22: the package's launcher (bin/security-audit-kit). init vendors this install's version with
+# --expect=<its commit>; scan and check run the repo's OWN pinned copy; outside a kit it says so.
+T5="$(mktemp -d)"; ( cd "$T5" && git init -q )
+R22V="$(SAK_VERSION=99.0.0-rc.99 bash "$KIT_SRC/bin/security-audit-kit" --version)"
+R22O="$(cd "$T5" && bash "$KIT_SRC/bin/security-audit-kit" scan all 2>&1)"; R22RC=$?
+[ "$R22V" = "security-audit-kit 99.0.0-rc.99" ] && [ "$R22RC" -eq 3 ] && grep -q 'not vendored' <<<"$R22O" \
+  && ok "R22: the launcher reports its version, and refuses to scan a repo without the vendored kit" || no "R22: launcher version/no-kit (rc=$R22RC): $R22O"
+if ( cd "$T5" && KIT_REPO="$KITREPO" SAK_VERSION=99.0.0-rc.99 SAK_COMMIT=deadbeefdeadbeefdeadbeefdeadbeefdeadbeef bash "$KIT_SRC/bin/security-audit-kit" init --no-skills ) >/dev/null 2>&1; then
+  no "R22: init accepted a commit the tag does not resolve to"
+else
+  [ -e "$T5/tools/security-audit-kit/scan.sh" ] && no "R22: init refused but vendored" || ok "R22: init passes --expect=<the package's commit>; a mismatch is refused, nothing vendored"
+fi
+( cd "$T5" && KIT_REPO="$KITREPO" SAK_VERSION=99.0.0-rc.99 SAK_COMMIT="$GOOD" bash "$KIT_SRC/bin/security-audit-kit" init --no-skills ) >/dev/null 2>&1
+[ "$(awk '{print $1, $2}' "$T5/tools/security-audit-kit/.kit-version" 2>/dev/null)" = "v99.0.0-rc.99 $GOOD" ] && [ ! -e "$T5/tools/security-audit-kit/bin" ] \
+  && ok "R22: init vendors the package's own version, pinned (and the lean copy leaves bin/ out)" || no "R22: init did not vendor v99.0.0-rc.99 @ $GOOD"
+# shellcheck disable=SC2016  # the stubs expand $* when they run
+printf '#!/usr/bin/env bash\nprintf "scan %%s\\n" "$*" > "%s/r22"\n' "$T5" > "$T5/tools/security-audit-kit/scan.sh"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\nprintf "boot %%s\\n" "$*" > "%s/r22b"\n' "$T5" > "$T5/tools/security-audit-kit/bootstrap.sh"
+mkdir -p "$T5/sub"
+( cd "$T5/sub" && bash "$KIT_SRC/bin/security-audit-kit" scan sast --x ) >/dev/null 2>&1
+( cd "$T5/sub" && bash "$KIT_SRC/bin/security-audit-kit" check ) >/dev/null 2>&1
+[ "$(cat "$T5/r22" 2>/dev/null)" = "scan sast --x" ] && [ "$(cat "$T5/r22b" 2>/dev/null)" = "boot --check" ] \
+  && ok "R22: scan and check run the repo's own vendored scan.sh / bootstrap.sh --check, from any subfolder" \
+  || no "R22: launcher passthrough (scan=$(cat "$T5/r22" 2>/dev/null), check=$(cat "$T5/r22b" 2>/dev/null))"
+rm -rf "$T5"
+# The formula: pinned tarball sha256 and the tag's commit; a non-release tag is refused.
+R22F="$(mktemp -d)"; ( cd "$KIT_SRC" && git archive --format=tar.gz -o "$R22F/t.tgz" HEAD ) 2>/dev/null
+if python3 "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/f.rb" 2>/dev/null \
+   && grep -q "sha256 \"$(shasum -a 256 "$R22F/t.tgz" 2>/dev/null | awk '{print $1}' || sha256sum "$R22F/t.tgz" | awk '{print $1}')\"" "$R22F/f.rb" \
+   && grep -q "SAK_COMMIT:  \"$GOOD\"" "$R22F/f.rb" && grep -q 'depends_on "uv"' "$R22F/f.rb" \
+   && { ! have ruby || ruby -c "$R22F/f.rb" >/dev/null 2>&1; } \
+   && ! python3 "$KIT_SRC/scripts/brew_formula.py" 9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" >/dev/null 2>&1; then
+  ok "R22: the formula pins the tarball's sha256 and the tag's commit, depends on uv only, and is valid Ruby"
+else no "R22: formula generation"; fi
+rm -rf "$R22F"
 T3="$(mktemp -d)"; ( cd "$T3" && git init -q )
 ( cd "$T3" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" --no-skills ) >/dev/null 2>&1
 [ -f "$T3/tools/security-audit-kit/.kit-version" ] && [ ! -d "$T3/.claude/skills" ] \

@@ -292,6 +292,7 @@ cmd_final(){
       && ok "created release v$ver (latest)" || warn "gh release create failed — tag is pushed, create the release manually"
   fi
   ok "v$ver released."
+  say "NEXT (Homebrew, R22): python3 scripts/brew_formula.py v$ver --out <tap checkout>/Formula/security-audit-kit.rb, then commit and push the tap (RELEASING.md)"
 }
 
 case "$CMD" in

@@ -22,6 +22,12 @@ All notable changes to this project are documented here. The format is based on
 - `bootstrap.sh --check` ends with the exact update command, `bootstrap.sh <tag> --expect=<commit>`
   (the tag's commit from the fetch it already makes), and what follows: review the diff, commit,
   teammates re-run `install.sh`. It still changes nothing.
+- **Homebrew formula and the `security-audit-kit` command (R22).** `bin/security-audit-kit` is a
+  launcher: `init` vendors the installed release pinned with `--expect=<its commit>`, `check` runs the
+  repo's own `bootstrap.sh --check`, and `scan …` runs the repo's own `scan.sh`, so the brewed version
+  never decides what the hooks and CI run. `scripts/brew_formula.py vX.Y.Z` writes the formula (the
+  tarball's sha256, the tag's commit, `depends_on "uv"`); `release.sh final` prints the step.
+  `bin/` is left out of the vendored copy.
 - **`install.sh --local` (R21b).** Keeps an install out of the team's git: the kit's paths (the
   vendored kit, the copied skills, the config, the scan record, `decisions.json`) go into
   `.git/info/exclude` between marker lines, never `.gitignore`. Hooks run in this clone only. The

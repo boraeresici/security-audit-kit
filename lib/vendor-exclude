@@ -8,6 +8,7 @@
 # under an excluded path still reads as EXTRA. Lines starting with "#" and blank lines are ignored.
 .claude-plugin/
 .github/
+bin/
 .pre-commit-hooks.yaml
 .shellcheckrc
 CONTRIBUTING.md

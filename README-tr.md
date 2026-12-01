@@ -19,6 +19,7 @@
 [![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Herdr](https://img.shields.io/badge/Herdr-panel_%26_plugin-2F855A)](docs/install.md#in-herdr)
+[![Homebrew](https://img.shields.io/badge/Homebrew-security--audit--kit-FBB040?logo=homebrew&logoColor=black)](docs/install.md#homebrew-macos-linux)
 
 VS Code `stable` kanalindan tek tikla kurar (yalnizca surumler; once `chat.plugins.enabled`'i ac).
 Diger butonlar o host'un kurulum adimlarini acar (Ingilizce); listelemeler onaylandikca marketplace

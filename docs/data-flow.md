@@ -21,6 +21,7 @@ Three different things, kept apart:
 | Command / layer | Runs locally | Network: downloads | Sends data about your repo |
 |---|---|---|---|
 | `bootstrap.sh` | yes | the kit from its git repo (`KIT_REPO`) | nothing (a `git ls-remote` / clone of the kit) |
+| Homebrew (`brew install`, R22) | yes | the release tarball from GitHub (sha256-pinned in the formula) and `uv`; `security-audit-kit init` then runs `bootstrap.sh` (row above) | nothing beyond Homebrew's own requests |
 | first run of any `uvx` tool | — | the pinned tool from PyPI | nothing |
 | first run of any Docker dimension, `warm` | — | pinned images by digest (ghcr.io, Docker Hub) | nothing |
 | `secret`, `staged` (gitleaks) | yes | image only | **nothing** |
