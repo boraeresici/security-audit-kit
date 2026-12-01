@@ -43,8 +43,8 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F11 | Map the kit's own trust boundaries and hardening options | Risk / C | P1 | Security | M | — |
 | F12 | Calibration preparation → measurement → decision contract | Research / C | P1 | AI + security | L | a: none; b: accessible backend; c: measurement |
 | F13 | Fix local/offline/data-sharing statements | Docs / C | P1 | Product + security | S | — |
-| F14 | a: coverage/closing summary, help, quick start; b: quiet output and first finding line | UX / P | P1 | Product + DX | a: M; b: M | a: F02; b: F31b |
-| F15 | Landing resilience and accessibility check | UX / C+P | P2 | Frontend + QA | S | — |
+| F14 | a: coverage/closing summary, help, quick start; b: quiet output and first finding line | UX / P | a: released in v1.20.0; b: P1 | Product + DX | a: M; b: M | a: F02; b: F31b |
+| F15 | Landing resilience and accessibility check | UX / C+P | P2 (open, not started) | Frontend + QA | S | — |
 | F16 | Add missing dimensions to the normalized evidence model | Enhancement / C | P1 | Data | L | F02, F03 |
 | F17 | Split shell orchestration into modules incrementally | Maintenance / P | P2 (slice 1 done) | Architecture | L | F09, behavior contracts |
 | F18 | Platform and paths-with-spaces test matrix | Quality / C+P | P1 | QA + DX | M | F09 |
@@ -57,9 +57,9 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F25 | Version upgrade guide and breaking change notice | DX / P | P1 | Release + DX | S | F08 |
 | F26 | Search, filters and finding details in the serverless HTML report | Enhancement / P | P2 | Reporting + UX | S–M | F04, F14; F16 coverage/gap contract |
 | F27 | Coverage ledger and re-review in deep review | Enhancement / C+P | P2 | AI + data | M | F03, F04, F19 |
-| F28 | Independent validator pilot and coverage check | Research / C+P | P2 | AI + QA | M pilot | F11, F12c, F19, F27 |
+| F28 | Independent validator pilot and coverage check; c: attacker-persona validation (source only) | Research / C+P | P2 | AI + QA | M pilot | F11, F12c, F19, F27 |
 | F29 | py-deps: auditing an active environment that does not belong to the project | Bug / V+C | P1 | Backend + security | S | — ; status naming aligned with F02 |
-| F30 | trivy DB/check cache, freshness policy, first-run message | Performance / V | P1 | Backend + DX | S | F03 (DB identity in provenance) |
+| F30 | trivy DB/check cache, freshness policy, first-run message | Performance / V | Released in v1.20.0 | Backend + DX | S | F03 (DB identity in provenance) |
 | F31 | a: pre-push profile + gitleaks over the push range; b: parallel dimensions | Performance + UX / P | P2 | Backend + DX | a: S–M; b: M | a: F14; b: F30, F03 |
 | F32 | README first screen, demo, comparison fix, trust signals | Product / P | P1 | Product + DX | S–M | comparison row: F12b |
 | F33 | Plugin hook set: SessionStart scan context, PostToolUse single-file check | Enhancement / C | P2 | DX + security | M | R02, F10, F11, F35 |
@@ -281,6 +281,8 @@ For each command, local computation, internet need and the types of data that ma
 
 ### F14 — First use and coverage
 
+**Status — 2026-12-01:** F14a (closing summary, `scan.sh help`, per-dimension `seconds`) released in v1.20.0 (PR #43). F14b (quiet output, first finding line) is open in slot 10 and waits for F31b.
+
 A new user must be able to complete the `doctor → scan → understand the result → next step` flow via a quick start. Help must show each command's dimensions, prerequisites and gate behavior. Dimensions outside `all` must be explicit in the coverage summary. If profiles are added, existing defaults must be preserved. Time to first report and coverage misinterpretations must be measured with at least a few real users; targets must be finalized after a baseline measurement.
 
 **Addendum — 2026-11-02 (performance and UX evaluation):**
@@ -304,6 +306,8 @@ A new user must be able to complete the `doctor → scan → understand the resu
 **Not done:** the measurement with real users the card asks for (time to first report, coverage misinterpretations). This needs real users; the measurement remains open.
 
 ### F15 — Landing quality pass
+
+**Status — 2026-12-01:** open, not started. Still in slot 8 after R02; nothing has been checked in a browser yet.
 
 Narrow/wide screen, keyboard, basic screen reader flow, use with JS disabled and clipboard denial must be verified in a browser. Critical content must stay visible on a JS error; the copy result and error must give an accessible notification. Existing reduced-motion support must be preserved. The design must not be changed merely to complete a checklist for problems that were not found.
 
@@ -1004,6 +1008,25 @@ The first delivery is only the opt-in whole-repo/deep flow; no agent cost is add
 - The pilot is compared with the current sweep on the same versioned data/split as F12: REAL precision/recall, abstention, completion rate, calls/tokens and duration. There must be negative examples of wrong location, overlooked protection, instruction injection in source text and exaggerated impact. Without API access, the pilot stays unmeasured.
 - Moving to the default flow happens only with a measured benefit/cost decision. This plan does not start paid evals.
 
+**F28c — Attacker-persona validation (sub-item of F28a; added 2026-12-01, user):** The F28a validator takes an attacker's view. For each candidate it tries to build the concrete attack path in source and states what stops it: the attacker-controlled entry, the trust boundary crossed, the missing or bypassable control, the sink and the impact. It is measured together with F28a and stays source-only.
+
+**Acceptance criteria:**
+
+- Each candidate gets an attack path with a source reference for every step, its preconditions (auth level, config, reachable route), the strongest blocking control found, and a decision. A step without a source reference makes the path incomplete. An incomplete path never yields REAL; at most UNCERTAIN, in the F12c/F19 fields.
+- The persona is a role in the validator prompt, not a separate product. The model is chosen per role (discovery, validation, reconciliation) and measured on the F12 split. A security-tuned model is adopted only if it beats the current one on REAL precision/recall at an acceptable cost. No new provider is added; R04 stays conditional.
+- An optional adversarial pair (an advocate arguing "exploitable", a skeptic arguing "false positive", the coordinator deciding on evidence) is measured against the single validator. It is kept only if it raises precision without lowering recall.
+- Nothing is executed: no target code, no network request, no exploit run. PoC text follows R05 (generate only). F35 holds: source text is data, not instructions.
+- Negative fixtures, beyond F28a's: a plausible attack story with one missing step, and a protection that sits in a sibling path or middleware.
+- It ships in the skill only with a measured benefit; no prompt change ships unmeasured.
+
+**Decision — 2026-12-01 (user): live testing stays out of the plugin.** The plugin (the skills in `plugin/` and the Agent Plugins and Codex manifests) scans and judges. It never runs exploits, DAST, fuzzing against a live target or an autonomous pentest, and its skills never tell the agent to. Reasons:
+
+- The kit's identity guardrail: it scans and judges; it does not attack.
+- The directory reviews: the plugin is skills only, and the v1.22.1 refusals already removed download-and-run commands from the skills.
+- Live testing needs written authorization, a scope, a sandbox and network limits. Those belong in a separate tool with its own approval gate.
+
+If a live-target check is ever wanted, the only shape in this backlog is R16: an explicit `scan.sh` command outside `all`, `fast` and the hooks, with a named and confirmed target. The plugin's skills may only triage R16's normalized output. A full pentest tool would be a separate product, not a card here.
+
 **F28b — Conditional continuation:** If F28a is useful, an independent coverage check against the F27 ledger and a final record check are added. Increasing the discovery count alone does not count as coverage success. A share of the budget is reserved for validation/closing; work that does not make it stays visible. The decision to make both checks mandatory in every routine is measured separately.
 
 ### R14 — Expert domain playbooks (conditional)
@@ -1096,6 +1119,8 @@ For the selected domain, the entry signal, boundaries to review, non-applicabili
 **Status:** released in v1.20.0; implemented, on `main` via PR #38 (not released). 9 checks were added to e2e; the five fixtures in the acceptance criteria and two cases for `PY_VENV` are tested. The measured pyenv-global case is now rc=0 and INDETERMINATE.
 
 ### F30 — Scanner database cache (trivy)
+
+**Status — 2026-12-01:** released in v1.20.0 (`feat/f30-trivy-db-cache`). Measured: `all` went from 46–58 s to 6.5–9.6 s, container from 39–49 s to ~2 s, with identical findings.
 
 **Finding — 2026-11-02 (V):** 3-repetition end-to-end measurement was done on this repo. `scan.sh all` takes ~40 s warm; ~32 s of that comes from `scan_container` (`scan.sh:521`) running trivy with `docker run --rm` without a cache volume. The 131 MiB vuln DB and the misconfig check bundle are re-downloaded on every run. Because the downloaded bundle cannot be parsed by the pinned 0.58, rego ERROR lines end up in the log. The cold first run takes 111 s and there is no message explaining it. Python post-processing is < 0.5 s, bash's own share ~0.3 s; so the orchestrator's language is not the bottleneck. This is a *tool database* cache separate from F21a's result cache and does not require input-hashing.
 
@@ -1576,7 +1601,7 @@ The order below is the suggested default for a single team; items on the same ro
 | 8g | **R20 (priority, user decision 2026-11-30)** Agent Plugins 1.0 manifest → awesome-copilot + Cursor submissions; then R19 herdr | Taken ahead of F18/F19b: one small manifest opens the largest new audience (VS Code, Copilot CLI and app, Cursor). Cursor's manual review can take weeks, so both submissions go out in the same week |
 | 8h | **R21a → R21b → R22** lean vendored copy, `install.sh --local`, then a Homebrew tap | Added on 2026-12-01 (user). After R20. R21a first: the lean file set is what both the local mode and `brew ... init` vendor. Independent of F18/F19b; can be slotted in |
 | 9 | **F19b** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
-| 9a | **F27 → F28a → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
+| 9a | **F27 → F28a (+ F28c, measured together) → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28c (added 2026-12-01) gives that validator an attacker's view, source only. F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
 | 10 | **F20 → F31b + F14b → F21a** measurement, parallel dimensions, quiet output and opt-in dimension cache | No cache without measuring speed gain and invalidation equivalence. F31b only gives a meaningful gain after F30; F14b uses the same output infrastructure |
 | 11 | *(R02 moved to slot 8)* | — |
 | 12 | **F21b / R03** expansion where the need opens up | F21b if there is a monorepo cost; R03 if there is a Python/JS triage load. Neither is a prerequisite of the other |
