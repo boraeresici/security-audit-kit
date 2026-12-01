@@ -1,0 +1,218 @@
+// security-audit-kit for Herdr: the focused repo's last scan, and buttons that run the repo's own
+// pinned scanner (tools/security-audit-kit/scan.sh) in a terminal tab. This mod never downloads
+// anything, never runs a scanner of its own, and never sets a gate knob: it only starts the
+// commands a person would type, in a terminal they can see.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home } from "herdr";
+
+const KIT = "tools/security-audit-kit/scan.sh";
+const RECORD = "docs/security/scan-findings";
+const BOOTSTRAP = "https://github.com/boraeresici/security-audit-kit#quickstart";
+
+// Where the person is working: the focused terminal's folder. When a mod has focus (this panel,
+// say), the shown tab's first terminal; else the shown space's folder.
+function location() {
+  const space = spaces().find((s) => s.active), f = focused();
+  const all = panes();
+  let pane = f?.pane ? all.find((p) => p.pane === f.pane) : null;
+  if (!pane || pane.terminal === null) pane = all.find((p) => p.tab === f?.tab && p.terminal !== null && p.cwd) ?? null;
+  const cwd = pane?.cwd || (f?.pane ? null : f?.cwd) || space?.folder;
+  const on = space?.machine ?? null;
+  return cwd ? { cwd, on, space: space?.id ?? null } : null;
+}
+
+// Paths read better with the home folder as "~".
+function tilde(path) {
+  const h = home();
+  return path && h && (path === h || path.startsWith(`${h}/`)) ? `~${path.slice(h.length)}` : path;
+}
+
+function ago(iso) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+// summary.json -> what the panel shows. Status names are the kit's own (docs/schema).
+function verdict(s) {
+  const dims = Array.isArray(s?.dimensions) ? s.dimensions : [];
+  const blocked = Array.isArray(s?.gate?.blocked_by) ? s.gate.blocked_by : [];
+  const notInspected = dims.filter((d) => d.status === "error" || d.status === "skipped").map((d) => d.name);
+  const findings = dims.filter((d) => d.status === "findings").map((d) => d.name);
+  let level = "success", text = "clean";
+  if (blocked.length) { level = "error"; text = `blocked by ${blocked.join(", ")}`; }
+  else if (findings.length) { level = "warning"; text = `findings in ${findings.join(", ")} (not blocking)`; }
+  if (!blocked.length && notInspected.length) { level = level === "success" ? "warning" : level; }
+  return { level, text, dims, notInspected };
+}
+
+// The optional top-bar button (see RECIPE.md) shows this as a dot: error, warning, success or null.
+const LEVEL = "security-audit-kit.level";
+function publish(level) { setShared(LEVEL, level); }
+
+export default class SecurityAuditKit extends View {
+  init(_props, cx) {
+    this.loc = null;       // { cwd, on, space }
+    this.root = null;      // repo root of the focused place
+    this.state = "idle";   // idle | no-repo | no-kit | ready
+    this.summary = null;
+    this.head = null;
+    this.runId = null;
+    this.watch = null;
+    if (checking()) return;
+    cx.timer.every(2000, (cx) => this.follow(cx));
+    this.follow(cx);
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        if (c === "scan-fast") this.scan("fast");
+        else if (c === "scan-all") this.scan("all");
+        else if (c === "open-results") this.openResults();
+        else if (c === "refresh") this.reload(cx);
+        cx.notify();
+      }
+    });
+  }
+
+  // Follow focus: a new place means a new repo to read.
+  follow(cx) {
+    const loc = location();
+    if (!loc) return;
+    const key = JSON.stringify([loc.cwd, loc.on]);
+    if (key === this.locKey) return;
+    this.locKey = key;
+    this.loc = loc;
+    cx.spawn(async (cx) => {
+      let root = null;
+      try {
+        const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: loc.cwd, on: loc.on, timeout: 5000 });
+        if (r.code === 0) root = r.stdout.trim();
+      } catch { root = null; }
+      if (key !== this.locKey) return;
+      if (root === this.root && this.state !== "idle") return;
+      this.root = root;
+      this.runId = null;
+      this.watch?.cancel();
+      this.watch = null;
+      if (!root) { this.state = "no-repo"; this.summary = null; publish(null); cx.notify(); return; }
+      await this.reload(cx);
+      this.watchRecord(cx, root);
+    });
+  }
+
+  async reload(cx) {
+    const root = this.root, on = this.loc?.on ?? null;
+    if (!root) return;
+    let kit = false;
+    try { kit = (await exec("test", ["-f", `${root}/${KIT}`], { on, timeout: 5000 })).code === 0; } catch { kit = false; }
+    if (root !== this.root) return;
+    if (!kit) { this.state = "no-kit"; this.summary = null; publish(null); cx.notify(); return; }
+    let summary = null;
+    try {
+      const text = await readTextFile(`${root}/${RECORD}/summary.json`, { on });
+      summary = text ? JSON.parse(text) : null;
+    } catch { summary = null; }
+    let head = null;
+    try {
+      const r = await exec("git", ["rev-parse", "HEAD"], { cwd: root, on, timeout: 5000 });
+      if (r.code === 0) head = r.stdout.trim();
+    } catch { head = null; }
+    if (root !== this.root) return;
+    const fresh = summary?.run_id && this.runId && summary.run_id !== this.runId;
+    this.runId = summary?.run_id ?? null;
+    this.summary = summary;
+    this.head = head;
+    this.state = "ready";
+    publish(summary ? verdict(summary).level : null);
+    if (fresh) {
+      const v = verdict(summary);
+      notify({ title: `Security scan finished: ${v.text}`, body: `${summary.command} in ${root.split("/").pop()}`,
+               level: v.level, action: { name: "security-audit-kit.open-results" } });
+    }
+    cx.notify();
+  }
+
+  // The record folder changes when a scan writes summary.json: refresh then (local repos only).
+  watchRecord(cx, root) {
+    if (this.loc?.on) return;
+    cx.spawn(async (cx) => {
+      while (this.root === root) {
+        const w = watchFolder(`${root}/${RECORD}`);
+        this.watch = w;
+        let changed;
+        try { changed = await w; } catch { return; }
+        if (this.root !== root || changed.length === 0) return;
+        await this.reload(cx);
+      }
+    });
+  }
+
+  // Runs the repo's own scan.sh in a visible terminal tab: the same command a person would type.
+  scan(cmd) {
+    if (this.state !== "ready") return;
+    run("tab.new", { name: `security ${cmd}`, folder: this.root, space: this.loc?.space ?? undefined,
+                     argv: ["bash", KIT, cmd] });
+  }
+
+  // `scan.sh ui` serves the record on 127.0.0.1 and prints its URL; Cmd/Ctrl-click opens it.
+  openResults() {
+    if (this.state !== "ready") return;
+    run("tab.new", { name: "security results", folder: this.root, space: this.loc?.space ?? undefined,
+                     argv: ["bash", KIT, "ui"] });
+  }
+
+  button(t, id, label, onClick, primary) {
+    return div().id(id).px(10).py(5).rounded(6).text_size(12)
+      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
+      .hover((s) => s.bg(primary ? t.accent : t.hover))
+      .on_click(() => onClick())
+      .child(label);
+  }
+
+  render(cx) {
+    const t = theme();
+    const head = v_flex().gap(2)
+      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Security audit kit"))
+      .child(div().text_size(11).text_color(t.dim).truncate().child(tilde(this.root ?? this.loc?.cwd) ?? "Focus a terminal in a repo"));
+    const body = [];
+
+    if (this.state === "no-repo") {
+      body.push(div().text_color(t.muted).child("This folder is not in a git repository."));
+    } else if (this.state === "no-kit") {
+      body.push(div().text_color(t.muted).child("The kit is not installed in this repo."));
+      body.push(div().text_size(11).text_color(t.dim).child(`Vendor it pinned with bootstrap.sh <tag> (${BOOTSTRAP}). This panel installs nothing.`));
+    } else if (this.state === "ready") {
+      const s = this.summary;
+      if (!s) {
+        body.push(div().text_color(t.muted).child("No scan yet in this repo."));
+      } else {
+        const v = verdict(s);
+        const color = v.level === "error" ? t.blocked : v.level === "warning" ? t.working : t.done;
+        const stale = this.head && s.provenance?.commit && s.provenance.commit !== this.head;
+        body.push(div().text_size(14).font_semibold().text_color(color).child(v.text));
+        body.push(div().text_size(11).text_color(t.dim).child(`${s.command} · ${ago(s.timestamp)} · ${s.seconds ?? "?"} s`));
+        if (stale) body.push(div().text_size(11).text_color(t.working).child("The code changed since this scan (HEAD moved)."));
+        if (v.notInspected.length) body.push(div().text_size(11).text_color(t.working).child(`Not inspected: ${v.notInspected.join(", ")}`));
+        body.push(v_flex().gap(2).children(v.dims.map((d) =>
+          h_flex().justify_between().text_size(12)
+            .child(div().text_color(t.foreground).child(d.name))
+            .child(div().text_color(d.status === "pass" ? t.done : d.status === "findings" || d.status === "error" ? t.blocked : t.dim).child(d.status)))));
+      }
+      body.push(h_flex().gap(6).pt(4)
+        .child(this.button(t, "scan-fast", "Scan fast", () => this.scan("fast"), true))
+        .child(this.button(t, "scan-all", "Scan all", () => this.scan("all"), false))
+        .child(this.button(t, "open-results", "Open results", () => this.openResults(), false)));
+      body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage stays in your agent: /sec-triage."));
+    } else {
+      body.push(div().text_color(t.muted).child("Looking for the repo…"));
+    }
+    return v_flex().id("root").size_full().bg(t.chrome).p(12).gap(10).text_size(12).child(head).child(v_flex().gap(8).children(body));
+  }
+
+  async close() { this.watch?.cancel(); }
+}

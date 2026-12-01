@@ -1,0 +1,90 @@
+# Security audit kit
+
+A side panel that shows the security scan record of the repo you are working in, and starts a scan
+or the local results view with one click. It reads what [security-audit-kit](https://github.com/boraeresici/security-audit-kit)
+already wrote in the repo and runs only that repo's own pinned `tools/security-audit-kit/scan.sh`, in
+a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
+
+![Security audit kit](preview.png)
+
+## What you see
+
+- **Header:** "Security audit kit" (13px, semibold, `foreground`), then the repo root in `dim` 11px,
+  with the home folder shown as `~`.
+- **Verdict** (14px, semibold): `blocked by <dimension, …>` in `blocked`, `findings in <…> (not
+  blocking)` in `working`, or `clean` in `done`.
+- **Run line** (11px, `dim`): the command (`fast` or `all`), how long ago, and how many seconds it
+  took.
+- **Warnings** (11px, `working`), each only when true: "The code changed since this scan (HEAD
+  moved)." and "Not inspected: <dimensions>" (status `error` or `skipped`).
+- **Dimensions:** one row each, the name on the left in `foreground`, the status on the right:
+  `pass` in `done`; `findings` and `error` in `blocked`; anything else in `dim`.
+- **Buttons:** *Scan fast* (`solid` / `solid_foreground`), *Scan all* and *Open results*
+  (`raised`), 12px, rounded 6.
+- A last line in `dim`: "Runs this repo's own pinned scan.sh in a new tab. Triage stays in your
+  agent: /sec-triage."
+- Other states, one line in `muted`: "Looking for the repo…", "This folder is not in a git
+  repository.", "The kit is not installed in this repo." (plus where to read how to vendor it; the
+  panel installs nothing), "No scan yet in this repo."
+- Background `chrome`, padding 12, gap 10. Default width 300.
+
+## How it behaves
+
+- **Which repo:** the focused terminal's folder; when a mod has focus, the shown tab's first
+  terminal; else the shown space's folder. `git rev-parse --show-toplevel` there gives the repo. It
+  re-checks every 2 s and only re-reads when the place changes.
+- **The kit:** present when `<repo>/tools/security-audit-kit/scan.sh` is a file.
+- **The record:** `<repo>/docs/security/scan-findings/summary.json`, read with `readTextFile`. For a
+  local repo the panel watches that folder (`watchFolder`) and re-reads when a scan writes it.
+- **A new run** (its `run_id` changed while the panel was watching) posts a notification with the
+  verdict; clicking it opens the results.
+- **Scan fast / Scan all:** `tab.new` in the shown space, folder = the repo root, `argv: ["bash",
+  "tools/security-audit-kit/scan.sh", "fast" | "all"]`. The scan runs in that visible terminal, with
+  the person's environment, exactly as if they typed it.
+- **Open results:** `tab.new` with `argv: ["bash", "tools/security-audit-kit/scan.sh", "ui"]`. The kit
+  serves the record on 127.0.0.1 and opens the browser itself.
+- **Status dot:** the panel publishes `setShared("security-audit-kit.level", "error" | "warning" |
+  "success" | null)` for an optional top-bar button (below).
+- **Palette:** "Security: open panel" (`mod.open {name: "security-audit-kit"}`), "Security: scan
+  fast", "Security: scan all", "Security: open results", "Security: refresh status" (the last four
+  are this mod's commands and need a shown copy).
+
+## Built from
+
+- `mods/security-audit-kit/main.js`: one `View`. `herdr` functions: `spaces`, `panes`, `focused`,
+  `exec` (only `git rev-parse` and `test -f`), `readTextFile`, `watchFolder`, `run` (`tab.new`),
+  `notify`, `nextCommand`, `setShared`, `home`, `theme`, `checking`.
+- `mods/security-audit-kit/mod.json`: `place: "none"` (it never docks itself into a layout), size
+  300, the palette entries above.
+- `mods/security-audit-kit/shield.svg`: the icon for the optional button.
+- **Optional, the top-right button** next to Herdr's Files and Changes (the person's choice: it needs
+  their own copies of the layout and the tab bar, which then stop receiving Herdr's updates to them):
+  1. `herdr-app do layout.clone '{"name":"main","as":"main-security"}'` and add
+     `{"id": "security-audit-kit", "type": "block", "content": {"mod": "security-audit-kit"}}` to the
+     children of the `panel-body` stack; set the `tabs` block's mod to `tabs-security`.
+  2. `herdr-app do mod.clone '{"name":"tabs","as":"tabs-security"}'` and, after the Changes
+     `panelButton`, add a `panelButton("security-audit-kit", "Security",
+     "mods/security-audit-kit/shield.svg")` with a 6px dot: `blocked` for `error`, `working` for
+     `warning`, `done` for `success`, none for null (read with `shared("security-audit-kit.level")`).
+  3. `ctrl-shift-l` switches back to the original layout; the copies stay.
+
+## Watch out
+
+- The repo must already have the kit vendored (`tools/security-audit-kit/`). The panel never
+  downloads, clones or installs it, and never runs a `scan.sh` from anywhere else.
+- It passes no environment knobs: `SKIP_SECURITY` and the like are never set.
+- Remote spaces: commands run on the space's machine (`on`); the folder watch is local only, so a
+  remote repo refreshes on focus changes and "Security: refresh status".
+- `summary.json` timestamps are local time without a zone; "ago" reads them as local.
+- Keys are not bound: adding one makes `keys.json` the person's own file. Suggest
+  `"cmd-shift-s": "mod.open:security-audit-kit"` and ask first.
+
+## Done when
+
+- `herdr-app check mods/security-audit-kit` passes.
+- In a repo with the kit and a scan record, the panel shows the verdict, the run line and one row per
+  dimension; in `~` it says the folder is not in a git repository; in a repo without the kit it says
+  so and offers no buttons.
+- *Scan fast* opens a tab in the repo running `bash tools/security-audit-kit/scan.sh fast`; when it
+  writes the record, the panel updates and a notification appears.
+- The palette lists the five "Security:" entries.

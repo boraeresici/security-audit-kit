@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# security-audit-kit's herdr plugin entry point. herdr runs it with the plugin folder as cwd and the
+# focused pane in HERDR_PLUGIN_CONTEXT_JSON. It finds that pane's repo and runs the repo's OWN
+# vendored, pinned tools/security-audit-kit/scan.sh, never a copy from this plugin's checkout. It
+# downloads nothing, installs nothing and sets no gate knob.
+#
+#   sak open <pane-id>   (an action) open one of the manifest's panes
+#   sak run fast|all|ui  (a pane) run scan.sh <cmd> in the repo, then wait for a key
+#   sak status           (a pane) print the repo's last scan record, then wait for a key
+#   sak root             print the repo root (for tests)
+set -u
+
+KIT_REL="tools/security-audit-kit/scan.sh"
+RECORD_REL="docs/security/scan-findings/summary.json"
+
+say(){ printf '%s\n' "$*"; }
+hold(){ # a pane closes when its command exits: keep the output up until a key (not in tests)
+  [ -t 0 ] || return 0
+  printf '\n[press any key to close] '
+  read -r -n 1 _ || true
+}
+
+# The focused pane's folder, from herdr's context. Nothing else is guessed.
+focused_cwd(){
+  python3 -c 'import json,os,sys
+try:
+    c = json.loads(os.environ.get("HERDR_PLUGIN_CONTEXT_JSON") or "{}")
+except ValueError:
+    sys.exit(1)
+d = c.get("focused_pane_cwd") or c.get("workspace_cwd") or ""
+if not isinstance(d, str) or not d.startswith("/"):
+    sys.exit(1)
+print(d)'
+}
+
+repo_root(){
+  local cwd
+  cwd="$(focused_cwd)" || { say "security-audit-kit: herdr did not say which folder the focused pane is in."; return 2; }
+  git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || { say "security-audit-kit: $cwd is not in a git repository."; return 2; }
+}
+
+need_kit(){
+  [ -f "$1/$KIT_REL" ] && return 0
+  say "security-audit-kit is not installed in $1."
+  say "Vendor it pinned from the repo root (read the script first):"
+  say "  https://github.com/boraeresici/security-audit-kit#quickstart"
+  say "This plugin installs nothing."
+  return 3
+}
+
+status(){
+  local root="$1" rec="$1/$RECORD_REL"
+  if [ ! -f "$rec" ]; then say "No scan yet in $root."; return 0; fi
+  python3 - "$rec" <<'PY'
+import json, sys
+try:
+    s = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError) as exc:
+    print(f"The scan record cannot be read: {exc.__class__.__name__}")
+    sys.exit(0)
+dims = s.get("dimensions") if isinstance(s.get("dimensions"), list) else []
+blocked = (s.get("gate") or {}).get("blocked_by") or []
+findings = [d.get("name") for d in dims if isinstance(d, dict) and d.get("status") == "findings"]
+missing = [d.get("name") for d in dims if isinstance(d, dict) and d.get("status") in ("error", "skipped")]
+if blocked:
+    print(f"BLOCKED by {', '.join(map(str, blocked))}")
+elif findings:
+    print(f"findings in {', '.join(map(str, findings))} (not blocking)")
+else:
+    print("clean")
+print(f"{s.get('command', '?')} at {s.get('timestamp', '?')}, {s.get('seconds', '?')} s")
+if missing:
+    print(f"not inspected: {', '.join(map(str, missing))}")
+for d in dims:
+    if isinstance(d, dict):
+        print(f"  {str(d.get('name', '?')):<10} {d.get('status', '?')}")
+print("Triage stays in your agent: /sec-triage.")
+PY
+}
+
+notify(){ # best effort: a scan's end as a herdr notification
+  [ -n "${HERDR_BIN_PATH:-}" ] || return 0
+  "$HERDR_BIN_PATH" notification show "Security scan finished" --body "$1" >/dev/null 2>&1 || true
+}
+
+main(){
+  local sub="${1:-}" root rc
+  case "$sub" in
+    open)
+      case "${2:-}" in scan-fast|scan-all|status|results) ;; *) say "unknown pane: ${2:-}"; return 64 ;; esac
+      exec "${HERDR_BIN_PATH:-herdr}" plugin pane open --plugin security-audit-kit --entrypoint "$2" ;;
+    run)
+      case "${2:-}" in fast|all|ui) ;; *) say "unknown command: ${2:-}"; return 64 ;; esac
+      root="$(repo_root)" || { rc=$?; say "$root"; hold; return "$rc"; }
+      need_kit "$root" || { rc=$?; hold; return "$rc"; }
+      cd "$root" || return 2
+      bash "$KIT_REL" "$2"; rc=$?
+      if [ "$2" != ui ]; then notify "$(status "$root" | head -1)"; status "$root"; fi
+      hold; return "$rc" ;;
+    status)
+      root="$(repo_root)" || { rc=$?; say "$root"; hold; return "$rc"; }
+      need_kit "$root" || { rc=$?; hold; return "$rc"; }
+      status "$root"; hold ;;
+    root)
+      repo_root ;;
+    *)
+      say "usage: sak open <pane> | run fast|all|ui | status | root"; return 64 ;;
+  esac
+}
+
+main "$@"

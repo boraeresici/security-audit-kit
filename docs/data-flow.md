@@ -40,6 +40,7 @@ Three different things, kept apart:
 | `verify`, `doctor`, `allowlist`, `evidence`, `report`, `rules-test` | yes | — | nothing |
 | HTML report (`REPORT=html`, `scan.sh report`) | yes | — | nothing: one self-contained file, no scripts, no external fetch, opens offline |
 | `scan.sh ui` (local view) | yes, a server on 127.0.0.1 only | — | nothing: it reads the record and `decisions.json` and serves them to your browser on this machine; starting a scan or writing a decision runs the local `scan.sh`; no external fetch |
+| Herdr panel and plugin (`herdr/`, R19) | yes, inside Herdr | — (installing them: Herdr or your agent fetches the folder from GitHub) | nothing: they read the repo's record and start the repo's own `scan.sh` in a terminal; what that scan sends is in the rows above |
 | AI layer (`/sec-triage`, `/sec-audit`, other skills) | **no** | — | **what the agent reads**: source files, findings, config, scan output. It goes to the model provider your coding agent uses, under that provider's terms. The kit does not control this, and it is the largest flow by far |
 
 **What `all` sends**, in short: rule-pack names (semgrep), your Python and JS dependency names and

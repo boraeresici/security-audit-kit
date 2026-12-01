@@ -1,0 +1,34 @@
+{
+  "place": "none",
+  "size": 300,
+  "palette": [
+    {
+      "title": "Security: open panel",
+      "command": "mod.open",
+      "args": {
+        "name": "security-audit-kit"
+      },
+      "words": "security audit kit panel"
+    },
+    {
+      "title": "Security: scan fast",
+      "command": "security-audit-kit.scan-fast",
+      "words": "security scan audit kit"
+    },
+    {
+      "title": "Security: scan all",
+      "command": "security-audit-kit.scan-all",
+      "words": "security scan audit kit"
+    },
+    {
+      "title": "Security: open results",
+      "command": "security-audit-kit.open-results",
+      "words": "security findings report ui"
+    },
+    {
+      "title": "Security: refresh status",
+      "command": "security-audit-kit.refresh",
+      "words": "security"
+    }
+  ]
+}
