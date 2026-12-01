@@ -845,6 +845,8 @@ for F37M in plugin/.claude-plugin/plugin.json plugin/plugin.json codex/plugin.js
   sed -i.bak 's/"version": *"[^"]*"/"version": "99.0.0"/' "$F37/kit/$F37M" && rm -f "$F37/kit/$F37M.bak"
 done
 sed -i.bak 's/^version = "[^"]*"/version = "99.0.0"/' "$F37/kit/herdr/tui-plugin/herdr-plugin.toml" && rm -f "$F37/kit/herdr/tui-plugin/herdr-plugin.toml.bak"
+F37J="$F37/kit/herdr/security-audit-kit/mods/security-audit-kit/main.js"
+sed -i.bak 's/^const VERSION = "[^"]*"/const VERSION = "99.0.0"/' "$F37J" && rm -f "$F37J.bak"
 ( cd "$F37/kit" && { git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }; } \
   && git config user.email e2e@test && git config user.name e2e \
   && bash scripts/skill-sums.sh >/dev/null 2>&1 \
@@ -929,6 +931,11 @@ grep -q 'latest tag *: v3.0.0$' <<<"$F25OUT" \
   && ok "F25: --check offers the final release, not its older RC" || no "F25: --check offered an RC over its final: $(grep 'latest tag' <<<"$F25OUT")"
 grep -q '\[3.0.0\]' <<<"$F25OUT" && grep -q '\[2.1.0\]' <<<"$F25OUT" \
   && ok "F25: each note is labelled with its version" || no "F25: notes not labelled by version"
+# R19c: --check ends with the exact pinned command (the tag's commit) and what follows; it runs none of it.
+grep -qF "bootstrap.sh v3.0.0 --expect=$(git -C "$F25K" rev-parse 'v3.0.0^{commit}')" <<<"$F25OUT" \
+  && grep -q 'teammates, after they pull' <<<"$F25OUT" && [ ! -e "$F25C/tools/security-audit-kit/scan.sh" ] \
+  && ok "R19c: --check prints the exact update command with --expect=<the tag's commit>, and runs nothing" \
+  || no "R19c: --check update command: $(tail -4 <<<"$F25OUT" | tr '\n' '|')"
 printf 'v2.1.0-rc.1 0000000000000000000000000000000000000000\n' > "$F25C/tools/security-audit-kit/.kit-version"
 F25OUT="$(cd "$F25C" && KIT_REPO="$F25K" bash "$KIT_SRC/bootstrap.sh" --check 2>&1 || true)"
 grep -q 'note-B' <<<"$F25OUT" && grep -q 'breaking-A' <<<"$F25OUT" \
@@ -1950,10 +1957,10 @@ if t is not None:
     assert set(t) <= {"id", "name", "version", "min_herdr_version", "description", "platforms", "actions", "panes"}, set(t)
     assert t["id"] == "security-audit-kit" and t["version"] == c["version"], (t["id"], t["version"])
     panes = {p["id"] for p in t["panes"]}
-    assert panes == {"scan-fast", "scan-all", "status", "results"}, panes
+    assert panes == {"scan-fast", "scan-all", "status", "results", "update"}, panes
     for p in t["panes"]:
         assert p["placement"] in {"overlay", "popup", "split", "tab", "zoomed"}, p
-        assert p["command"][:2] == ["bash", "sak"] and p["command"][2] in {"run", "status"}, p["command"]
+        assert p["command"][:2] == ["bash", "sak"] and p["command"][2] in {"run", "status", "update"}, p["command"]
     for a in t["actions"]:
         assert a["command"][:3] == ["bash", "sak", "open"] and a["command"][3] in panes, a["command"]
 else:
@@ -1972,10 +1979,14 @@ assert 'const KIT = "tools/security-audit-kit/scan.sh";' in js
 assert 'const UI = "tools/security-audit-kit/lib/ui_server.py";' in js and "if (this.hasUi) {" in js   # `ui` only on a kit that has it (1.23+)
 for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile", "hc("):
     assert bad not in js, bad
-assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls"}, re.findall(r'exec\("([^"]+)"', js)
+assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls", "bash"}, re.findall(r'exec\("([^"]+)"', js)
+# R19c: bash runs only the repo's own bootstrap.sh --check (read-only); no tag is ever passed to it.
+assert re.findall(r'exec\("bash", (\[[^\]]*\])', js) == ['[`${root}/${BOOT}`, "--check"]'], re.findall(r'exec\("bash", (\[[^\]]*\])', js)
+assert 'const BOOT = "tools/security-audit-kit/bootstrap.sh";' in js
+assert re.search(r'^const VERSION = "([^"]+)";', js, re.M).group(1) == c["version"]   # held by release.sh
 assert re.findall(r'exec\((\w+), ', js) == ["opener"] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # only to open the report file
 argvs = re.findall(r'argv: (\[[^\]]*\])', js)
-assert argvs and all(a in ('["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]', '["bash", KIT, "ui"]') for a in argvs), argvs
+assert argvs and all(a in ('["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]', '["bash", KIT, "ui"]', '["bash", BOOT, "--check"]') for a in argvs), argvs
 PY
 R19T="$(mktemp -d)"; mkdir -p "$R19T/repo/tools/security-audit-kit" "$R19T/repo/sub" "$R19T/plug/tools/security-audit-kit" "$R19T/bare"
 cp "$KIT_SRC/herdr/tui-plugin/sak" "$R19T/plug/sak"
@@ -2016,6 +2027,10 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s/opened"\n' "$R19T" > "$R19T/bin/op
 R19O="$(cd "$R19T/plug" && env -u HERDR_BIN_PATH PATH="$R19T/bin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$R19T/repo\"}" bash sak run ui </dev/null 2>&1)"; R19RC=$?
 [ "$R19RC" -eq 0 ] && [ "$(cat "$R19T/opened" 2>/dev/null)" = "docs/security/scan-findings/report-2026-12-01.html" ] && [ ! -e "$R19T/ran" ] \
   && ok "R19: on an old kit, Open results opens the newest HTML report" || no "R19: TUI report fallback (rc=$R19RC, opened=$(cat "$R19T/opened" 2>/dev/null)): $R19O"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" > "%s/boot"\nexit 1\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/bootstrap.sh"
+R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo/sub\"}" update)"; R19RC=$?
+[ "$R19RC" -eq 1 ] && [ "$(cat "$R19T/boot" 2>/dev/null)" = "--check" ] && [ ! -e "$R19T/ran" ] \
+  && ok "R19c: the TUI update check runs the repo's own bootstrap.sh --check and nothing else" || no "R19c: TUI update (rc=$R19RC, boot=$(cat "$R19T/boot" 2>/dev/null)): $R19O"
 R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
 [ "$R19RC" -eq 64 ] && ok "R19: the TUI script opens only the manifest's panes" || no "R19: TUI open accepted an unknown pane (rc=$R19RC)"
 rm -rf "$R19T"

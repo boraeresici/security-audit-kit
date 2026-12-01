@@ -29,6 +29,11 @@
       "title": "Security: refresh status",
       "command": "security-audit-kit.refresh",
       "words": "security"
+    },
+    {
+      "title": "Security: check for updates",
+      "command": "security-audit-kit.check-updates",
+      "words": "security update version kit"
     }
   ]
 }

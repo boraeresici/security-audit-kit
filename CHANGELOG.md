@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format is based on
   so their hooks record the new manifest.
 
 ### Added
+- **Update check in the Herdr panel and plugin (R19c).** *Check for updates* shows the repo's pinned
+  kit version against the latest release, from the repo's own `bootstrap.sh --check` (on click, and
+  at most once a day per repo in the panel). *Update…* opens a tab with the upgrade notes and the
+  exact command; nothing is updated for you. The panel carries its own version (held by
+  `release.sh`) and says when it is older than the latest release.
+- `bootstrap.sh --check` ends with the exact update command, `bootstrap.sh <tag> --expect=<commit>`
+  (the tag's commit from the fetch it already makes), and what follows: review the diff, commit,
+  teammates re-run `install.sh`. It still changes nothing.
 - **`install.sh --local` (R21b).** Keeps an install out of the team's git: the kit's paths (the
   vendored kit, the copied skills, the config, the scan record, `decisions.json`) go into
   `.git/info/exclude` between marker lines, never `.gitignore`. Hooks run in this clone only. The

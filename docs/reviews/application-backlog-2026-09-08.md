@@ -1513,6 +1513,8 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **Order:** after R21b (slot 8h), before R22.
 
+**Built — 2026-12-01 (`feat/r19c-update-check`):** `bootstrap.sh --check` prints `bootstrap.sh <tag> --expect=<commit>` (from the tag it already fetches for the notes; no extra request) and the follow-up steps. The panel has *Check for updates* (palette entry too), *Update…* when behind, a result row kept per repo in `localStorage` with its age, an automatic check at most once a day (local spaces only), and `const VERSION` held by `release.sh` with a "this panel is older" line. The TUI plugin has a fifth action, *check for updates*, a split running the repo's `bootstrap.sh --check`. e2e: the `--expect` command (and that `--check` runs nothing), F37 bumps the panel version, the mod's only `bash` call is `bootstrap.sh --check`, the TUI action runs it and nothing else.
+
 ### R18 — `npx skills add` as a second install channel (trial)
 
 **Record — 2026-11-17:** Upstream is not a Claude Code plugin; it installs with the Skills CLI ([`README.md:54-63`](https://github.com/cloudflare/security-audit-skill/blob/c1c8a8c/README.md#L54-L63)), and moved its files to `skills/<name>/SKILL.md` for that reason (upstream commit `75be8dd`). The kit already has that layout. The skills say what to do when the scanner is not vendored ("do not download, clone or install anything … state that the deterministic scan did not run"), so a skills-only install is a supported state since R02.

@@ -7,6 +7,8 @@
 #   sak open <pane-id>   (an action) open one of the manifest's panes
 #   sak run fast|all|ui  (a pane) run scan.sh <cmd> in the repo, then wait for a key
 #   sak status           (a pane) print the repo's last scan record, then wait for a key
+#   sak update           (a pane) the repo's own bootstrap.sh --check: versions, upgrade notes and
+#                        the exact pinned update command; it never updates anything
 #   sak root             print the repo root (for tests)
 set -u
 
@@ -89,7 +91,7 @@ main(){
   local sub="${1:-}" root rc rep f
   case "$sub" in
     open)
-      case "${2:-}" in scan-fast|scan-all|status|results) ;; *) say "unknown pane: ${2:-}"; return 64 ;; esac
+      case "${2:-}" in scan-fast|scan-all|status|results|update) ;; *) say "unknown pane: ${2:-}"; return 64 ;; esac
       exec "${HERDR_BIN_PATH:-herdr}" plugin pane open --plugin security-audit-kit --entrypoint "$2" ;;
     run)
       case "${2:-}" in fast|all|ui) ;; *) say "unknown command: ${2:-}"; return 64 ;; esac
@@ -117,10 +119,16 @@ main(){
       root="$(repo_root)" || { rc=$?; say "$root"; hold; return "$rc"; }
       need_kit "$root" || { rc=$?; hold; return "$rc"; }
       status "$root"; hold ;;
+    update)
+      root="$(repo_root)" || { rc=$?; say "$root"; hold; return "$rc"; }
+      need_kit "$root" || { rc=$?; hold; return "$rc"; }
+      cd "$root" || return 2
+      bash tools/security-audit-kit/bootstrap.sh --check; rc=$?
+      hold; return "$rc" ;;
     root)
       repo_root ;;
     *)
-      say "usage: sak open <pane> | run fast|all|ui | status | root"; return 64 ;;
+      say "usage: sak open <pane> | run fast|all|ui | status | update | root"; return 64 ;;
   esac
 }
 

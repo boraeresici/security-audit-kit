@@ -156,7 +156,10 @@ to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/se
 **Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
 was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
 (`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
-palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With a kit older
+palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). *Check for updates*
+shows the repo's pinned kit version against the latest release (the kit's own `bootstrap.sh
+--check`, on click or once a day); *Update…* opens a tab with the upgrade notes and the exact
+`bootstrap.sh <tag> --expect=<sha>` command to run yourself. With a kit older
 than 1.23, which has no `scan.sh ui`, *Open results* becomes *Open report* and opens that report in
 the browser. Ask your agent in Herdr to add it:
 
@@ -176,8 +179,8 @@ choice. Listed at [herdr.dev/mods](https://herdr.dev/mods).
 herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable
 ```
 
-It adds four actions: *Security: scan fast* and *scan all* (a split pane), *last result* (a popup)
-and *open results* (`scan.sh ui` in a tab). The repo is the focused pane's. herdr shows the plugin's
+It adds five actions: *Security: scan fast* and *scan all* (a split pane), *last result* (a popup),
+*open results* (`scan.sh ui` in a tab) and *check for updates* (`bootstrap.sh --check` in a split). The repo is the focused pane's. herdr shows the plugin's
 commands before it installs. `--ref stable` follows releases only, and `herdr plugin update`
 fetches the next one. Listed at [herdr.dev/tui/plugins](https://herdr.dev/tui/plugins/).
 
