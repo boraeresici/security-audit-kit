@@ -146,7 +146,9 @@ to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/se
 **Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
 was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
 (`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
-palette. Ask your agent in Herdr to add it:
+palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With a kit older
+than 1.23, which has no `scan.sh ui`, *Open results* becomes *Open report* and opens that report in
+the browser. Ask your agent in Herdr to add it:
 
 ```text
 Add the Herdr mod at https://github.com/boraeresici/security-audit-kit/tree/stable/herdr/security-audit-kit

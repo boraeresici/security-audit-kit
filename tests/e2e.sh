@@ -1945,17 +1945,19 @@ for e in m.get("palette", []):
     assert cmd == "mod.open" and e.get("args") == {"name": "security-audit-kit"} \
         or cmd.startswith("security-audit-kit.") and cmd.split(".", 1)[1] in handled, e
 assert 'const KIT = "tools/security-audit-kit/scan.sh";' in js
-assert 'const UI = "tools/security-audit-kit/lib/ui_server.py";' in js and "!this.hasUi" in js   # no `ui` on a kit older than 1.23
+assert 'const UI = "tools/security-audit-kit/lib/ui_server.py";' in js and "if (this.hasUi) {" in js   # `ui` only on a kit that has it (1.23+)
 for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile", "hc("):
     assert bad not in js, bad
-assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test"}, re.findall(r'exec\("([^"]+)"', js)
-assert set(re.findall(r'argv: \["bash", (\w+), ', js)) == {"KIT"}, "tab.new must run the repo's own scan.sh"
+assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls"}, re.findall(r'exec\("([^"]+)"', js)
+assert re.findall(r'exec\((\w+), ', js) == ["opener"] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # only to open the report file
+argvs = re.findall(r'argv: (\[[^\]]*\])', js)
+assert argvs and all(a in ('["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]', '["bash", KIT, "ui"]') for a in argvs), argvs
 PY
 R19T="$(mktemp -d)"; mkdir -p "$R19T/repo/tools/security-audit-kit" "$R19T/repo/sub" "$R19T/plug/tools/security-audit-kit" "$R19T/bare"
 cp "$KIT_SRC/herdr/tui-plugin/sak" "$R19T/plug/sak"
 # The repo's own scan.sh records how it was run; a decoy beside the plugin must never run.
 # shellcheck disable=SC2016  # the fake scan.sh expands $* and $PWD when it runs, not here
-printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$*" "$PWD" > "%s/ran"\nexit 7\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/scan.sh"
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s%%s\\n" "$*" "$PWD" "${SARIF:-}" "${REPORT:-}" > "%s/ran"\nexit 7\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/scan.sh"
 printf '#!/usr/bin/env bash\ntouch "%s/decoy"\n' "$R19T" > "$R19T/plug/tools/security-audit-kit/scan.sh"
 git -C "$R19T/repo" init -q; git -C "$R19T/bare" init -q
 mkdir -p "$R19T/repo/docs/security/scan-findings"
@@ -1964,8 +1966,8 @@ printf '{"command":"all","timestamp":"2026-12-01T10:00:00","seconds":3,"gate":{"
 r19(){ (cd "$R19T/plug" && env -u HERDR_BIN_PATH HERDR_PLUGIN_CONTEXT_JSON="$1" bash sak "${@:2}" </dev/null 2>&1); }
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo/sub\"}" run fast)"; R19RC=$?
 REPO_REAL="$(cd "$R19T/repo" && pwd -P)"
-[ "$R19RC" -eq 7 ] && [ "$(cat "$R19T/ran" 2>/dev/null)" = "fast|$REPO_REAL" ] && [ ! -e "$R19T/decoy" ] && grep -q 'BLOCKED by sast' <<<"$R19O" \
-  && ok "R19: the TUI script runs the focused repo's own scan.sh from its root, passes its exit code, shows the record — never the plugin's copy" \
+[ "$R19RC" -eq 7 ] && [ "$(cat "$R19T/ran" 2>/dev/null)" = "fast|$REPO_REAL|1html" ] && [ ! -e "$R19T/decoy" ] && grep -q 'BLOCKED by sast' <<<"$R19O" \
+  && ok "R19: the TUI script runs the focused repo's own scan.sh from its root (SARIF=1 REPORT=html), passes its exit code, shows the record — never the plugin's copy" \
   || no "R19: TUI run (rc=$R19RC, ran=$(cat "$R19T/ran" 2>/dev/null), decoy=$([ -e "$R19T/decoy" ] && echo yes)): $R19O"
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo\"}" status)"
 grep -q 'BLOCKED by sast' <<<"$R19O" && grep -q 'not inspected: container' <<<"$R19O" \
@@ -1979,8 +1981,17 @@ R19P="$(r19 'not json' run fast)"; R19PRC=$?
 [ "$R19RC" -eq 2 ] && [ "$R19PRC" -eq 2 ] && [ ! -e "$R19T/ran" ] && [ ! -e "$R19T/decoy" ] \
   && ok "R19: no usable focused folder (relative path, bad JSON) is refused; nothing is guessed" || no "R19: TUI bad context (rc=$R19RC/$R19PRC): $R19O / $R19P"
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo\"}" run ui)"; R19RC=$?
-[ "$R19RC" -eq 3 ] && grep -q '1.23 or later' <<<"$R19O" && [ ! -e "$R19T/ran" ] \
-  && ok "R19: Open results on a kit without scan.sh ui says so and runs nothing" || no "R19: TUI ui on an old kit (rc=$R19RC): $R19O"
+[ "$R19RC" -eq 3 ] && grep -q 'older than 1.23' <<<"$R19O" && grep -q 'No HTML report yet' <<<"$R19O" && [ ! -e "$R19T/ran" ] \
+  && ok "R19: Open results on a kit without scan.sh ui and no HTML report says so and runs nothing" || no "R19: TUI ui on an old kit (rc=$R19RC): $R19O"
+# With an HTML report, an old kit's Open results opens the newest one (a stub opener records it).
+printf '<html></html>\n' > "$R19T/repo/docs/security/scan-findings/report-2026-11-01.html"
+printf '<html></html>\n' > "$R19T/repo/docs/security/scan-findings/report-2026-12-01.html"
+mkdir -p "$R19T/bin"
+# shellcheck disable=SC2016  # the stub opener expands $1 when it runs
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s/opened"\n' "$R19T" > "$R19T/bin/open"; cp "$R19T/bin/open" "$R19T/bin/xdg-open"; chmod +x "$R19T/bin/open" "$R19T/bin/xdg-open"
+R19O="$(cd "$R19T/plug" && env -u HERDR_BIN_PATH PATH="$R19T/bin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$R19T/repo\"}" bash sak run ui </dev/null 2>&1)"; R19RC=$?
+[ "$R19RC" -eq 0 ] && [ "$(cat "$R19T/opened" 2>/dev/null)" = "docs/security/scan-findings/report-2026-12-01.html" ] && [ ! -e "$R19T/ran" ] \
+  && ok "R19: on an old kit, Open results opens the newest HTML report" || no "R19: TUI report fallback (rc=$R19RC, opened=$(cat "$R19T/opened" 2>/dev/null)): $R19O"
 R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
 [ "$R19RC" -eq 64 ] && ok "R19: the TUI script opens only the manifest's panes" || no "R19: TUI open accepted an unknown pane (rc=$R19RC)"
 rm -rf "$R19T"

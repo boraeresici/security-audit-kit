@@ -38,11 +38,17 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   local repo the panel watches that folder (`watchFolder`) and re-reads when a scan writes it.
 - **A new run** (its `run_id` changed while the panel was watching) posts a notification with the
   verdict; clicking it opens the results.
-- **Scan fast / Scan all:** `tab.new` in the shown space, folder = the repo root, `argv: ["bash",
-  "tools/security-audit-kit/scan.sh", "fast" | "all"]`. The scan runs in that visible terminal, with
-  the person's environment, exactly as if they typed it.
-- **Open results:** `tab.new` with `argv: ["bash", "tools/security-audit-kit/scan.sh", "ui"]`. The kit
-  serves the record on 127.0.0.1 and opens the browser itself.
+- **Scan fast / Scan all:** `tab.new` in the shown space, folder = the repo root, `argv: ["env",
+  "SARIF=1", "REPORT=html", "bash", "tools/security-audit-kit/scan.sh", "fast" | "all"]`. The scan runs
+  in that visible terminal, with the person's environment, as if they typed it. `SARIF=1 REPORT=html`
+  only add output (`evidence.json` and `report-<date>.html`); the gate is the same.
+- **Open results:** with kit 1.23 or later, `tab.new` with `argv: ["bash",
+  "tools/security-audit-kit/scan.sh", "ui"]`: the kit serves the record on 127.0.0.1 and opens the
+  browser itself. With an older kit the button reads **Open report** and opens the newest
+  `report-<date>.html` with `open` (macOS) or `xdg-open` (Linux); with no report yet it is dimmed and
+  says that Scan all writes one.
+- **A record without dimensions** (a run that never scanned) reads `no result (<command> exited <n>)`
+  in `blocked`, never "clean".
 - **Status dot:** the panel publishes `setShared("security-audit-kit.level", "error" | "warning" |
   "success" | null)` for an optional top-bar button (below).
 - **Palette:** "Security: open panel" (`mod.open {name: "security-audit-kit"}`), "Security: scan
@@ -52,7 +58,7 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 ## Built from
 
 - `mods/security-audit-kit/main.js`: one `View`. `herdr` functions: `spaces`, `panes`, `focused`,
-  `exec` (only `git rev-parse` and `test -f`), `readTextFile`, `watchFolder`, `run` (`tab.new`),
+  `exec` (only `git rev-parse`, `test -f`, `ls` of the record folder, and `open`/`xdg-open` on the report file), `readTextFile`, `watchFolder`, `run` (`tab.new`),
   `notify`, `nextCommand`, `setShared`, `home`, `theme`, `checking`.
 - `mods/security-audit-kit/mod.json`: `place: "none"` (it never docks itself into a layout), size
   300, the palette entries above.
@@ -72,8 +78,9 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 
 - The repo must already have the kit vendored (`tools/security-audit-kit/`). The panel never
   downloads, clones or installs it, and never runs a `scan.sh` from anywhere else.
-- *Open results* needs kit 1.23 or later (`tools/security-audit-kit/lib/ui_server.py`). With an older
-  pinned kit the button is dimmed and a line says so; the panel never runs `scan.sh ui` there.
+- The live view needs kit 1.23 or later (`tools/security-audit-kit/lib/ui_server.py`). With an older
+  pinned kit the panel never runs `scan.sh ui`; it opens the HTML report instead (remote spaces: no
+  opener, the button does nothing).
 - It passes no environment knobs: `SKIP_SECURITY` and the like are never set.
 - Remote spaces: commands run on the space's machine (`on`); the folder watch is local only, so a
   remote repo refreshes on focus changes and "Security: refresh status".
