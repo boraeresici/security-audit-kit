@@ -35,7 +35,7 @@ The user asked whether raising the OpenSSF Scorecard (6.8, measured on `3e66f5c`
 - **R07a:** a build-provenance attestation of the release tarball, now that R22 (released in v1.26.0) has Homebrew pulling a tarball. Today no release carries an asset.
 - **R12a:** moved here from 8b, so an outside tool scans the plugin's own skills.
 
-Branch protection, code review and fuzzing are not raised for the score; F44 records why. R22 itself needed no new slot: it shipped in v1.26.0, and only the tap repository (the owner's step) is open.
+Branch protection, code review and fuzzing are not raised for the score; F44 records why. R22 itself needed no new slot: it shipped in v1.26.0, and the tap `boraeresici/homebrew-tap` carries the v1.26.0 formula (install, `brew test`, `brew audit --strict`, `init`, `check` and `scan fast` verified on 2026-12-01).
 
 ## 2026-12-01 — R21a and R21b built; R19c added (update check in the Herdr panel)
 

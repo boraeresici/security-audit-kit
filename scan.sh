@@ -79,6 +79,7 @@ CONFIG_ENV_KNOBS="SARIF REPORT BASE_REF"   # per-run knobs that also work from t
 # Pins move with the kit (bootstrap.sh <tag>); an env value is a deliberate one-off.
 CONFIG_ENV_ONLY="SKIP_SECURITY JS_AUDIT_REGISTRY OSV_ALLOW_BUILD_SCRIPTS"
 CONF_LOAD_WARNINGS=""
+CONF_BASE_REF=0   # set by conf_load when BASE_REF came from the committed config (F52)
 conf_warn(){ CONF_LOAD_WARNINGS="${CONF_LOAD_WARNINGS:+$CONF_LOAD_WARNINGS
 }$1"; }
 conf_load(){
@@ -150,6 +151,20 @@ conf_load(){
         done
         [ "$want" = flag ] || bad=1
         [ "$bad" = 0 ] || { conf_warn "line $n: SEMGREP_CONFIGS must be \"--config <rules>\" pairs only — not applied"; continue; } ;;
+      ZIZMOR_ARGS)
+        # F52: passed to zizmor unquoted. From the config only the tuning flags are accepted; a
+        # branch must not add --no-exit-codes, --config, --offline toggles or an output path.
+        local t want=flag bad=0
+        for t in $val; do
+          if [ "$want" = value ]; then case "$t" in -*) bad=1; break ;; esac; want=flag; continue; fi
+          case "$t" in
+            --min-severity=*|--min-confidence=*|--persona=*) ;;
+            --min-severity|--min-confidence|--persona) want=value ;;
+            *) bad=1; break ;;
+          esac
+        done
+        [ "$want" = flag ] || bad=1
+        [ "$bad" = 0 ] || { conf_warn "line $n: ZIZMOR_ARGS from the config may hold only --min-severity, --min-confidence and --persona — not applied; set other flags in the environment for one run"; continue; } ;;
       SAST_PATHS|JS_DIRS|TF_DIR|TRIVY_SKIP_DIRS|SEMGREP_LOCAL_RULES)
         local t bad=0
         for t in $val; do case "$t" in -*) bad=1 ;; esac; done
@@ -161,6 +176,8 @@ conf_load(){
     # env > conf: a variable set in the environment (even to empty) keeps its value.
     [ -n "${!name+x}" ] && continue
     printf -v "$name" '%s' "$val"
+    # F52: a BASE_REF that came from the committed config steers `changed` only, never policy drift.
+    [ "$name" = BASE_REF ] && CONF_BASE_REF=1
     case "$line" in export[[:space:]]*) export "${name?}" ;; esac
   done < "$CONF"
   return 0
@@ -839,7 +856,7 @@ scan_edit(){
   done
   wait "$pid"; rc=$?
   if [ "$rc" -ne 0 ]; then rm -f "$tmp"; not_checked error "semgrep exit $rc (a scan error, not a finding)"; return 0; fi
-  python3 - "$tmp" "$seen" "$rel" <<'PY' || not_checked error "semgrep's output could not be read"
+  python3 -I - "$tmp" "$seen" "$rel" <<'PY' || not_checked error "semgrep's output could not be read"
 import json, sys, unicodedata
 out, seen_path, rel = sys.argv[1:4]
 def clean(s, cap):
@@ -870,10 +887,26 @@ PY
 
 # ---- iac (checkov) ----
 scan_iac(){
-  local tf="${TF_DIR:-}"
-  if [ -z "$tf" ]; then
-    tf="$(git ls-files '*.tf' 2>/dev/null)"; tf="${tf%%$'\n'*}"   # first one; read to the end, no pipe
-    [ -n "$tf" ] && tf="$(dirname "$tf")"
+  local tf="${TF_DIR:-}" d k
+  local tfdirs=()
+  if [ -n "$tf" ]; then
+    tfdirs=("$tf")
+  else
+    # F56: every terraform root, not the first .tf file's directory. It scanned one of infra/a and
+    # infra/b and said pass. Each directory holding a tracked .tf file, minus those inside another
+    # one already listed (checkov reads a --directory recursively), each passed as --directory.
+    # Sorted, so a parent comes before its children; "." (a .tf at the top) covers everything.
+    while IFS= read -r d; do
+      [ -n "$d" ] || continue
+      for k in ${tfdirs[@]+"${tfdirs[@]}"}; do
+        [ "$k" = . ] && continue 2
+        case "$d/" in "$k"/*) continue 2 ;; esac
+      done
+      tfdirs+=("$d")
+    done < <(git -c core.quotePath=false ls-files '*.tf' 2>/dev/null | awk '{ n = split($0, p, "/"); if (n == 1) print "."; else { sub("/[^/]*$", ""); print } }' | LC_ALL=C sort -u)
+    # A .tf at the top makes "." the one root, whatever sorts before it (`+pre/`, ` x/`).
+    for k in ${tfdirs[@]+"${tfdirs[@]}"}; do [ "$k" = . ] && { tfdirs=(.); break; }; done
+    tf="${tfdirs[*]+"${tfdirs[*]}"}"
   fi
   [ -z "$tf" ] && { dim_na iac "no terraform"; return 0; }
   # checkov reads a .checkov.yaml/.yml from the cwd and from the scanned dir, and its
@@ -881,8 +914,9 @@ scan_iac(){
   # code on the host and reported "iac pass". The kit passes its own empty --external-checks-dir (the
   # command line wins over the file), and refuses to run checkov at all when a repo config names a
   # git source of checks, which no flag overrides.
-  local cfgf
-  for cfgf in "$ROOT/.checkov.yaml" "$ROOT/.checkov.yml" "$tf/.checkov.yaml" "$tf/.checkov.yml"; do
+  local cfgf cfgs=("$ROOT/.checkov.yaml" "$ROOT/.checkov.yml")
+  for d in "${tfdirs[@]}"; do cfgs+=("$d/.checkov.yaml" "$d/.checkov.yml"); done
+  for cfgf in "${cfgs[@]}"; do
     [ -f "$cfgf" ] || continue
     if grep -qE '^[[:space:]]*external[-_]checks[-_]git' "$cfgf"; then
       dim_error iac "${cfgf#"$ROOT"/} names external-checks-git (code fetched and run by checkov) -> checkov NOT run"
@@ -896,17 +930,40 @@ scan_iac(){
   # With SARIF=1 checkov also writes its JSON beside the SARIF files (F16b): lib/native.py turns it
   # into evidence rows, a `#checkov:skip` among them as suppressed. The table still goes to the log,
   # where the failed count below is read.
-  local out rc failed nat="$SARIF_DIR/checkov.native.json" oargs=()
-  [ "$SARIF" = "1" ] && { rm -f "$nat"; oargs=(-o cli -o json --output-file-path "console,$nat"); }
-  out="$(pyrun checkov "$CHECKOV_VER" checkov --directory "$tf" --framework terraform --soft-fail --external-checks-dir "$nochecks" ${oargs[@]+"${oargs[@]}"})"; rc=$?
+  # One checkov run per root (F56): checkov 3.3.1 given several --directory flags rescans the earlier
+  # ones in each later report, so its counts and its JSON double up. The per-root JSON reports are
+  # merged into one record (parse_checkov reads a list of reports).
+  local ckout="" o rc=0 r failed nat="$SARIF_DIR/checkov.native.json" oargs=() parts=() part
+  [ "$SARIF" = "1" ] && rm -f "$nat"
+  for d in "${tfdirs[@]}"; do
+    oargs=()
+    if [ "$SARIF" = "1" ]; then part="$(mktemp)"; parts+=("$part"); oargs=(-o cli -o json --output-file-path "console,$part"); fi
+    o="$(pyrun checkov "$CHECKOV_VER" checkov --directory "$d" --framework terraform --soft-fail --external-checks-dir "$nochecks" ${oargs[@]+"${oargs[@]}"})"; r=$?
+    [ -n "$o" ] && printf '%s\n' "$o"
+    ckout="$ckout$o"$'\n'
+    [ "$r" = 0 ] || { rc="$r"; break; }
+  done
   rmdir "$nochecks" 2>/dev/null
-  [ -n "$out" ] && printf '%s\n' "$out"
+  if [ "$SARIF" = "1" ] && [ "$rc" = 0 ] && [ "${#parts[@]}" -gt 0 ]; then
+    python3 -I -c 'import json, sys
+out = []
+for p in sys.argv[2:]:
+    with open(p, encoding="utf-8") as fh:
+        d = json.load(fh)
+    # A root with no resources gives a summary without "results"; one such report would make
+    # parse_checkov drop the rows of every root, so keep only the reports that carry results.
+    out.extend(x for x in (d if isinstance(d, list) else [d]) if isinstance(x, dict) and isinstance(x.get("results"), dict))
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    json.dump(out[0] if len(out) == 1 else out, fh)' "$nat" "${parts[@]}" \
+      || warn iac "checkov JSON could not be merged into one record (the log table still counts)"
+  fi
+  for part in ${parts[@]+"${parts[@]}"}; do rm -f "$part"; done
   case "$rc" in
     0) ;;
     127) dim_skip iac "no uvx/pipx -> checkov skipped"; return 0 ;;
     *) dim_error iac "checkov exit $rc (scan error, not a finding)"; return 0 ;;
   esac
-  failed="$(awk -F'Failed checks: ' 'NF>1{split($2,a,","); n+=a[1]} END{print n+0}' <<<"$out")"
+  failed="$(awk -F'Failed checks: ' 'NF>1{split($2,a,","); n+=a[1]} END{print n+0}' <<<"$ckout")"
   [ "$failed" -gt 0 ] && dim_mark findings "$failed failed check(s) (soft, not blocking)"
   return 0
 }
@@ -1102,8 +1159,12 @@ EOF
   if [ "$json" = 1 ] && [ -s "$rec" ]; then
     python3 "$KIT_DIR/lib/native.py" guarddog-gate "$rec" "${PKGCHECK_BLOCK_EXTRA:-}" "${PKGCHECK_REPORT_EXTRA:-}" | py_say
     case "${PIPESTATUS[0]}" in
+      0) ;;
       1) rc=1 ;;
+      3) [ "$rc" = 0 ] && { rc="$RC_INDETERMINATE"; DIM_REASON="some packages were NOT checked (guarddog could not fetch or scan them); nothing fired on the rest"; } ;;   # F55
       4) dim_mark findings "rules fired, none on the block list (reported, not blocking)" ;;
+      5) dim_mark findings "rules fired, none on the block list (reported, not blocking); some packages were NOT checked" ;;   # F55
+      *) dim_error guarddog "guarddog record unreadable (no verdict; not a pass)"; rc=1 ;;
     esac
     [ "$SARIF" = "1" ] || rm -f "$rec"
   fi
@@ -1249,6 +1310,15 @@ scan_zizmor(){
     # shellcheck disable=SC2086  # ZIZMOR_ARGS: flags, space-separated by contract
     pyrun zizmor "$ZIZMOR_VER" zizmor --offline $ZIZMOR_ARGS .github/
     rc=$?
+  fi
+  # F51: in SARIF format zizmor exits 0 even with findings, so the exit code cannot be the verdict
+  # there. Count the SARIF's live results instead; an unreadable SARIF is an error, never a pass.
+  if [ "$SARIF" = "1" ] && [ "$rc" = 0 ]; then
+    local n
+    n="$(python3 -I "$KIT_DIR/lib/native.py" sarif-count "$SARIF_DIR/zizmor.sarif" 2>/dev/null)" \
+      || { dim_error zizmor "zizmor SARIF unreadable (no verdict; not a pass)"; return 1; }
+    case "$n" in ''|*[!0-9]*) dim_error zizmor "zizmor SARIF unreadable (no verdict; not a pass)"; return 1 ;; esac
+    if [ "$n" -gt 0 ]; then printf '  zizmor: %s finding(s) in %s\n' "$n" "${SARIF_DIR#"$ROOT"/}/zizmor.sarif"; rc=10; fi
   fi
   # zizmor: 0 clean, 10-14 findings (by highest severity), anything else = it failed. Every
   # non-zero blocks, as before; only the label differs.
@@ -1980,12 +2050,17 @@ git_freshness_line(){   # <freshness> [doctor] -> the warning, or nothing when n
 # time, for the reviewer. A signal, not a block (a reviewed allowlist entry is the normal way to
 # close a finding). Range: <base>...HEAD plus what is staged; base = BASE_REF, else the default
 # branch's merge-base. No base -> not computed, and summary.json says so.
-POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs)$|^(semgrep-rules|\.semgrep)/'
-POLICY_MARKERS_RE='nosemgrep|gitleaks:allow|checkov:skip|zizmor: *ignore|trivy:ignore'
+POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|zizmor\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs)$|^(semgrep-rules|\.semgrep)/'
+POLICY_MARKERS_RE='nosem(grep)?|gitleaks:allow|checkov:skip|zizmor: *ignore|trivy:ignore|tfsec:ignore'   # F52: semgrep also honours bare `nosem`; trivy honours legacy `tfsec:ignore`
 POLICY_BASE=""; POLICY_FILES=""; POLICY_INLINE=""
 policy_drift(){
   local ref base kit_rel
-  ref="${BASE_REF:-$(default_base_ref)}"
+  # F52: a BASE_REF from the committed config is ignored here. A branch could set BASE_REF=HEAD and
+  # empty the very list that names its own allowlist edits. An environment BASE_REF is your own.
+  if [ "${CONF_BASE_REF:-0}" = 1 ]; then
+    ref="$(default_base_ref)"
+    note policy "BASE_REF=${BASE_REF} from the config is not used for policy_changes (a branch could narrow it); base: ${ref:-none found, set BASE_REF in the environment}"
+  else ref="${BASE_REF:-$(default_base_ref)}"; fi
   [ -n "$ref" ] || return 0
   base="$(git merge-base HEAD "$ref" 2>/dev/null)" || return 0
   [ -n "$base" ] || return 0
