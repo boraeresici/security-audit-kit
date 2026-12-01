@@ -4,6 +4,12 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
+## 2026-12-01 — F28c added: attacker-persona validation; live testing stays out of the plugin; status gaps closed
+
+- **F28c:** The user asked whether the plugin should run white-hat checks with security-focused models. The useful part became **F28c**, a sub-item of F28a. The independent validator builds the attack path in source with a reference for every step, and an incomplete path is never REAL. Models are chosen per role on the F12 split, not by their label. It is measured with F28a in slot 9a and stays source-only.
+- **Decision (user):** Live testing stays out of the plugin: no exploits, DAST, live fuzzing or autonomous pentest. R16 stays the only shape for a live-target check: an explicit `scan.sh` command whose output the skills may triage. This confirms the existing guardrail; it does not reopen anything.
+- **Status gaps:** F14a and F30 were released in v1.20.0, but their summary-table rows and cards had no status. Both are now marked. F15 is marked open, not started. No code changed.
+
 ## 2026-12-01 — v1.25.0 released (R19); herdr install from `stable` verified
 
 v1.25.0 shipped the Herdr desktop panel and the herdr TUI plugin through RC → dogfood → final (`release` held at v1.22.1, `stable` moved). The TUI plugin installed from `boraeresici/security-audit-kit/herdr/tui-plugin --ref stable` in herdr 0.9.5 and was removed afterwards. The owner added the `herdr-mod` and `herdr-plugin` topics, plus six discovery topics. Next: R19b when wanted, R21a, or the remaining backlog.
