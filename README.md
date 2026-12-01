@@ -11,6 +11,18 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![release](https://img.shields.io/github/v/release/boraeresici/security-audit-kit?sort=semver)](https://github.com/boraeresici/security-audit-kit/releases)
 
+**Install the skills:**
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-plugin-D97757)](#install-the-skills-as-a-claude-code-plugin)
+[![Codex](https://img.shields.io/badge/Codex-plugin-412991)](docs/install.md#the-skills-in-codex)
+[![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
+[![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
+
+VS Code installs in one click from the `stable` channel (releases only; turn on `chat.plugins.enabled`
+first). The other buttons open that host's install steps; they become marketplace links as the
+listings are approved. The skills drive a scanner vendored in your repo, which the plugin never
+downloads: [install the kit](#install-recommended-bootstrap-from-this-repo-pinned).
+
 > 🌐 **English:** this file · **Türkçe:** [README-tr.md](README-tr.md)
 >
 > The **self-audit** badge above is dogfooding: the kit runs its own `secret` + `sast`

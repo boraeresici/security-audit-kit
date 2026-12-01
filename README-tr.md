@@ -11,6 +11,18 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![release](https://img.shields.io/github/v/release/boraeresici/security-audit-kit?sort=semver)](https://github.com/boraeresici/security-audit-kit/releases)
 
+**Skill'leri kur:**
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-plugin-D97757)](#skillleri-claude-code-plugini-olarak-kur)
+[![Codex](https://img.shields.io/badge/Codex-plugin-412991)](docs/install.md#the-skills-in-codex)
+[![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
+[![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
+
+VS Code `stable` kanalindan tek tikla kurar (yalnizca surumler; once `chat.plugins.enabled`'i ac).
+Diger butonlar o host'un kurulum adimlarini acar (Ingilizce); listelemeler onaylandikca marketplace
+linklerine donusur. Skill'ler reponda vendor'lanmis bir tarayiciyi kullanir, plugin onu asla
+indirmez: [kiti kur](#kurulum-onerilen-bu-repodan-pinli-bootstrap).
+
 > 🌐 **English:** [README.md](README.md) · **Türkçe:** bu dosya
 >
 > Yukaridaki **self-audit** badge'i dogfooding: kit kendi `secret` + `sast` taramasini bu

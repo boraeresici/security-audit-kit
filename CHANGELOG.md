@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- README (en, tr): an install-buttons row under the badges: one-click VS Code (stable channel),
+  and Claude Code, Codex, Copilot CLI and Cursor buttons that open each host's install steps.
+
 ## [1.24.0] - 2026-12-01
 
 ### Upgrade notes
