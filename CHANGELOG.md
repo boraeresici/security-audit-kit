@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- `bootstrap.sh <tag>` from this release on vendors a lean copy: the kit's tests, landing page,
+  maintainer scripts, other hosts' packages and planning notes stay out of
+  `tools/security-audit-kit/` (and are removed from an older full copy). Commit the deletions with
+  the upgrade. As after every upgrade, teammates re-run `bash tools/security-audit-kit/install.sh`
+  so their hooks record the new manifest.
+
+### Changed
+- **Lean vendored copy (R21a).** `lib/vendor-exclude` lists the development paths a consumer never
+  runs (`tests/`, `landing/`, `scripts/`, `docs/reviews/`, `docs/compare/`, `docs/assets/`,
+  `herdr/`, `codex/`, `.github/`, …); `bootstrap.sh` leaves them out, about half of the kit's size.
+  `lib/integrity.sh` accepts them as absent and still reports a missing or changed runtime file, a
+  file added under any path, and an edit to the list (it is in `CHECKSUMS`). e2e covers the lean
+  copy, the three tamper cases and an upgrade from a full copy.
+
 ## [1.25.0] - 2026-12-01
 
 ### Upgrade notes

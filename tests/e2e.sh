@@ -700,6 +700,35 @@ if [ -f "$T2/tools/security-audit-kit/.kit-version" ]; then
     no "bootstrap: legacy two-field RC pin rejected the matching released files"
   fi
 fi
+# R21a: bootstrap vendors a lean copy: lib/vendor-exclude's development paths stay out, the runtime
+# stays in, and verify accepts the absent paths while still catching a removed, added or edited file.
+R21K="$T2/tools/security-audit-kit"
+if [ -f "$R21K/.kit-version" ]; then
+  R21BAD=""
+  for p in tests landing scripts docs/reviews docs/compare herdr codex .github RELEASING.md; do [ -e "$R21K/$p" ] && R21BAD="$R21BAD $p"; done
+  for p in scan.sh install.sh bootstrap.sh lib/integrity.sh lib/vendor-exclude hooks/pre-commit plugin/skills/sec-triage/SKILL.md docs/schema/evidence.md docs/usage.md CHANGELOG.md CHECKSUMS; do [ -e "$R21K/$p" ] || R21BAD="$R21BAD !$p"; done
+  [ -z "$R21BAD" ] && ( cd "$T2" && bash tools/security-audit-kit/scan.sh verify ) >/dev/null 2>&1 \
+    && ok "R21a: bootstrap vendors the runtime only (no tests, landing, scripts, reviews, other hosts) and verify passes" \
+    || no "R21a: lean vendor wrong:$R21BAD"
+  R21C="$(mktemp -d)"; cp -R "$R21K" "$R21C/a"; cp -R "$R21K" "$R21C/b"; cp -R "$R21K" "$R21C/c"
+  rm -f "$R21C/a/hooks/pre-commit"
+  mkdir -p "$R21C/b/tests"; printf 'echo planted\n' > "$R21C/b/tests/evil.sh"
+  printf 'hooks/\n' >> "$R21C/c/lib/vendor-exclude"; rm -f "$R21C/c/hooks/pre-push"
+  R21A="$(bash "$R21K/lib/integrity.sh" "$R21C/a" 2>&1)"; R21B="$(bash "$R21K/lib/integrity.sh" "$R21C/b" 2>&1)"; R21CC="$(bash "$R21K/lib/integrity.sh" "$R21C/c" 2>&1)"
+  grep -q '^MISSING   hooks/pre-commit' <<<"$R21A" && grep -q '^EXTRA     tests/evil.sh' <<<"$R21B" \
+    && grep -q '^MODIFIED  lib/vendor-exclude' <<<"$R21CC" \
+    && ok "R21a: on a lean copy a removed runtime file is MISSING, a file planted under an excluded path is EXTRA, and widening the list is MODIFIED" \
+    || no "R21a: lean integrity: [$R21A] [$R21B] [$R21CC]"
+  rm -rf "$R21C"
+fi
+# Upgrading a full copy (an older bootstrap, or cp -R) to a lean tag removes the development paths.
+T4="$(mktemp -d)"; ( cd "$T4" && git init -q ); vendor_kit "$T4/tools/security-audit-kit"
+if ( cd "$T4" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" --no-skills ) >/dev/null 2>&1 \
+   && [ ! -e "$T4/tools/security-audit-kit/tests" ] && [ ! -e "$T4/tools/security-audit-kit/landing" ] \
+   && ( cd "$T4" && bash tools/security-audit-kit/scan.sh verify ) >/dev/null 2>&1; then
+  ok "R21a: re-vendoring over a full copy removes the development paths; verify passes"
+else no "R21a: upgrade from a full copy"; fi
+rm -rf "$T4"
 T3="$(mktemp -d)"; ( cd "$T3" && git init -q )
 ( cd "$T3" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" --no-skills ) >/dev/null 2>&1
 [ -f "$T3/tools/security-audit-kit/.kit-version" ] && [ ! -d "$T3/.claude/skills" ] \
