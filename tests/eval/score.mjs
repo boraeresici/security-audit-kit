@@ -3,6 +3,7 @@
 // Optional regression gates (exit 1 if unmet): EVAL_MIN_RECALL, EVAL_MIN_PRECISION (0-1).
 import { readFileSync } from "node:fs";
 import { RANK, severityOf } from "./grade_deep.mjs";
+import { extractJsonBlock, verdictFromText } from "./verdict.mjs";
 
 const path = process.argv[2] || "output.json";
 let doc;
@@ -26,30 +27,6 @@ function rawTextOf(r) {
   return typeof out === "string" ? out : out ? JSON.stringify(out) : null;
 }
 
-// Models with chain-of-thought (Qwen thinking, GLM reasoning_content) prepend free-text
-// reasoning before the structured JSON response. Locate the LAST {...} block — that is where
-// the structured verdict lives. Falls back to the trimmed text if no JSON object is found.
-function extractJsonBlock(text) {
-  if (!text) return text;
-  const s = String(text).trim().replace(/^```(json)?/i, "").replace(/```$/, "").trim();
-  // Try direct parse first (clean output, no thinking prefix).
-  try { JSON.parse(s); return s; } catch { /* not clean JSON */ }
-  // Find the last balanced {...} — models put reasoning BEFORE the answer.
-  let depth = 0, end = -1;
-  for (let i = s.length - 1; i >= 0; i--) {
-    if (s[i] === "}") { if (depth === 0) end = i; depth++; }
-    else if (s[i] === "{") { depth--; if (depth === 0 && end >= 0) return s.slice(i, end + 1); }
-  }
-  return s;   // no JSON block found — return as-is for regex fallback
-}
-
-function verdictFromText(t) {
-  if (!t) return null;
-  const s = extractJsonBlock(t);
-  try { const v = JSON.parse(s).verdict; if (v) return String(v).toUpperCase(); } catch { /* fall through */ }
-  const m = s.match(/\b(REAL|FP)\b/i);
-  return m ? m[1].toUpperCase() : null;
-}
 function predictedOf(r) {
   let v = verdictFromText(rawTextOf(r));
   if (v) return v;

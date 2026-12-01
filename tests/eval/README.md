@@ -92,6 +92,25 @@ corpus resolving power — without them, every FP is obvious and the score satur
 > miss was one of the two mislabelled cases. Cost of the whole measurement: about $4 at $4 / $20 per
 > million tokens (promptfoo reports $0 because its price table predates this model).
 >
+> **Cross-check matrix (2026-12-01, `promptfooconfig.xcheck.yaml`, held-out 38, three uncached runs):**
+> Claude Fable 5.2 and Kimi K3.1 Pro scored 100% / 100% in all three runs. Claude Opus 5.5 missed one
+> case in one run. DeepSeek V4 Pro (0813) and GLM-5.3 each missed one case in their fully measured
+> run; their other runs had OpenRouter "no output" errors, so those runs are reported as not
+> measured, never as scores. Precision was 100% for every model in every measured run. Every miss
+> was checked:
+> - DeepSeek called the relabelled *zip slip* FP twin REAL, and DeepSeek and GLM called the
+>   relabelled *open redirect* FP. Both labels had been verified by running the code, so the models
+>   were wrong.
+> - Opus called the *CRLF / response-splitting* case FP. Its reason holds: the snippet reads
+>   `request.args` (Flask), and Werkzeug 3.1.9 rejects a header value with a newline (`ValueError`,
+>   checked by running it). The case does not name its framework, so its REAL label is ambiguous.
+>   It is listed for the F12d label audit, to be rewritten to an explicit stack. Changing it is a
+>   corpus change, so it gets an independent review first.
+>
+> The grader also had a bug, found in this run's dev pass. `grade.mjs` took the first REAL/FP word,
+> and reasoning models put a "Thinking: …" preamble before their JSON. promptfoo therefore marked
+> correct answers as failed, while `score.mjs` scored them right. Both now share `verdict.mjs`.
+
 > **Corpus corrections (2026-12-01).** Two held-out labels were wrong, found when Opus 5.5 disagreed
 > with them and each was then checked by running it, not by trusting the model:
 > - *zip slip* (`app/unpack.py:7`) was labelled REAL, but `zipfile.extractall` strips `..` and a

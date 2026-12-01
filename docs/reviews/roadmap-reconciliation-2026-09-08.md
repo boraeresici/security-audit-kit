@@ -5,6 +5,19 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-01 — Cross-model check, external-repo proposals, and an independent project review (Fable)
+
+- **Cross-model matrix** (`promptfooconfig.xcheck.yaml`): Claude Opus 5.5, Claude Fable 5.2, and three models through OpenRouter (DeepSeek V4 Pro, GLM-5.3, Kimi K3.1 Pro). Held-out over three runs:
+  - Fable and Kimi scored 100% in every run.
+  - Opus, DeepSeek and GLM each missed one case in one run.
+  - Every miss was checked by running code. DeepSeek and GLM were wrong on the two relabelled cases. Opus's miss was on an ambiguous label: the CRLF case says nothing of its framework, and Werkzeug rejects newlines in header values. It goes on F12d's audit list.
+- **Grader bug:** `grade.mjs` read the first REAL/FP word of a reasoning preamble, so promptfoo marked correct answers as failed. It now shares `verdict.mjs` with `score.mjs`.
+- **Proposals from seven external repos:** shaped by an independent Fable review into F12d, F27b, F33c, the F28 refutation gate, and F47–F50 (slot 8j). Fable rejected a completion-blocking Stop hook. It also found that F33's text was stale and that no consumer CI template ships (F48).
+- **Independent project review (Fable):** found F51–F57 plus addenda to F13, F31a, F34 and F47.
+  - F51–F56 were fixed on `fix/gate-honesty` (PR #83), after a second Fable review of the fixes found a bypass in the first F53 fix.
+  - F54b and F57 stay open.
+- **Rule (user):** critical work gets an independent review on a different model. Judgment-quality questions also go through the non-Anthropic matrix. The rule is at the top of the delivery order.
+
 ## 2026-12-01 — Claude triage measured (Opus 5.5); two held-out labels corrected; private vulnerability reporting on
 
 - **Measurement:** the triage eval ran on Claude Opus 5.5 for the first time (`promptfooconfig.opus55.yaml`; promptfoo 0.121.17 needed adaptive thinking set explicitly, or it sent `temperature` and every call failed with a 400). Dev 32/32. Held-out on the corrected 38 cases: precision and recall 100% in three uncached runs. Total cost about $4.
