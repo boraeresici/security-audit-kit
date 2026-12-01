@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-01
+
+### Upgrade notes
+- None required for the vendored kit. Plugin users: install from the `stable` channel
+  (`owner/repo#stable`, `--ref stable`, or the VS Code link) to get releases only. An install made
+  from `owner/repo` with no ref stays on `main`; remove it and install again with `#stable`
+  (docs/install.md, Updates).
+
 ### Added
 - **Record a decision from `scan.sh ui` (R13c).** Each finding's page has a form that runs
   `scan.sh decide` (decision, reason, evidence kind, until, verify, owner prefilled from git), with
