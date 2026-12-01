@@ -99,6 +99,8 @@ This table does not repeat the F items above. “Conditional” items are not ta
 | R18 | `npx skills add` as a second install channel for the skills | Trial (2026-11-17) | DX + release | S | R02 (released); F38 first, so a skill installed without the scanner stays quiet on a question |
 | R19 | herdr plugin: a scan widget and its results in the herdr agent workspace | Planned, to be detailed with the user (2026-11-30) | DX + distribution | S–M | R13a/b/c (`scan.sh ui`), F19a; the repo's vendored kit |
 | R20 | Agent Plugins 1.0: one manifest for Copilot (VS Code, CLI, app) and Cursor; awesome-copilot and Cursor Marketplace listings | **Priority (user, 2026-11-30)**: next development item after the R13c PR | DX + distribution | S–M | R17 (plugin folder), F38 (host-neutral skills); a release tag carrying the manifest |
+| R21 | Lean vendored copy (runtime files only) and an `install.sh --local` mode that leaves no committed trace | Planned P2 (user, 2026-12-01) | DX + release | S–M | F10 (install/uninstall), Tier S `CHECKSUMS` + install anchor; R22 reuses the lean file set |
+| R22 | Homebrew tap: `brew install` for the kit and its scanners; `init` vendors a pinned copy | Planned P2 (user, 2026-12-01); npm considered and not taken | DX + distribution | M | R21 (lean file set), F07 (release artifacts and checksums), F08 (channels) |
 
 ## Work cards / acceptance criteria
 
@@ -1378,6 +1380,16 @@ The baseline already saw both smaller flaws (ReDoS, a client-only quota) and cal
 - Whether VS Code's "Claude formats" support makes the new manifest unnecessary for VS Code alone. The Cursor listing still needs it.
 - Whether Claude Code warns about the extra file.
 
+**Trial — 2026-12-01 (VS Code 1.140, the user's machine):** the one-click link `vscode://chat-plugin/install?source=boraeresici/security-audit-kit&plugin=security-audit-kit`, through the `vscode.dev/redirect` wrapper, installed the plugin after VS Code's confirmation. `main` did not yet carry `plugin/plugin.json`, so VS Code read the repo's `.claude-plugin/marketplace.json` and the plugin's Claude manifest. That answers the first two open questions for VS Code: it reads the Claude marketplace and manifest, so the Agent Plugins manifest is not needed there; it is still needed for Cursor and the awesome-copilot listing. The plugin page showed the name, description, repository link and `plugin/README.md`, with a generic icon (neither manifest names one VS Code reads), and the five skills appeared in the `/` menu. Not checked yet: a skill run in Copilot (finding the vendored `scan.sh`, downloading nothing), Copilot CLI and Cursor. The link is now in `docs/install.md` and the README (en, tr) as an "Install in VS Code" badge; the landing gets it at the release.
+
+**Updates — 2026-12-01 (user: "solve updates the ideal way"; researched, Fable cross-check):** the VS Code link tracked `main`, so an update delivered unreleased work, and no host said a user was behind.
+- **Research (host sources and docs):** VS Code's `/install?source=` takes `owner/repo#ref`. A relative-path plugin updates by `git pull` of the marketplace clone (the `version` field is ignored); external git entries update only when ref, sha or path change, the path of issue #335460. Claude Code detects updates by version; third-party auto-update is off by default. Copilot CLI and Codex take `#ref`/`--ref`. Cursor tracks a branch and has no pin.
+- **Options weighed:** (A) a `git-subdir` entry on `main` pinned by tag and sha, as anthropics/claude-plugins-official and hivemind do; (B) a moving `stable` branch; (C) a tag in the link; (D) a skill-side "behind" check.
+- **Decision: B, with per-host update docs; D later.** Fable rejected A: a tag cannot hold its own sha, so tag vN would point at vN-1; it moves every host onto the external-git update path; e2e's local R02/F43a checks would need GitHub and test released skills instead of the PR's; it needs a second PR per release. C never updates. B keeps `"source": "./plugin"`, serves Cursor, and never touches `release` (the directory review).
+- **Done:** `stable` created at v1.23.0 (`0eb014c`). `release.sh final` fast-forwards it (`STABLE_BRANCH`, independent of `RELEASE_BRANCH`), stops before tagging if it cannot, and reads origin back. e2e F37 covers RC, a diverged `stable`, `RELEASE_BRANCH=` and `STABLE_BRANCH=`. The ruleset covers `stable`, applied on GitHub by the owner (`release-protection`: deletion, non-fast-forward, update; checked 2026-12-01). In VS Code 1.140 the plugin was uninstalled and installed again from the `#stable` link; the five skills loaded. Install commands and the VS Code link name `#stable`; `docs/install.md` has an Updates section.
+- **Known limits:** an install from `owner/repo` stays on `main` (a different ref is a different marketplace); docs say to reinstall. `stable` is fast-forward only, so no hotfix line. v1.23.0 has no `plugin/plugin.json`; Copilot CLI and Cursor may need v1.24.0. Still to confirm in a real VS Code: that an old relative-path install is not migrated, and an update arriving when `stable` moves (at the next release).
+- **D, next release:** one sentence in the shared "Where the scanner is" block of the five skills: if `../../.claude-plugin/plugin.json` beside the skill is readable, compare its version with the latest tag `bootstrap.sh --check` already printed, and name the host's update step if it is lower; no extra network call; through `scripts/skill-sums.sh`.
+
 **Channel review — 2026-11-30 (context for R19–R20):** the other places to be listed, best value first:
 1. Agent Plugins via awesome-copilot and Cursor (this card).
 2. herdr (R19).
@@ -1458,6 +1470,46 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **F43b — 2026-11-20 (prepared, not submitted):** the OpenAI directory takes an uploaded ZIP, not a repository path, so it does not wait for R17 after all. `.codex-plugin/plugin.json` (listing fields within the stated limits: displayName 18/30, shortDescription 29/30, 5 capabilities, 3 default prompts; logo and composer icon = the 1024 px listing icon) and `scripts/build_codex_zip.py` (checks the stated rules, then writes a reproducible ZIP of 8 files: manifest, icon, five skills, LICENSE; never `hooks/`, which the directory refuses since F33b added one). Codex still installs the repo with the new manifest and loads all five skills (checked with codex-cli). `release.sh` checks both manifests' versions; e2e builds the ZIP and refuses an over-long field. Remaining, the account owner's: verified developer identity in the OpenAI organization, upload, submit, publish (`RELEASING.md`). Not stated by OpenAI: fees, verification documents, review times, ZIP size limit.
 
+### R21 — Lean vendored copy and a local-only install mode
+
+**Record — 2026-12-01 (user question):** "Should everything except the report be gitignored in the scanned project, so the kit does not needlessly get into other repos?" Answer recorded here:
+- **Scan artifacts are already out of git.** `scan.sh` writes `docs/security/scan-findings/.gitignore` once (`*`, `!.gitignore`, `!findings-*.md`), so raw logs, SARIF, `evidence.json`, HTML reports and `runs/` are never committed; only the triage file is ([`scan.sh:2263`](../../scan.sh#L2263)).
+- **The kit touches only the repo it is installed in.** Hooks go through that repo's `core.hooksPath`; nothing global is written.
+- **The vendored kit, `.claude/skills` and the config are committed on purpose.** Teammates and CI run the same pinned scanner, the hooks call `tools/security-audit-kit/`, and the skills never download a scanner. Gitignoring them by default would leave a clone with hooks that point at a missing path. That stays the default.
+
+**What the question did find:**
+1. **The vendored copy carries files no consumer runs.** `bootstrap.sh` copies the whole tag minus `.git`: about 2.2 MB and 160 files. `tests/` (~700 KB, 70 files), `docs/` (~640 KB) and `landing/` (~110 KB) are more than half of it, and they land in every consumer's history.
+2. **There is no way to try the kit in a repo without leaving a trace for the team.** A single developer has to commit it or hand-edit `.gitignore`, which is itself a committed, team-wide decision.
+
+**Acceptance criteria:**
+- **R21a — lean vendor.** `bootstrap.sh` (and the documented `cp -R` paths) vendor only the runtime set: `scan.sh`, `install.sh`, `bootstrap.sh`, `lib/`, `hooks/`, the skills `install.sh` copies, `CHECKSUMS`, `LICENSE`, `CHANGELOG.md` (the upgrade notes and `--check` read it), `README.md`, the example config and exclusions. The set is declared in one place in the repo and tested, not re-derived in each script.
+  - **Integrity:** `scan.sh verify` and the install anchor must keep working on the lean copy. Either `CHECKSUMS` covers only the runtime set, or verify checks the runtime set and refuses a file present in the copy but absent from the manifest. A missing non-runtime file must not read as tampering; an added file must.
+  - **Messages that point into `docs/`** (for example "see the kit's docs/usage.md") point to the tag's URL instead, or the needed doc is in the runtime set.
+  - **Upgrade:** re-vendoring an old full copy with a new lean tag removes the old `tests/`, `docs/` and `landing/` (rsync `--delete` already does; the `cp` fallback must match). e2e: fresh lean install, upgrade from a full copy, verify passes, `git status` shows only runtime files.
+- **R21b — `install.sh --local`.** Writes the kit's paths (`tools/security-audit-kit/`, the installed `.claude/skills/sec-*`, `.security-audit.conf`, `.security-exclusions.md`) to `.git/info/exclude`, between marker lines, never to `.gitignore`. Hooks are wired as today. `--uninstall` removes exactly the marked block. The install summary says the kit is local to this clone and teammates and CI will not run it. Paths already tracked are not hidden: the mode says so and does nothing to them. e2e: after `--local`, `git status --porcelain` is empty except for files the repo already had; uninstall restores `.git/info/exclude` byte for byte.
+- **Docs:** `docs/install.md` (which files are committed and why; the local mode), README en/tr install line, `docs/data-flow.md` unchanged (nothing new is fetched).
+
+**Not done:** gitignoring the vendored kit by default. It breaks the shared pinned version and the hooks in every clone.
+
+### R22 — Homebrew tap
+
+**Record — 2026-12-01 (user question):** "Would packaging with brew or npm make this easier?"
+- **Homebrew: yes, planned.** The real friction is installing the scanners (semgrep, gitleaks, osv-scanner, trivy and the rest) more than installing the kit. A formula can declare them as dependencies. An own tap (`boraeresici/tap`) needs no review by Homebrew; the formula pins the release tarball's sha256, which fits the signed-release and `CHECKSUMS` model. macOS and Linux only; Windows stays on WSL2 (F18).
+- **npm: not taken.** A security tool shipped through a channel whose `postinstall` runs arbitrary code is the supply-chain pattern the kit warns about, and the kit is bash and Python, not Node. `npx` reach does not outweigh the credibility cost. Revisit only on a concrete request.
+
+**Shape (to be designed):**
+- `brew install boraeresici/tap/security-audit-kit` installs a `security-audit-kit` command and the scanners.
+- `security-audit-kit init [<tag>]` in a repo vendors the pinned lean copy (R21a) and runs `install.sh`, so the team, the hooks and CI keep one pinned version. The global command is a launcher; the per-repo copy stays the source of truth. A repo whose pin differs from the brewed version runs its own pin and says so.
+- Scanner versions: brew's versions can differ from the pins the kit records. The kit already reports tool versions per dimension; the formula's dependency list and `docs/install.md` say which pins are tested, and `scan.sh` warns, not fails, on a differing version.
+
+**Acceptance criteria:**
+- The formula lives in a separate tap repo, is generated or checked by `release.sh` from the release tarball and its sha256, and `brew audit --strict` and `brew test` pass in CI on macOS and Linux.
+- `brew test` runs `security-audit-kit --version` and an `init` into a temporary git repo, then `scan.sh verify`.
+- Install docs: a brew line in README en/tr and `docs/install.md`; `docs/data-flow.md` row (brew downloads the tarball and the scanners; the kit itself still fetches nothing at scan time); landing install section at the release that ships it.
+- `RELEASING.md`: the tap update step. No moving ref: the formula always names a tag.
+
+**Order:** after R20, and after R21a, since `init` vendors the lean set.
+
 ## Current delivery order — primary planning source
 
 The order below is the suggested default for a single team; items on the same row do not have to be a single PR. Conditional items that are not opened do not hold up the next independent item. The earlier Package A/B/C order was replaced by this table.
@@ -1484,6 +1536,7 @@ The order below is the suggested default for a single team; items on the same ro
 | 8e | **F38 → F42 → F39 + F40 + F41**; **R18** trial alongside | Added on 2026-11-17 (Cloudflare re-read). F38 first: the plugin is public and its skills load from their descriptions. F42 is a parser check with no dependency. F39–F41 are skill text and go in one change with their F12 dev cases; no prompt change ships unmeasured. None of them waits for F19/F27 |
 | 8f | **F43a**; **F43b** after R17; **F43c** with F33 | Added on 2026-11-17. Codex installs the plugin as it is today; F43a documents and tests that. The public Codex listing needs the R17 folder and refuses lifecycle hooks, so F33's hooks decide its shape |
 | 8g | **R20 (priority, user decision 2026-11-30)** Agent Plugins 1.0 manifest → awesome-copilot + Cursor submissions; then R19 herdr | Taken ahead of F18/F19b: one small manifest opens the largest new audience (VS Code, Copilot CLI and app, Cursor). Cursor's manual review can take weeks, so both submissions go out in the same week |
+| 8h | **R21a → R21b → R22** lean vendored copy, `install.sh --local`, then a Homebrew tap | Added on 2026-12-01 (user). After R20. R21a first: the lean file set is what both the local mode and `brew ... init` vendor. Independent of F18/F19b; can be slotted in |
 | 9 | **F19b** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
 | 9a | **F27 → F28a → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
 | 10 | **F20 → F31b + F14b → F21a** measurement, parallel dimensions, quiet output and opt-in dimension cache | No cache without measuring speed gain and invalidation equivalence. F31b only gives a meaningful gain after F30; F14b uses the same output infrastructure |

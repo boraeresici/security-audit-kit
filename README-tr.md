@@ -42,7 +42,7 @@ eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-
 |---|---|
 | **Taramalar** (`scan.sh`) | secret (gitleaks), SAST (semgrep, stack'e gore), bagimlilik CVE (pip-audit, npm/pnpm/yarn), IaC (checkov), container/fs (trivy), SBOM (syft). Istege bagli: cok-ekosistem CVE (`osv`), kotu niyetli/typosquat paket (`guarddog`), GitHub Actions (`zizmor`) ve kurulum-oncesi paket kontrolu (`pkgcheck`, agent hook'u olarak da) |
 | **Kapi** | pre-commit ve pre-push hook'lari. Her kosu tek bir kapanis ozetiyle biter: boyut basina `pass`, `findings`, `error`, `skipped`, `indeterminate` ya da `not_applicable`, ayrica `summary.json` |
-| **Yargi** (Claude Code ve Codex icin skill'ler) | `/sec-triage` (gercek mi FP mi, sonra bir fix ya da onerilen bir allowlist girdisi), `/sec-sast-deep` (authz/IDOR, is mantigi), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (hepsi, reponun sahip olduguna gore). [Claude Code plugin'i](#skillleri-claude-code-plugini-olarak-kur) olarak da |
+| **Yargi** (Claude Code, Codex, GitHub Copilot ve Cursor icin skill'ler) | `/sec-triage` (gercek mi FP mi, sonra bir fix ya da onerilen bir allowlist girdisi), `/sec-sast-deep` (authz/IDOR, is mantigi), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (hepsi, reponun sahip olduguna gore). [Claude Code plugin'i](#skillleri-claude-code-plugini-olarak-kur) olarak da |
 | **Guven** | araclar surum ve imaj digest'iyle pinli, her push'tan once kontrol edilen bir `CHECKSUMS` manifest'i, tarayicilar repoyu salt-okunur okur, telemetri yok. Makineden ne cikar: [docs/data-flow.md](docs/data-flow.md) |
 
 ## Mimari
@@ -50,7 +50,7 @@ eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-
 ```mermaid
 flowchart LR
     BS["bootstrap.sh vX.Y.Z<br/>vendors the kit, pinned<br/>+ install.sh"]
-    PLG["plugin: Claude Code · Codex<br/>the five skills"]
+    PLG["plugin: Claude Code · Codex · Copilot · Cursor<br/>the five skills"]
     subgraph REPO["your repo"]
       HK[".git/security-audit-hooks/<br/>pre-commit · pre-push<br/>check the kit first"]
       CONF[".security-audit.conf<br/>read as data"]
@@ -81,9 +81,10 @@ flowchart LR
 - **Tarayici vendor'lanir ve pinlenir.** `bootstrap.sh` kiti `CHECKSUMS` ile birlikte
   `tools/security-audit-kit/` altina koyar; her hook wrapper'i bir sey calistirmadan once kiti
   kurulumda kaydedilen manifest'le karsilastirir, yani bir dal kendisini yargilayan seyi degistiremez.
-- **Plugin skill'leri ve tavsiye niteliginde tek bir hook'u tasir, tarayiciyi asla.** Claude Code'da ya
-  da Codex'te skill'ler reponun kendi vendor'lanmis `scan.sh`'ini kullanir, duzenleme kontrolu de ajanin
-  az once degistirdigi dosyada `scan.sh edit` kosar; plugin yoksa `install.sh` skill'leri
+- **Plugin skill'leri tasir; tarayiciyi ya da bir hook'u asla.** Claude Code, Codex, Copilot ya da
+  Cursor'da skill'ler reponun kendi vendor'lanmis `scan.sh`'ini kullanir. Istege bagli duzenleme
+  kontrolu (ajanin az once degistirdigi dosyada `scan.sh edit`) kit'indir ve
+  `install.sh --with-edit-hook` ile baglanir; plugin yoksa `install.sh` skill'leri
   `.claude/skills/`'e kopyalar.
 - **Kosu basina tek kayit.** `summary.json` her boyutun ne yaptigini soyler; `SARIF=1` ile araclarin
   SARIF ve yerel JSON ciktilari `evidence.json`'a, HTML rapora ve skill'lerin yargi bulgularini tasiyan
@@ -143,12 +144,12 @@ de kur:
 
 Bir Claude Code oturumunun icinde (bunlar slash komutlari, shell komutu degil):
 ```text
-/plugin marketplace add boraeresici/security-audit-kit
+/plugin marketplace add boraeresici/security-audit-kit#stable
 /plugin install security-audit-kit@security-audit-kit
 ```
 ya da terminalden:
 ```bash
-claude plugin marketplace add boraeresici/security-audit-kit
+claude plugin marketplace add boraeresici/security-audit-kit#stable
 claude plugin install security-audit-kit@security-audit-kit
 ```
 `boraeresici/security-audit-kit` yerine yerel bir klon da kullanilabilir. Mutlak yolunu ya da `./`
@@ -160,9 +161,10 @@ Bir oturum plugin'leri basladiginda yukler. Terminalden kurduktan sonra **yeni**
 VS Code eklentisinde once Komut Paleti'nden (`Cmd/Ctrl+Shift+P`) **Developer: Reload Window**'u
 calistir, sonra bes skill'i gormek icin `/security-audit-kit:` yaz.
 
-- **Bir surume pinle:** `/plugin marketplace add boraeresici/security-audit-kit#v1.23.0`. Plugin'in
-  `version`'i kitin surumlerini izler. Guncellemeler, bu marketplace icin otomatik guncellemeyi
-  acmadikca elle yapilir (`/plugin` → Installed → Update).
+- **Kanallar:** `#stable` yalnizca surumleri izler: her surum etiketine ilerler, yayimlanmamis ise
+  asla. `#v1.23.0` tek bir surumu dondurur (guncelleme yok). Ref vermezsen `main`'i, yani gelistirme
+  hattini alirsin. Guncellemeler, `/plugin` → Marketplaces'ta bu marketplace icin otomatik guncellemeyi
+  acmadikca elle yapilir (`/plugin` → Installed → Update). Bkz. [updates](docs/install.md#updates) (Ingilizce).
 - **Tarayiciyi skill'lerin ikinci bir kopyasi olmadan vendor'la:** `bash bootstrap.sh <tag> --no-skills`
   (kitin zaten kurulu oldugu bir repoda: `bash tools/security-audit-kit/install.sh --no-skills`).
   Bu, hook'lari ve config'i baglar ve onceki bir kurulumun biraktigi skill kopyalarini kaldirir;
@@ -174,6 +176,10 @@ calistir, sonra bes skill'i gormek icin `/security-audit-kit:` yaz.
   `/security-audit-kit:sec-audit` ve digerleri.
 - **Codex:** ayni plugin Codex'e `codex plugin marketplace add` ve `codex plugin add` ile kurulur;
   bkz. [the skills in Codex](docs/install.md#the-skills-in-codex) (Ingilizce).
+- **GitHub Copilot ve Cursor:** plugin klasorunde bir Agent Plugins 1.0 manifesti de var
+  (`plugin/plugin.json`); VS Code, Copilot CLI ve Cursor onu okur. Bkz.
+  [the skills in GitHub Copilot and Cursor](docs/install.md#the-skills-in-github-copilot-and-cursor) (Ingilizce).
+  VS Code'da (`chat.plugins.enabled` acikken): [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
 - **Plugin'in asla yapmadiklari:** tarayiciyi indirmez, hook'lara ya da `.security-audit.conf`'a
   dokunmaz, `scan.sh`'in kendi kopyasini calistirmaz. Vendor'lanmis tarayici bulamayan bir skill
   bunu soyler ve nasil eklenecegini anlatir.

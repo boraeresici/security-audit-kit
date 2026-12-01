@@ -1,8 +1,17 @@
 # security-audit-kit — plugin
 
 Five skills that judge what a pinned, local security scan found. This folder is the whole plugin:
-the skills, a manifest, an icon and the licence. It has no hooks, scripts or MCP servers, and it
+the skills, the manifests, an icon and the licence. It has no hooks, scripts or MCP servers, and it
 runs nothing by itself.
+
+| Host | Reads |
+|---|---|
+| Claude Code, Codex (marketplace install) | `.claude-plugin/plugin.json` |
+| VS Code, Copilot CLI and app, Cursor | `plugin.json` ([Agent Plugins 1.0](https://agent-plugins.org/)) |
+
+The two manifests carry the same name, version and description, and the same five skills load in
+every host. Install steps for each host are in
+[docs/install.md](https://github.com/boraeresici/security-audit-kit/blob/main/docs/install.md).
 
 | Skill | What it does |
 |---|---|
