@@ -206,7 +206,13 @@ class TestGuarddogGate:
         assert "BLOCK — pkg: typosquatting" in capsys.readouterr().out
 
     def test_rules_off_the_block_list_are_reported_not_blocking(self, tmp_path):
-        assert native.guarddog_gate(self._rec(tmp_path, _gd_record())) == 4      # setuptools, recorded
+        # setuptools, recorded. The recorded manifest also asks for f16-no-such-package-xyz, which
+        # guarddog cannot fetch: with it the rules are still reported and the gap is named (5, F55),
+        # without it plainly reported (4).
+        assert native.guarddog_gate(self._rec(tmp_path, _gd_record())) == 5
+        doc = _gd_record()
+        doc["files"][0]["requested"] = [n for n in doc["files"][0]["requested"] if n != "f16-no-such-package-xyz"]
+        assert native.guarddog_gate(self._rec(tmp_path, doc)) == 4
 
     def test_capabilities_only_pass(self, tmp_path):
         assert native.guarddog_gate(self._rec(tmp_path, _gd_rule("capability-process-spawn"))) == 0
@@ -219,6 +225,53 @@ class TestGuarddogGate:
 
     def test_unreadable_record_is_2(self, tmp_path):
         assert native.guarddog_gate(str(tmp_path / "missing.json")) == 2
+
+    # F55: guarddog drops a package it cannot fetch and still exits 0. What it did not look at is
+    # indeterminate (3), never a pass; a block-list rule on what it did see still blocks.
+    def test_a_requested_package_it_returned_nothing_for_is_indeterminate(self, tmp_path, capsys):
+        doc = _gd_rule("capability-process-spawn", "ok-pkg")
+        doc["files"][0]["requested"] = ["ok-pkg", "dropped-pkg"]
+        assert native.guarddog_gate(self._rec(tmp_path, doc)) == 3
+        out = capsys.readouterr().out
+        assert "INDETERMINATE" in out and "dropped-pkg" in out
+
+    def test_a_package_that_failed_to_scan_is_indeterminate(self, tmp_path):
+        doc = {"files": [{"ecosystem": "pypi", "manifest": "r.txt", "requested": ["x"], "verify": [
+            {"dependency": "x", "version": "1", "result": {"errors": {"download": "404"}, "results": None}}]}]}
+        assert native.guarddog_gate(self._rec(tmp_path, doc)) == 3
+
+    def test_a_rule_that_failed_to_run_is_not_cleared(self, tmp_path):
+        # The rule that timed out may be a block-list one: the package is not cleared (Fable x-check).
+        doc = {"files": [{"ecosystem": "pypi", "manifest": "r.txt", "requested": ["x"], "verify": [
+            {"dependency": "x", "version": "1", "result": {"errors": {"typosquatting": "timeout"},
+                                                         "results": {}, "risks": []}}]}]}
+        assert native.guarddog_gate(self._rec(tmp_path, doc)) == 3
+
+    def test_a_block_still_wins_over_unchecked_packages(self, tmp_path):
+        doc = _gd_rule("typosquatting", "bad")
+        doc["files"][0]["requested"] = ["bad", "dropped-pkg"]
+        assert native.guarddog_gate(self._rec(tmp_path, doc)) == 1
+
+
+class TestSarifCount:
+    """F51: under SARIF=1 the zizmor verdict is this count; anything it cannot count is no verdict (2)."""
+
+    def _f(self, tmp_path, doc):
+        p = tmp_path / "z.sarif"; p.write_text(doc if isinstance(doc, str) else json.dumps(doc)); return str(p)
+
+    def test_counts_live_results_and_skips_accepted_suppressions(self, tmp_path, capsys):
+        doc = {"runs": [{"results": [{"ruleId": "a"}, {"ruleId": "b", "suppressions": [{"kind": "inSource"}]},
+                                     {"ruleId": "c", "suppressions": [{"status": "rejected"}]}]}]}
+        assert native.sarif_count(self._f(tmp_path, doc)) == 0
+        assert capsys.readouterr().out.strip() == "2"
+
+    def test_an_empty_result_list_is_zero(self, tmp_path, capsys):
+        assert native.sarif_count(self._f(tmp_path, {"runs": [{"results": []}]})) == 0
+        assert capsys.readouterr().out.strip() == "0"
+
+    def test_what_it_cannot_count_is_no_verdict(self, tmp_path):
+        for bad in ("not json", {}, {"runs": []}, {"runs": [{"results": "abc"}]}, {"runs": ["x"]}):
+            assert native.sarif_count(self._f(tmp_path, bad)) == 2, bad
 
 
 NPM = os.path.join(os.path.dirname(__file__), "..", "fixtures", "native", "npm-audit", "npm-audit-11.9.0.json")

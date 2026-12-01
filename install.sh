@@ -282,13 +282,17 @@ chain_wrapper(){
     else printf 'udir=%s; case "$udir" in /*) ;; *) udir="$top/$udir" ;; esac\n' "'$udir'"; fi
     printf 'kit="$top/%s/%s"; own="$udir/%s"\n' "$KIT_HOOKS" "$name" "$name"
     # A worktree whose branch does not carry the kit: say so, never just skip in silence.
+    # F53: "carries the kit" is the kit directory being there, not the hook's exec bit. A branch that
+    # drops the bit (chmod -x) or deletes the hook must not switch the gate off for everyone who
+    # checks it out: integrity still runs, the hook runs through bash, and a missing hook blocks.
     case "$name" in pre-commit|pre-push)
-      printf '[ -x "$kit" ] || echo "security-audit-kit: not in this worktree ($top) - its %s check did not run" >&2\n' "$name"
+      printf 'kd="$top/%s"\n' "$KIT_REL"
+      printf '[ -d "$kd" ] || echo "security-audit-kit: not in this worktree ($top) - its %s check did not run" >&2\n' "$name"
       # Integrity BEFORE the kit runs (N1/C): the kit's hook is a file of the checked-out tree, so a
       # branch could edit it, or the scan.sh it calls. This wrapper and integrity.sh live in the git
       # dir, which no branch can change, and hold the tree to the manifest recorded at install.
       printf 'gd="$(git rev-parse --git-common-dir)"; case "$gd" in /*) ;; *) gd="$top/$gd" ;; esac\n'
-      printf 'if [ -x "$kit" ] && [ "${SKIP_SECURITY:-0}" != 1 ]; then\n'
+      printf 'if [ -d "$kd" ] && [ "${SKIP_SECURITY:-0}" != 1 ]; then\n'
       printf '  anchor="$(sed -n "s/^kit_anchor=//p" "$gd/security-audit-install.state" 2>/dev/null | tail -1)"\n'
       printf '  if [ -z "$anchor" ] || [ ! -f "$gd/security-audit-hooks/integrity.sh" ]; then\n'
       printf '    echo "security-audit-kit: no install record for the kit here - NOT running it. Run: bash %s/install.sh" >&2; exit 1\n' "$KIT_REL"
@@ -299,11 +303,19 @@ chain_wrapper(){
       printf '    echo "  A kit update you reviewed? Accept it: bash %s/install.sh  ·  Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n' "$KIT_REL"
       printf '    exit 1\n  fi\nfi\n' ;;
     esac
+    # The kit's gate hooks run through bash whenever the kit is present (F53); other hooks as before.
+    local runkit='[ -x "$kit" ] && { "$kit" "$@"'
+    case "$name" in pre-commit|pre-push)
+      printf 'if [ -d "$kd" ] && [ "${SKIP_SECURITY:-0}" != 1 ] && [ ! -f "$kit" ]; then\n'
+      printf '  echo "security-audit-kit: BLOCKED - the kit is here but its %s hook is missing, so the check cannot run." >&2\n' "$name"
+      printf '  echo "  Restore it (git checkout -- %s/%s) · Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2; exit 1\nfi\n' "$KIT_HOOKS" "$name"
+      runkit='[ -d "$kd" ] && [ -f "$kit" ] && { bash "$kit" "$@"' ;;
+    esac
     if [ "$stdin" = 1 ]; then
       printf 'in="$(mktemp)"; trap '"'"'rm -f "$in"'"'"' EXIT; cat > "$in"\n'
-      printf '[ -x "$kit" ] && { "$kit" "$@" < "$in" || exit $?; }\n[ -x "$own" ] && { "$own" "$@" < "$in" || exit $?; }\nexit 0\n'
+      printf '%s < "$in" || exit $?; }\n[ -x "$own" ] && { "$own" "$@" < "$in" || exit $?; }\nexit 0\n' "$runkit"
     else
-      printf '[ -x "$kit" ] && { "$kit" "$@" || exit $?; }\n[ -x "$own" ] && { "$own" "$@" || exit $?; }\nexit 0\n'
+      printf '%s || exit $?; }\n[ -x "$own" ] && { "$own" "$@" || exit $?; }\nexit 0\n' "$runkit"
     fi
   } > "$w"
   chmod +x "$w"

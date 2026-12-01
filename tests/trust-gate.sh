@@ -254,6 +254,50 @@ pscan BASE_REF=main >/dev/null; j="$(psum)"
 python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); i={(x["path"],x["marker"]):x["added"] for x in d["inline_suppressions"]}; assert i.get(("app/a.py","nosemgrep"))==3, i' "$j" 2>/dev/null \
   && ok "x: an upper-case NOSEMGREP is counted too" || no "x: marker case: $j"
 
+echo "-- F52 (2026-12-01 review): a config cannot steer policy drift or smuggle zizmor flags --"
+# A branch writes BASE_REF=HEAD into the committed config: the range would be empty and its own
+# allowlist edits would vanish from policy_changes. The config value must not reach policy drift.
+( cd "$P" && git "${G[@]}" checkout -q -f feature && printf 'BASE_REF=HEAD\n' > .security-audit.conf \
+  && printf 'w = eval(v)  # nosem\n' >> app/a.py && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm conf -n ) >/dev/null 2>&1
+pscan >/dev/null; j="$(psum)"
+python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); assert d is None or d["base"]!="HEAD", d' "$j" 2>/dev/null \
+  && ok "F52: BASE_REF=HEAD in the committed config does not empty policy_changes" || no "F52: config BASE_REF steered policy drift: $j"
+grep -q 'BASE_REF=HEAD from the config is not used for policy_changes' <<<"$(pscan)" \
+  && ok "F52: the run says the config BASE_REF was not used for policy_changes" || no "F52: no note for an ignored config BASE_REF"
+pscan BASE_REF=main >/dev/null; j="$(psum)"
+python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); f={x["path"] for x in d["files"]}; i={(x["path"],x["marker"]):x["added"] for x in d["inline_suppressions"]}
+assert d["base"]=="main", d; assert ".security-audit.conf" in f, f; assert i.get(("app/a.py","nosem"))==1, i' "$j" 2>/dev/null \
+  && ok "F52: an environment BASE_REF still applies; the config edit and a bare \`# nosem\` are listed" || no "F52: env base / nosem: $j"
+( cd "$P" && git rm -q .security-audit.conf && SKIP_SECURITY=1 git "${G[@]}" commit -qm rmconf -n ) >/dev/null 2>&1
+printf '%s\n' 'ZIZMOR_ARGS="--no-exit-codes"' > "$C"
+grep -q "line 1: ZIZMOR_ARGS.*not applied" <<<"$(CMD=doctor scan)" && ok "F52: ZIZMOR_ARGS=--no-exit-codes is not applied from the config" || no "F52: ZIZMOR_ARGS flag applied: $(CMD=doctor scan | grep -A3 config)"
+printf '%s\n' 'ZIZMOR_ARGS="--min-severity medium --persona=pedantic"' > "$C"
+grep -q 'settings only, all known' <<<"$(CMD=doctor scan)" && ok "F52: ZIZMOR_ARGS tuning flags still apply from the config" || no "F52: valid ZIZMOR_ARGS rejected"
+rm -f "$C"
+
+echo "-- F53 (2026-12-01 review): a branch cannot switch the gate off by dropping a hook's exec bit or deleting it --"
+Q="$W/q"; newrepo "$Q"
+( cd "$Q" && git "${G[@]}" checkout -q -b noexec && chmod -x $K/hooks/pre-commit $K/hooks/pre-push \
+  && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm noexec -n ) >/dev/null 2>&1
+out="$(cd "$Q" && echo a > fa && git add fa && git "${G[@]}" commit -qm fa 2>&1)"
+! grep -q 'did not run' <<<"$out" && grep -qE '\[scan:secret\]|scan staged' <<<"$out" \
+  && ok "F53: a non-executable kit hook still runs (through bash), with integrity checked first" || no "F53: chmod -x hook skipped: $out"
+( cd "$Q" && git reset -q --soft HEAD 2>/dev/null; git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
+( cd "$Q" && git "${G[@]}" checkout -q -b nohook && git rm -q $K/hooks/pre-commit \
+  && SKIP_SECURITY=1 git "${G[@]}" commit -qm nohook -n ) >/dev/null 2>&1
+out="$(cd "$Q" && echo b > fb && git add fb && git "${G[@]}" commit -qm fb 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && grep -qE 'MISSING|missing' <<<"$out" \
+  && ok "F53: a deleted kit hook blocks the commit instead of skipping the check" || no "F53: deleted hook (rc=$rc): $out"
+out="$(cd "$Q" && echo c > fc && git add fc && SKIP_SECURITY=1 git "${G[@]}" commit -qm fc 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && ok "F53: SKIP_SECURITY=1 is still the emergency bypass with the hook deleted" || no "F53: SKIP_SECURITY=1 blocked (rc=$rc): $out"
+( cd "$Q" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
+# Same off-switch, another file (Fable x-check): "kit present" must not hinge on scan.sh existing.
+( cd "$Q" && git "${G[@]}" checkout -q -b noscan && git rm -q $K/scan.sh \
+  && SKIP_SECURITY=1 git "${G[@]}" commit -qm noscan -n ) >/dev/null 2>&1
+out="$(cd "$Q" && echo d > fd && git add fd && git "${G[@]}" commit -qm fd 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && grep -q 'MISSING .*scan.sh' <<<"$out" \
+  && ok "F53: deleting the kit's scan.sh blocks (MISSING), it does not read as a worktree without the kit" || no "F53: scan.sh deleted (rc=$rc): $out"
+
 echo
 printf 'trust-gate: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

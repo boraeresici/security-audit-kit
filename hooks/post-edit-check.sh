@@ -18,7 +18,7 @@ have python3 || exit 0          # cannot read the payload, so there is nothing t
 payload="$(cat)"
 
 # file path, session id: tab-separated, from the PostToolUse payload
-fields="$(printf '%s' "$payload" | python3 -c '
+fields="$(printf '%s' "$payload" | python3 -I -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
@@ -32,7 +32,7 @@ case "$file" in "") exit 0 ;; esac
 [ -f "$file" ] || exit 0
 root="$(git -C "$(dirname -- "$file")" rev-parse --show-toplevel 2>/dev/null)" || exit 0   # not in a repo
 
-emit(){ python3 -c 'import json, sys; print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": sys.stdin.read().rstrip()}}))'; }
+emit(){ python3 -I -c 'import json, sys; print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": sys.stdin.read().rstrip()}}))'; }
 
 # A note about the setup (no vendored kit, an old one): once per session, kept where scan.sh keeps its own.
 once(){

@@ -6,6 +6,55 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- Re-run `bash tools/security-audit-kit/install.sh` after upgrading, as after every upgrade. The
+  hook wrappers it writes into `.git/security-audit-hooks` carry the F53 fix below; old wrappers keep
+  the old behaviour until then.
+- A run with `SARIF=1` (also `scan.sh ui` and the Herdr panel) could report the `zizmor` dimension
+  as `pass` while it had findings. Re-scan with this release if you relied on such a run.
+
+### Fixed
+Found by an independent review of the whole project (2026-12-01). Each fix has a test that failed
+before it.
+- **zizmor under `SARIF=1` (F51).** zizmor exits 0 in SARIF format even when it finds something,
+  and the dimension read that exit code as a pass. The verdict now comes from the SARIF's result
+  count. A SARIF that cannot be read or counted (no runs, or results that are not a list) is an
+  error, never a pass.
+- **The committed config can no longer steer the gate (F52):**
+  - `BASE_REF` from `.security-audit.conf` no longer sets the range that `policy_changes` reports.
+    A branch could set `BASE_REF=HEAD` and hide its own allowlist edits. The run says so when it
+    ignores a config value. `BASE_REF` in the environment still applies. A team whose config named a
+    base other than the remote's default branch (for example `origin/develop`) gets `policy_changes`
+    against the default branch now; set `BASE_REF` in the environment (or in CI) for another base.
+    The config value still steers `scan.sh changed`, so a branch can still narrow that command.
+  - `ZIZMOR_ARGS` from the config may hold only `--min-severity`, `--min-confidence` and
+    `--persona`. `--no-exit-codes` and other flags are refused there; the environment is unchanged.
+  - `policy_changes` now also counts semgrep's bare `# nosem` and trivy's legacy `tfsec:ignore`, and
+    lists `zizmor.yml` among the gate files.
+- **A non-executable or deleted kit hook no longer switches the gate off (F53).** The hook wrapper
+  ran the integrity check and the kit's hook only when the hook file was executable. A branch that
+  committed `chmod -x` on `hooks/pre-commit` disabled the check for everyone who checked it out.
+  When the kit's directory is present, the wrapper now always runs the integrity check, which
+  blocks on a deleted hook or a deleted `scan.sh` (`MISSING`), and runs the hook through `bash`.
+  `SKIP_SECURITY=1` is still the emergency bypass. Deleting the whole kit directory still reads as a
+  worktree without the kit (the threat model lists it).
+- **Inline Python in the hooks runs isolated (F54, first part).** The edit check, `scan.sh`'s
+  single-file path and the herdr plugin ran `python3 -c` / `python3 -` without `-I`, so a repo-root
+  `json.py` could be imported. All use `-I` now, and e2e fails on a new bare call.
+- **guarddog no longer passes what it did not check (F55):**
+  - A package guarddog could not fetch or scan, or one where a rule failed to run (a rule that
+    timed out may be on the block list), is named in the dimension's reason. With nothing fired, the
+    dimension is `indeterminate`. With rules fired, it is `findings`, and those rows are kept.
+  - Behaviour change: a repo that lists private or internal packages, which guarddog cannot fetch,
+    now shows guarddog as `indeterminate` instead of `pass`. Offline runs do too. It never blocks.
+  - An unreadable guarddog record is an error.
+- **`iac` scans every terraform root (F56).** It scanned the directory of the first `.tf` file only,
+  so a repo with `infra/a` and `infra/b` had one of them checked and reported pass. Each root now
+  gets its own checkov run. checkov 3.3.1 double-counts when given several `--directory` flags, so
+  they are not combined into one run. A repo with many module directories now pays one checkov
+  start-up per root. A `.tf` file at the top of the repo makes one run over everything. Directory
+  names outside ASCII are read correctly. Set `TF_DIR` to scan one directory as before.
+
 ## [1.26.0] - 2026-12-01
 
 ### Upgrade notes
