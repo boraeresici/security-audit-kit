@@ -19,7 +19,7 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   moved)." and "Not inspected: <dimensions>" (status `error` or `skipped`).
 - **Dimensions:** one row each, the name on the left in `foreground`, the status on the right:
   `pass` in `done`; `findings` and `error` in `blocked`; anything else in `dim`.
-- **Buttons:** *Scan fast* (`solid` / `solid_foreground`), *Scan all* and *Open results*
+- **Buttons:** *Scan fast* (`solid` / `solid_foreground`), *Scan all* and *Results*
   (`raised`), 12px, rounded 6.
 - A last line in `dim`: "Runs this repo's own pinned scan.sh in a new tab. Triage stays in your
   agent: /sec-triage."
@@ -30,7 +30,8 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 
 ## How it behaves
 
-- **Which repo:** the focused terminal's folder; when a mod has focus, the shown tab's first
+- **Which repo:** (a failed `git rev-parse` other than git's "not a git repository", e.g. right after
+  the app starts, is retried on the next tick, never shown as "not in a git repository") the focused terminal's folder; when a mod has focus, the shown tab's first
   terminal; else the shown space's folder. `git rev-parse --show-toplevel` there gives the repo. It
   re-checks every 2 s and only re-reads when the place changes.
 - **The kit:** present when `<repo>/tools/security-audit-kit/scan.sh` is a file.
@@ -42,15 +43,15 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   "SARIF=1", "REPORT=html", "bash", "tools/security-audit-kit/scan.sh", "fast" | "all"]`. The scan runs
   in that visible terminal, with the person's environment, as if they typed it. `SARIF=1 REPORT=html`
   only add output (`evidence.json` and `report-<date>.html`); the gate is the same.
-- **Open results:** with kit 1.23 or later, `tab.new` with `argv: ["bash",
+- **Results:** with kit 1.23 or later, `tab.new` with `argv: ["bash",
   "tools/security-audit-kit/scan.sh", "ui"]`: the kit serves the record on 127.0.0.1 and opens the
-  browser itself. With an older kit the button reads **Open report** and opens the newest
+  browser itself. With an older kit the button reads **Report** and opens the newest
   `report-<date>.html` with `open` (macOS) or `xdg-open` (Linux); with no report yet it is dimmed and
   says that Scan all writes one.
-- **Send to agent (R19b):** when the verdict is not clean, a primary button. With an agent in the shown
-  space (`agents()`, the focused one or the most recent), "Send to <Claude Code> for triage" types a
+- **Triage (R19b):** when the verdict is not clean, a primary button. With an agent in the shown
+  space (`agents()`, the focused one or the most recent), it types a
   fixed request into it with `hc(["send", address, TRIAGE])` and focuses it; while that agent is
-  working the button is dimmed. With none, "Start triage in an agent" opens a tab in the repo with an
+  working the button reads "Triage (busy)" and is dimmed. With none, it opens a tab in the repo with an
   installed agent from `knownAgents()` (Claude Code first) and the request as its first task
   (`tab.new {argv, task}`). The request is plain words, "Triage the latest security scan of this repo
   with the sec-triage skill (record: docs/security/scan-findings/summary.json).", so it works with the
@@ -114,7 +115,7 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 - *Scan fast* opens a tab in the repo running `bash tools/security-audit-kit/scan.sh fast`; when it
   writes the record, the panel updates and a notification appears.
 - The palette lists the seven "Security:" entries.
-- With findings and an idle agent in the space, *Send to … for triage* types the request into it; with
-  no agent, *Start triage in an agent* opens one with the request.
+- With findings and an idle agent in the space, *Triage* types the request into it; with no
+  agent, it opens one with the request.
 - *Check for updates* shows the pinned version and the latest; when behind, *Update…* opens a tab with
   the notes and the `--expect` command, and nothing in the repo changes.

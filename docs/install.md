@@ -154,15 +154,15 @@ they download nothing, install nothing and set no gate knob. A repo without the 
 to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/sec-triage`).
 
 **Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
-was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
+was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Results*
 (`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
-palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With findings, *Send to … for triage* types a
+palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With findings, *Triage* types a
 triage request into an idle agent in the same space (or starts one in a new tab with it); nothing is
 sent until you click. *Check for updates*
 shows the repo's pinned kit version against the latest release (the kit's own `bootstrap.sh
 --check`, on click or once a day); *Update…* opens a tab with the upgrade notes and the exact
 `bootstrap.sh <tag> --expect=<sha>` command to run yourself. With a kit older
-than 1.23, which has no `scan.sh ui`, *Open results* becomes *Open report* and opens that report in
+than 1.23, which has no `scan.sh ui`, *Results* becomes *Report* and opens that report in
 the browser. Ask your agent in Herdr to add it:
 
 ```text

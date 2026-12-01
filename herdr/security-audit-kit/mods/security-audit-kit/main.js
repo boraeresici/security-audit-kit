@@ -123,12 +123,18 @@ export default class SecurityAuditKit extends View {
     this.locKey = key;
     this.loc = loc;
     cx.spawn(async (cx) => {
-      let root = null;
+      // Only git's own "not a git repository" means no repo. Anything else (the app just started and
+      // the person's environment is not ready, a slow disk, a timeout) is transient: forget the place
+      // so the 2 s follow() tick asks again, instead of showing "not in a git repository" until the
+      // focus moves.
+      let root = null, transient = false;
       try {
-        const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: loc.cwd, on: loc.on, timeout: 5000 });
+        const r = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: loc.cwd, on: loc.on, timeout: 15000 });
         if (r.code === 0) root = r.stdout.trim();
-      } catch { root = null; }
+        else transient = !/not a git repository/i.test(r.stderr);
+      } catch { transient = true; }
       if (key !== this.locKey) return;
+      if (transient) { this.locKey = null; this.state = "idle"; cx.notify(); return; }
       if (root === this.root && this.state !== "idle") return;
       this.root = root;
       this.runId = null;
@@ -336,14 +342,14 @@ export default class SecurityAuditKit extends View {
       body.push(h_flex().gap(6).pt(4)
         .child(this.button(t, "scan-fast", "Scan fast", () => this.scan("fast"), true))
         .child(this.button(t, "scan-all", "Scan all", () => this.scan("all"), false))
-        .child(this.button(t, "open-results", this.hasUi === false ? "Open report" : "Open results", () => this.openResults(), false, this.hasUi === false && !this.report)));
+        .child(this.button(t, "open-results", this.hasUi === false ? "Report" : "Results", () => this.openResults(), false, this.hasUi === false && !this.report)));
       if (this.hasUi === false) body.push(div().text_size(11).text_color(t.working).child(this.report
-        ? `This repo's kit is older than 1.23 (no live view): Open report opens ${this.report.split("/").pop()}.`
+        ? `This repo's kit is older than 1.23 (no live view): Report opens ${this.report.split("/").pop()}.`
         : "No report yet. Scan all writes one (this repo's kit is older than 1.23, so there is no live view)."));
       if (s) {
         const v = verdict(s), a = this.targetAgent();
         if (v.level !== "success") {
-          const label = a ? (a.status === "working" ? `${a.program?.name ?? "Agent"} is working…` : `Send to ${a.program?.name ?? "agent"} for triage`) : "Start triage in an agent";
+          const label = a?.status === "working" ? "Triage (busy)" : "Triage";
           body.push(h_flex().child(this.button(t, "send-to-agent", label, (cx) => this.sendToAgent(cx), true, a?.status === "working")));
         }
       }
