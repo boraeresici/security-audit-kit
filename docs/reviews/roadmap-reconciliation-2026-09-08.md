@@ -4,6 +4,13 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
+## 2026-12-01 — v1.24.0 released (R13c, R20); plugin update verified in VS Code
+
+- **v1.24.0:** shipped R13c (decisions from `scan.sh ui`) and R20 (Agent Plugins 1.0 manifest, the VS Code one-click install, the `stable` channel). RC → dogfood → final. The RC dogfood was OK on clones of TMS, TMS's kit branch (upgrade from a v1.20.0 pin), buzz-hermes-stack and a fresh install, with no `error` dimension. The release was cut with `RELEASE_BRANCH=`: `release` stays at v1.22.1 for the Claude directory review, and `stable` moved to v1.24.0.
+- **Update verified:** in VS Code, *Chat: Update Plugins* pulled v1.24.0 from `stable` (the plugin page shows v1.24.0's plugin README).
+- **README:** an install-buttons row, then a fix so the click target sits on each badge.
+- **Next:** the awesome-copilot and Cursor submissions (the user's); then R19 (herdr, to be detailed together) or R21a.
+
 ## 2026-12-01 — R20: plugin updates through a `stable` branch
 
 The VS Code install link followed `main`, so plugin updates delivered unreleased work. After research into each host's update mechanism and a Fable cross-check, a `stable` branch that only release tags move was chosen over pinning the marketplace entry by tag and sha (details on the R20 card). `stable` was created at v1.23.0; `release.sh final` now moves it independently of `release`, so the pending directory review is untouched. A skill-side "plugin is behind" note is planned for the next release.
