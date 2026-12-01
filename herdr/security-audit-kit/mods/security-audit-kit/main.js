@@ -19,7 +19,7 @@ const BOOT = "tools/security-audit-kit/bootstrap.sh";
 const TRIAGE = "Triage the latest security scan of this repo with the sec-triage skill (record: docs/security/scan-findings/summary.json).";
 const DAY = 24 * 60 * 60 * 1000;
 // This panel's own version, held by release.sh with the kit's manifests.
-const VERSION = "1.25.0";
+const VERSION = "1.26.0";
 
 function semver(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? "").trim());
