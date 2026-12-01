@@ -4,6 +4,10 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
+## 2026-12-01 — v1.25.0 released (R19); herdr install from `stable` verified
+
+v1.25.0 shipped the Herdr desktop panel and the herdr TUI plugin through RC → dogfood → final (`release` held at v1.22.1, `stable` moved). The TUI plugin installed from `boraeresici/security-audit-kit/herdr/tui-plugin --ref stable` in herdr 0.9.5 and was removed afterwards. The owner added the `herdr-mod` and `herdr-plugin` topics, plus six discovery topics. Next: R19b when wanted, R21a, or the remaining backlog.
+
 ## 2026-12-01 — R19 built: a Herdr desktop panel and a herdr TUI plugin
 
 Trying the plugin showed that the user runs the Herdr **desktop** app, whose extensions are JavaScript mods that draw native panels, not the TUI's `herdr-plugin.toml`. The user chose to build both: a mod with the repo's last scan, Scan and Open results buttons and palette entries (plus, as an opt-in in its recipe, a top-right Security button with a status dot), and the TUI plugin as detailed. Both run only the focused repo's own `scan.sh`. Tried live on the owner's machine; e2e covers both. Details on the R19 card.
