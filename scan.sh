@@ -2160,6 +2160,15 @@ case "${1:-}" in help|-h|--help) scan_help; exit 0 ;; esac
 [ "${1:-}" = "edit" ] && { shift; [ "${SKIP_SECURITY:-0}" = "1" ] || scan_edit "$@"; exit 0; }
 [ "${SKIP_SECURITY:-0}" = "1" ] && { say skip "SKIP_SECURITY=1 -> all scans skipped"; exit 0; }
 [ "${1:-}" = "pkgcheck" ] && { shift; scan_pkgcheck "$@"; exit $?; }
+# An unknown command stops here, before LOG_DIR, the lock or any record exists. It used to open a run
+# and write summary.json as BLOCKED (rc=2), replacing the last real scan's record with an empty one
+# (seen when a front end asked an older kit for `ui`). evidence and report are dispatched below.
+case "$CMD" in
+  evidence|report) ;;
+  *) scan_command_field "$CMD" 2 >/dev/null 2>&1 || {
+       echo "unknown command: $CMD ($(scan_commands | paste -sd'|' -)|doctor|verify|checksums|rules-test|allowlist|evidence|report|decide|ui|warm|help)" >&2
+       exit 2; } ;;
+esac
 
 # Wall clock in milliseconds: bash 5's EPOCHREALTIME, else perl, else whole seconds (bash 3.2 on
 # macOS has neither %N nor EPOCHREALTIME; a duration rounded to the second is still a duration).

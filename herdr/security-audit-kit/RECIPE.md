@@ -72,6 +72,8 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
 
 - The repo must already have the kit vendored (`tools/security-audit-kit/`). The panel never
   downloads, clones or installs it, and never runs a `scan.sh` from anywhere else.
+- *Open results* needs kit 1.23 or later (`tools/security-audit-kit/lib/ui_server.py`). With an older
+  pinned kit the button is dimmed and a line says so; the panel never runs `scan.sh ui` there.
 - It passes no environment knobs: `SKIP_SECURITY` and the like are never set.
 - Remote spaces: commands run on the space's machine (`on`); the folder watch is local only, so a
   remote repo refreshes on focus changes and "Security: refresh status".

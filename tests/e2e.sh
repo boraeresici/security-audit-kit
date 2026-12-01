@@ -1945,6 +1945,7 @@ for e in m.get("palette", []):
     assert cmd == "mod.open" and e.get("args") == {"name": "security-audit-kit"} \
         or cmd.startswith("security-audit-kit.") and cmd.split(".", 1)[1] in handled, e
 assert 'const KIT = "tools/security-audit-kit/scan.sh";' in js
+assert 'const UI = "tools/security-audit-kit/lib/ui_server.py";' in js and "!this.hasUi" in js   # no `ui` on a kit older than 1.23
 for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile", "hc("):
     assert bad not in js, bad
 assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test"}, re.findall(r'exec\("([^"]+)"', js)
@@ -1977,9 +1978,19 @@ R19O="$(r19 '{"focused_pane_cwd":"relative/path"}' run fast)"; R19RC=$?
 R19P="$(r19 'not json' run fast)"; R19PRC=$?
 [ "$R19RC" -eq 2 ] && [ "$R19PRC" -eq 2 ] && [ ! -e "$R19T/ran" ] && [ ! -e "$R19T/decoy" ] \
   && ok "R19: no usable focused folder (relative path, bad JSON) is refused; nothing is guessed" || no "R19: TUI bad context (rc=$R19RC/$R19PRC): $R19O / $R19P"
+R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo\"}" run ui)"; R19RC=$?
+[ "$R19RC" -eq 3 ] && grep -q '1.23 or later' <<<"$R19O" && [ ! -e "$R19T/ran" ] \
+  && ok "R19: Open results on a kit without scan.sh ui says so and runs nothing" || no "R19: TUI ui on an old kit (rc=$R19RC): $R19O"
 R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
 [ "$R19RC" -eq 64 ] && ok "R19: the TUI script opens only the manifest's panes" || no "R19: TUI open accepted an unknown pane (rc=$R19RC)"
 rm -rf "$R19T"
+# An unknown command is refused before any record: it once wrote summary.json as BLOCKED (rc=2) and
+# replaced the last real scan's record (a front end asked a 1.20 kit for `ui`).
+UNK_BEFORE="$(cat "$TARGET/docs/security/scan-findings/summary.json" 2>/dev/null | cksum)"
+UNK_OUT="$( (cd "$TARGET" && bash tools/security-audit-kit/scan.sh no-such-command) 2>&1)"; UNK_RC=$?
+[ "$UNK_RC" -eq 2 ] && grep -q 'unknown command: no-such-command' <<<"$UNK_OUT" && ! grep -q 'BLOCKED' <<<"$UNK_OUT" \
+  && [ "$(cat "$TARGET/docs/security/scan-findings/summary.json" 2>/dev/null | cksum)" = "$UNK_BEFORE" ] \
+  && ok "scan.sh: an unknown command exits 2 and leaves the scan record untouched" || no "scan.sh: unknown command (rc=$UNK_RC): $UNK_OUT"
 grep -rhiE '(curl|wget|git clone|bootstrap\.sh v)[^`]*\| *(ba)?sh|bootstrap\.sh (<tag>|v[0-9])' "$KIT_SRC"/plugin/skills/*/SKILL.md >/dev/null \
   && no "R02: a skill pipes a download into a shell" || ok "R02: no skill pipes a download into a shell"
 if have claude; then

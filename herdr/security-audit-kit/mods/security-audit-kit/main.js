@@ -8,6 +8,8 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, no
 
 const KIT = "tools/security-audit-kit/scan.sh";
 const RECORD = "docs/security/scan-findings";
+// `scan.sh ui` came with kit 1.23; an older pinned kit has no local results view.
+const UI = "tools/security-audit-kit/lib/ui_server.py";
 const BOOTSTRAP = "https://github.com/boraeresici/security-audit-kit#quickstart";
 
 // Where the person is working: the focused terminal's folder. When a mod has focus (this panel,
@@ -112,6 +114,9 @@ export default class SecurityAuditKit extends View {
     try { kit = (await exec("test", ["-f", `${root}/${KIT}`], { on, timeout: 5000 })).code === 0; } catch { kit = false; }
     if (root !== this.root) return;
     if (!kit) { this.state = "no-kit"; this.summary = null; publish(null); cx.notify(); return; }
+    let ui = false;
+    try { ui = (await exec("test", ["-f", `${root}/${UI}`], { on, timeout: 5000 })).code === 0; } catch { ui = false; }
+    this.hasUi = ui;
     let summary = null;
     try {
       const text = await readTextFile(`${root}/${RECORD}/summary.json`, { on });
@@ -161,17 +166,15 @@ export default class SecurityAuditKit extends View {
 
   // `scan.sh ui` serves the record on 127.0.0.1 and prints its URL; Cmd/Ctrl-click opens it.
   openResults() {
-    if (this.state !== "ready") return;
+    if (this.state !== "ready" || !this.hasUi) return;
     run("tab.new", { name: "security results", folder: this.root, space: this.loc?.space ?? undefined,
                      argv: ["bash", KIT, "ui"] });
   }
 
-  button(t, id, label, onClick, primary) {
-    return div().id(id).px(10).py(5).rounded(6).text_size(12)
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover((s) => s.bg(primary ? t.accent : t.hover))
-      .on_click(() => onClick())
-      .child(label);
+  button(t, id, label, onClick, primary, disabled) {
+    const b = div().id(id).px(10).py(5).rounded(6).text_size(12)
+      .bg(primary ? t.solid : t.raised).text_color(disabled ? t.dim : primary ? t.solid_foreground : t.foreground);
+    return (disabled ? b : b.hover((s) => s.bg(primary ? t.accent : t.hover)).on_click(() => onClick())).child(label);
   }
 
   render(cx) {
@@ -206,7 +209,8 @@ export default class SecurityAuditKit extends View {
       body.push(h_flex().gap(6).pt(4)
         .child(this.button(t, "scan-fast", "Scan fast", () => this.scan("fast"), true))
         .child(this.button(t, "scan-all", "Scan all", () => this.scan("all"), false))
-        .child(this.button(t, "open-results", "Open results", () => this.openResults(), false)));
+        .child(this.button(t, "open-results", "Open results", () => this.openResults(), false, this.hasUi === false)));
+      if (this.hasUi === false) body.push(div().text_size(11).text_color(t.working).child("Open results needs kit 1.23 or later; this repo pins an older one. Check with bootstrap.sh --check."));
       body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage stays in your agent: /sec-triage."));
     } else {
       body.push(div().text_color(t.muted).child("Looking for the repo…"));

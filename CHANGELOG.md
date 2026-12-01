@@ -21,6 +21,13 @@ All notable changes to this project are documented here. The format is based on
   file added under any path, and an edit to the list (it is in `CHECKSUMS`). e2e covers the lean
   copy, the three tamper cases and an upgrade from a full copy.
 
+### Fixed
+- `scan.sh` with an unknown command exits 2 before anything is written. It used to open a run and
+  write `summary.json` as BLOCKED (rc=2), replacing the last real scan's record.
+- Herdr panel and TUI plugin: *Open results* on a repo pinned to a kit older than 1.23 (no
+  `scan.sh ui`) is dimmed in the panel and refused by the plugin, with a pointer to
+  `bootstrap.sh --check`; it no longer runs an unknown command there.
+
 ## [1.25.0] - 2026-12-01
 
 ### Upgrade notes
