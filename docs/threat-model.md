@@ -50,7 +50,16 @@ The kit never builds, installs or runs the scanned project. There are two except
 Places where a scanner would otherwise load code or answers from the repo, closed in 1.22 (each a
 reproduction in tests/trust-gate.sh):
 - **python helpers** run with `-I` when they read stdin or `-c`, so a repo-root `json.py` is not
-  imported.
+  imported. The edit check, the single-file scan and the herdr plugin were missed in 1.22 and fixed
+  later (F54). An e2e check now fails on any inline `python3` without `-I`.
+- **Open:** the optional agent hooks (`--with-agent-hook`, `--with-edit-hook`) run the tree's copy
+  of their script, with no integrity check first. A branch that edits `hooks/pre-tool-install.sh`
+  runs its version on the next agent Bash call in a clone that installed the hook. The git hooks do
+  not have this gap; they check integrity first. Tracked as F54b.
+- **Open:** a branch that deletes the whole vendored kit directory reads as a worktree without the
+  kit. The commit hook says "not in this worktree … did not run" and the commit goes through. A
+  deleted hook file or a deleted `scan.sh` inside a present kit blocks (`MISSING`). The team control
+  is CI, as for `--no-verify`.
 - **checkov** reads `.checkov.yaml` from the cwd and the scanned dir, and imports Python from its
   `external-checks-dir`. The kit passes its own empty `--external-checks-dir` (the command line
   wins). A config with `external-checks-git` means checkov is not run, and `iac` says so.

@@ -1087,9 +1087,38 @@ jobs:
 YAML
   git -c user.email=e2e@test -c user.name=e2e add .github/workflows/vuln.yml >/dev/null 2>&1
   $SCAN zizmor >/dev/null 2>&1 && no "zizmor: planted vulnerable workflow NOT caught" || ok "zizmor: planted vulnerable workflow caught"
+  # F51: the real zizmor exits 0 in SARIF format even with findings; the verdict must still block.
+  SARIF=1 $SCAN zizmor >/dev/null 2>&1 && no "zizmor: SARIF=1 passed a planted vulnerable workflow (F51)" || ok "zizmor: SARIF=1 still blocks a planted vulnerable workflow (F51)"
   git -c user.email=e2e@test -c user.name=e2e rm -q .github/workflows/vuln.yml >/dev/null 2>&1; rm -rf .github
 else
   skip "zizmor (uvx/pipx unavailable)"
+fi
+
+echo "-- zizmor under SARIF=1: verdict from the SARIF, not the exit code (F51) --"
+# A PATH shim stands in for uvx, so this runs offline everywhere: it writes a SARIF and exits 0,
+# exactly what the pinned zizmor does in SARIF format whether or not it found anything.
+if have python3; then
+  F51="$(mktemp -d)"; F51BIN="$(mktemp -d)"
+  cat > "$F51BIN/uvx" <<'SH'
+#!/bin/sh
+case "${F51_MODE:-}" in
+  hit)   printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"zizmor"}},"results":[{"ruleId":"template-injection","message":{"text":"x"}}]}]}\n' ;;
+  clean) printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"zizmor"}},"results":[]}]}\n' ;;
+  *)     printf 'not json\n' ;;
+esac
+exit 0
+SH
+  chmod +x "$F51BIN/uvx"
+  ( cd "$F51" && git init -q && mkdir -p .github/workflows && printf 'on: push\njobs: {}\n' > .github/workflows/ci.yml \
+    && git -c user.email=e2e@test -c user.name=e2e add -A && git -c user.email=e2e@test -c user.name=e2e commit -qm init )
+  f51(){ ( cd "$F51" && env PATH="$F51BIN:$PATH" SARIF=1 F51_MODE="$1" bash "$TARGET/tools/security-audit-kit/scan.sh" zizmor >/dev/null 2>&1 ); }
+  f51st(){ python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print([x['status'] for x in d['dimensions'] if x['name']=='zizmor'][0])" "$F51/docs/security/scan-findings/summary.json" 2>/dev/null; }
+  f51 hit && no "F51: SARIF with a result + exit 0 was read as pass" || { [ "$(f51st)" = findings ] && ok "F51: SARIF with a result blocks as findings" || no "F51: SARIF with a result: status $(f51st), want findings"; }
+  f51 clean && [ "$(f51st)" = pass ] && ok "F51: empty SARIF + exit 0 passes" || no "F51: empty SARIF should pass (status $(f51st))"
+  f51 junk && no "F51: unreadable SARIF was read as pass" || { [ "$(f51st)" = error ] && ok "F51: unreadable SARIF is an error, not a pass" || no "F51: unreadable SARIF: status $(f51st), want error"; }
+  rm -rf "$F51" "$F51BIN"
+else
+  skip "F51 zizmor SARIF verdict (python3 unavailable)"
 fi
 
 echo "-- eval harness (dev-only skill regression) --"
@@ -2446,8 +2475,10 @@ assert {r["package"]["name"] for r in rows} == {"setuptools"}
 assert {r["severity"] for r in rows} <= {"low", "medium", "high", "critical", "unknown"} and any(r["severity"] == "high" for r in rows)
 assert any("f16-no-such-package-xyz" in w and "not checked" in w for w in e["warnings"])
 PY
-  grep -q '"name": "guarddog".*"status": "findings".*"gate": "allow"' "$F16G/docs/security/scan-findings/summary.json" \
-    && ok "F16b: guarddog rules off pkgcheck's block list are reported, not blocking" || no "F16b: off-list guarddog rules blocked the gate"
+  # The recorded pypi run drops a package it could not fetch: off-list rules are still reported and
+  # the reason names the gap (F55); nothing blocks.
+  grep -q '"name": "guarddog".*"status": "findings".*"gate": "allow".*NOT checked' "$F16G/docs/security/scan-findings/summary.json" \
+    && ok "F16b/F55: off-list guarddog rules are reported, not blocking, and the unchecked package is named in the reason" || no "F16b/F55: guarddog with a dropped package: $(grep -o '"name": "guarddog"[^}]*' "$F16G/docs/security/scan-findings/summary.json")"
   rm -rf "$F16G/docs"; f16g SARIF=1 F16G_MODE=block
   grep -q '"name": "guarddog".*"status": "findings".*"gate": "block"' "$F16G/docs/security/scan-findings/summary.json" \
     && ok "F16b: a rule on pkgcheck's block list (typosquatting) blocks the guarddog gate" || no "F16b: a block-list guarddog rule did not block"
@@ -3081,6 +3112,40 @@ PY
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "hooks" not in d and d["permissions"]' "$F33I/.claude/settings.json" 2>/dev/null \
   && ok "F33b: --uninstall removes the edit check and leaves the rest of settings.json" || no "F33b: --uninstall left the edit check or broke settings.json"
 rm -rf "$F33I"
+
+echo "-- F54: Python run from a hook, the edit path or the herdr plugin is isolated (-I) --"
+# An inline python3 (-c / -) without -I imports from the current directory: a repo-root json.py
+# would run inside the agent's hook. Script files are exempt (their own directory is sys.path[0]).
+F54_BARE="$(grep -nE 'python3 +(-[A-Za-z]+ +)*(-c|-)( |$)' "$KIT_SRC/scan.sh" "$KIT_SRC/install.sh" "$KIT_SRC/hooks/"* "$KIT_SRC/herdr/tui-plugin/sak" 2>/dev/null \
+  | grep -vE 'python3 +(-[A-Za-z]+ +)*-I( |$)' || true)"
+[ -z "$F54_BARE" ] && ok "F54: no inline python3 without -I in scan.sh, install.sh, hooks/ or the herdr plugin" || no "F54: inline python3 without -I: $F54_BARE"
+
+echo "-- F56: iac runs checkov once per terraform root, non-ASCII names included --"
+if have python3; then
+  F56="$(mktemp -d)"; F56B="$(mktemp -d)"
+  cat > "$F56B/uvx" <<'SH'
+#!/bin/sh
+d=""; prev=""; for a in "$@"; do [ "$prev" = --directory ] && d="$a"; prev="$a"; done
+printf '%s\n' "$d" >> "$F56_LOG"
+printf 'terraform scan results:\n\nPassed checks: 1, Failed checks: 2, Skipped checks: 0\n'
+SH
+  chmod +x "$F56B/uvx"
+  ( cd "$F56" && git init -q && mkdir -p infra/a/mod infra/b "altyapı" \
+    && for f in infra/a/main.tf infra/a/mod/m.tf infra/b/main.tf "altyapı/main.tf"; do printf 'locals {}\n' > "$f"; done \
+    && git -c user.email=e2e@test -c user.name=e2e add -A && git -c user.email=e2e@test -c user.name=e2e commit -qm tf )
+  ( cd "$F56" && env PATH="$F56B:$PATH" F56_LOG="$F56/runs.log" bash "$KIT_SRC/scan.sh" iac >/dev/null 2>&1 )
+  runs="$(LC_ALL=C sort "$F56/runs.log" 2>/dev/null | tr '\n' '|')"
+  [ "$runs" = "altyapı|infra/a|infra/b|" ] && ok "F56: one checkov run per root (nested module folded in, non-ASCII name intact)" || no "F56: checkov runs: $runs"
+  grep -q '"name": "iac".*"reason": "6 failed check' "$F56/docs/security/scan-findings/summary.json" \
+    && ok "F56: failed checks are summed across roots" || no "F56: iac reason: $(grep -o '"name": "iac"[^}]*' "$F56/docs/security/scan-findings/summary.json")"
+  : > "$F56/runs.log"; printf 'locals {}\n' > "$F56/top.tf"; mkdir -p "$F56/+pre" && printf 'locals {}\n' > "$F56/+pre/p.tf"
+  ( cd "$F56" && git -c user.email=e2e@test -c user.name=e2e add -A && git -c user.email=e2e@test -c user.name=e2e commit -qm top \
+    && env PATH="$F56B:$PATH" F56_LOG="$F56/runs.log" bash "$KIT_SRC/scan.sh" iac >/dev/null 2>&1 )
+  [ "$(tr '\n' '|' < "$F56/runs.log")" = ".|" ] && ok "F56: a .tf at the top makes one run over the repo (nothing scanned twice)" || no "F56: with a top-level .tf: $(tr '\n' '|' < "$F56/runs.log")"
+  rm -rf "$F56" "$F56B"
+else
+  skip "F56 iac roots (python3 unavailable)"
+fi
 
 echo ""
 echo "== e2e: $PASS passed, $FAIL failed =="

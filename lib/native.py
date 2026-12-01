@@ -149,13 +149,15 @@ def requested_packages(ecosystem: str, manifest: str) -> list:
     return sorted(names)
 
 
-def parse_guarddog(doc, warnings: list) -> list:
+def parse_guarddog(doc, warnings: list, gaps: list | None = None) -> list:
     """The kit's guarddog record -> rows: one per package and fired rule that is not a capability-*
     rule (capabilities say what a package CAN do; requests fires three). The severity is guarddog's
     own, from `risks`, where it gives one; a package it was asked about and returned nothing for is
     named as not checked, never counted as clean (guarddog drops a package it cannot fetch)."""
     if not isinstance(doc, dict) or not isinstance(doc.get("files"), list):
         warnings.append("guarddog.native.json: not the kit's guarddog record (no files list) -> no rows")
+        if gaps is not None:
+            gaps.append("record")
         return []
     out = []
     for entry in doc["files"]:
@@ -169,6 +171,8 @@ def parse_guarddog(doc, warnings: list) -> list:
         if missing:
             warnings.append(f"guarddog: {manifest}: {len(missing)} package(s) not checked "
                             f"(guarddog returned nothing for them): {', '.join(missing[:20])}")
+            if gaps is not None:
+                gaps.extend(missing)
         for it in items:
             if not isinstance(it, dict):
                 continue
@@ -177,9 +181,13 @@ def parse_guarddog(doc, warnings: list) -> list:
             errs = "; ".join(f"{k}: {v}" for k, v in (r.get("errors") or {}).items())
             if r.get("results") is None:
                 warnings.append(f"guarddog: {name} {version} not scanned ({' '.join((errs or 'no results').split())[:200]})")
+                if gaps is not None:
+                    gaps.append(name)
                 continue
             if errs:   # one rule failing (a timeout, seen live) leaves the others' results standing
                 warnings.append(f"guarddog: {name} {version}: some rules did not run ({' '.join(errs.split())[:200]})")
+                if gaps is not None:   # the rule that failed may be a block-list one: not cleared
+                    gaps.append(name)
             sev_of = {}
             rank = {"low": 1, "medium": 2, "high": 3, "critical": 4}
             for risk in r.get("risks") or []:
@@ -249,7 +257,9 @@ def guarddog_gate(record_path: str, block_extra: str = "", report_extra: str = "
     """The guarddog dimension's verdict, from what fired, not from guarddog's exit code: that counts
     capability-* rules too, so `requests` alone made it 1. Blocking uses pkgcheck's measured block
     list (the pre-install check's), with the same overrides. 1 = a block-list rule fired; 4 = rules
-    fired, none on it (reported, not blocking); 0 = none; 2 = the record is unreadable."""
+    fired, none on it (reported, not blocking); 5 = the same, and some requested package was not
+    checked; 3 = nothing fired but some requested package was not checked (F55: indeterminate, never
+    a pass); 0 = none; 2 = the record is unreadable."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import pkgcheck
     try:
@@ -257,13 +267,28 @@ def guarddog_gate(record_path: str, block_extra: str = "", report_extra: str = "
     except (OSError, ValueError):
         print("guarddog: no readable record")
         return 2
-    rows = parse_guarddog(doc, [])
+    warnings: list = []
+    gaps: list = []
+    rows = parse_guarddog(doc, warnings, gaps)
+    unchecked = warnings if gaps else []   # gaps are tagged by parse_guarddog, not matched by wording
     csv = lambda v: {x.strip() for x in (v or "").split(",") if x.strip()}
     block = (set(pkgcheck.BLOCK_RULES) | csv(block_extra)) - csv(report_extra)
     blocking = sorted({f"{r['package']['name']}: {r['rule_id']}" for r in rows if r["rule_id"] in block})
     if blocking:
         print(f"guarddog: BLOCK — {', '.join(blocking)}")
         return 1
+    # F55: guarddog drops a package it cannot fetch and still exits 0. What it did not look at is not
+    # cleared: never a pass. Not blocking either (a gate that refuses what it failed to inspect gets
+    # removed), and what it DID find stays a finding (5), so its rows are not dropped as stale.
+    for w in unchecked:
+        print(f"  ! {w}")
+    if unchecked and rows:
+        print(f"guarddog: {len(rows)} rule(s) fired, none on the block list -> reported, not blocking; "
+              f"NOT everything was checked ({len(unchecked)} problem(s) above)")
+        return 5
+    if unchecked:
+        print(f"guarddog: INDETERMINATE — nothing fired, but NOT everything was checked ({len(unchecked)} problem(s) above)")
+        return 3
     if rows:
         print(f"guarddog: {len(rows)} rule(s) fired, none on the block list -> reported, not blocking")
         return 4
@@ -388,6 +413,32 @@ def summary(tool: str, path: str) -> int:
     return 0
 
 
+def sarif_count(path: str) -> int:
+    """Print the number of live results in a SARIF file (all runs) and exit 0, or exit 2 when it
+    cannot be read. A result carrying an accepted suppression does not count. F51: zizmor exits 0
+    in SARIF format even with findings, so under SARIF=1 the verdict must come from this count."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return 2
+    if not isinstance(doc, dict) or not isinstance(doc.get("runs"), list) or not doc["runs"]:
+        return 2
+    n = 0
+    for run in doc["runs"]:
+        if not isinstance(run, dict) or not isinstance(run.get("results", []), list):
+            return 2   # a run whose results are not a list is not a SARIF we can count: no verdict
+        for res in run.get("results") or []:
+            if not isinstance(res, dict):
+                continue
+            sup = res.get("suppressions") or []
+            if any(isinstance(x, dict) and x.get("status", "accepted") == "accepted" for x in sup):
+                continue
+            n += 1
+    print(n)
+    return 0
+
+
 def summary_osv_sarif(path: str) -> int:
     """Readable lines for the scan log from osv-scanner's SARIF (py-deps with no venv). Each result's
     message already names the package, version, advisory and its other ids; one line per result."""
@@ -418,6 +469,8 @@ def summary_osv_sarif(path: str) -> int:
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "summary" and sys.argv[2] == "pip-audit":
         sys.exit(summary(sys.argv[2], sys.argv[3]))
+    if len(sys.argv) == 3 and sys.argv[1] == "sarif-count":
+        sys.exit(sarif_count(sys.argv[2]))
     if len(sys.argv) == 4 and sys.argv[1] == "summary" and sys.argv[2] == "osv-sarif":
         sys.exit(summary_osv_sarif(sys.argv[3]))
     if len(sys.argv) == 6 and sys.argv[1] == "guarddog-add" and sys.argv[2] in ("pypi", "npm"):
