@@ -71,7 +71,7 @@ codex plugin marketplace add boraeresici/security-audit-kit --ref stable
 codex plugin add security-audit-kit@security-audit-kit
 ```
 
-`--ref stable` follows releases only; `--ref v1.24.0` freezes one release; without `--ref` Codex follows
+`--ref stable` follows releases only; `--ref v1.25.0` freezes one release; without `--ref` Codex follows
 the default branch, `main`. See [updates](#updates). A local checkout works in
 place of `boraeresici/security-audit-kit`. Start a new Codex session afterwards. The skills load as
 `security-audit-kit:sec-triage`, `security-audit-kit:sec-audit`, and so on, the same names as in
@@ -167,7 +167,7 @@ decides what you get:
 | Ref | What you get | Updates |
 |---|---|---|
 | `#stable` (VS Code link, the commands above) | The latest release. `stable` moves only when a release is tagged, by fast-forward | Yes |
-| `#v1.24.0` | That release, frozen | Never; reinstall with a new tag |
+| `#v1.25.0` | That release, frozen | Never; reinstall with a new tag |
 | none (`owner/repo`) | `main`, the development line, including unreleased work | Yes, to every merge |
 
 How each host updates:
@@ -195,10 +195,10 @@ for many agents at once, Claude Code and Codex among them. It is a third-party t
 the kit. Tried with `skills@1.7.4`:
 
 ```bash
-DISABLE_TELEMETRY=1 npx -y skills@1.7.4 add boraeresici/security-audit-kit#v1.24.0 -s '*' -a claude-code -a codex
+DISABLE_TELEMETRY=1 npx -y skills@1.7.4 add boraeresici/security-audit-kit#v1.25.0 -s '*' -a claude-code -a codex
 ```
 
-- **Pin both.** `#v1.24.0` pins the skills; `skills-lock.json` records that ref and a hash per
+- **Pin both.** `#v1.25.0` pins the skills; `skills-lock.json` records that ref and a hash per
   skill. `skills@1.7.4` pins the CLI: `npx skills` alone runs its newest release, which may be days
   old.
 - **Telemetry is on by default.** The CLI reports installs, with the repo and skill names for a
@@ -218,7 +218,7 @@ instead of using its git hooks:
 
 ```yaml
 - repo: https://github.com/boraeresici/security-audit-kit
-  rev: v1.24.0          # pin a tag
+  rev: v1.25.0          # pin a tag
   hooks:
     - id: sec-staged   # every commit: staged-secret scan
     - id: sec-deps     # on a dependency-manifest change: CVE audit
@@ -268,9 +268,9 @@ repo — it won't tell you upstream changed. Two ways to find out:
    ```bash
    bash tools/security-audit-kit/bootstrap.sh --check
    # vendored version : v1.19.1
-   # latest tag       : v1.24.0
-   # !! UPDATE AVAILABLE -> bash tools/security-audit-kit/bootstrap.sh v1.24.0
-   # upgrade notes v1.23.0 -> v1.24.0 (do these when you update):
+   # latest tag       : v1.25.0
+   # !! UPDATE AVAILABLE -> bash tools/security-audit-kit/bootstrap.sh v1.25.0
+   # upgrade notes v1.24.0 -> v1.25.0 (do these when you update):
    #   [1.20.0]
    #     Read the first three before updating: they change what scripts that read the kit's output see.
    #     - **`summary.json` schema 2 (breaking for parsers of `status`).** The value "fail" is gone: ...
@@ -286,9 +286,9 @@ repo — it won't tell you upstream changed. Two ways to find out:
 **Apply the update** (idempotent — overwrites the vendored copy, preserves your
 `.security-audit.conf`):
 ```bash
-bash tools/security-audit-kit/bootstrap.sh v1.24.0   # the new pinned tag
+bash tools/security-audit-kit/bootstrap.sh v1.25.0   # the new pinned tag
 git diff -- tools/security-audit-kit                 # review what changed
-git add tools/security-audit-kit && git commit -m "chore(sec): bump security-audit-kit to v1.24.0"
+git add tools/security-audit-kit && git commit -m "chore(sec): bump security-audit-kit to v1.25.0"
 ```
 The committed `.kit-version` (ref + SHA + a content digest) is the team's shared record of which
 pinned version is in use, and what `--check` compares against next time. The third field binds the

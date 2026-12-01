@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-01
+
+### Upgrade notes
+- None required. New: a Herdr desktop panel and a herdr terminal plugin (docs/install.md, "In
+  Herdr"). Both run your repo's own vendored `scan.sh`; installing either is optional.
+
 ### Added
 - **Herdr panel and plugin (R19).** `herdr/security-audit-kit/` is a Herdr desktop mod: a side panel
   with the focused repo's last scan (verdict, each dimension, what was not inspected, whether the
