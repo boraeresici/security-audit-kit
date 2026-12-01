@@ -1,0 +1,22 @@
+# security-audit-kit / lib/vendor-exclude — what bootstrap.sh does NOT copy into a consumer repo (R21a).
+# The kit's development files: tests, the landing page, maintainer scripts, other hosts' packages,
+# planning and comparison notes. Nothing here is read when the kit scans, installs or verifies.
+#
+# One path per line, relative to the kit root: a directory ends with "/", anything else is one file.
+# lib/integrity.sh reads this file to accept these paths as absent from a vendored copy. It is itself
+# listed in CHECKSUMS, so editing it (say, to hide a removed hook) reads as MODIFIED, and a file added
+# under an excluded path still reads as EXTRA. Lines starting with "#" and blank lines are ignored.
+.claude-plugin/
+.github/
+.pre-commit-hooks.yaml
+.shellcheckrc
+CONTRIBUTING.md
+RELEASING.md
+codex/
+docs/assets/
+docs/compare/
+docs/reviews/
+herdr/
+landing/
+scripts/
+tests/

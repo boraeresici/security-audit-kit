@@ -700,6 +700,35 @@ if [ -f "$T2/tools/security-audit-kit/.kit-version" ]; then
     no "bootstrap: legacy two-field RC pin rejected the matching released files"
   fi
 fi
+# R21a: bootstrap vendors a lean copy: lib/vendor-exclude's development paths stay out, the runtime
+# stays in, and verify accepts the absent paths while still catching a removed, added or edited file.
+R21K="$T2/tools/security-audit-kit"
+if [ -f "$R21K/.kit-version" ]; then
+  R21BAD=""
+  for p in tests landing scripts docs/reviews docs/compare herdr codex .github RELEASING.md; do [ -e "$R21K/$p" ] && R21BAD="$R21BAD $p"; done
+  for p in scan.sh install.sh bootstrap.sh lib/integrity.sh lib/vendor-exclude hooks/pre-commit plugin/skills/sec-triage/SKILL.md docs/schema/evidence.md docs/usage.md CHANGELOG.md CHECKSUMS; do [ -e "$R21K/$p" ] || R21BAD="$R21BAD !$p"; done
+  [ -z "$R21BAD" ] && ( cd "$T2" && bash tools/security-audit-kit/scan.sh verify ) >/dev/null 2>&1 \
+    && ok "R21a: bootstrap vendors the runtime only (no tests, landing, scripts, reviews, other hosts) and verify passes" \
+    || no "R21a: lean vendor wrong:$R21BAD"
+  R21C="$(mktemp -d)"; cp -R "$R21K" "$R21C/a"; cp -R "$R21K" "$R21C/b"; cp -R "$R21K" "$R21C/c"
+  rm -f "$R21C/a/hooks/pre-commit"
+  mkdir -p "$R21C/b/tests"; printf 'echo planted\n' > "$R21C/b/tests/evil.sh"
+  printf 'hooks/\n' >> "$R21C/c/lib/vendor-exclude"; rm -f "$R21C/c/hooks/pre-push"
+  R21A="$(bash "$R21K/lib/integrity.sh" "$R21C/a" 2>&1)"; R21B="$(bash "$R21K/lib/integrity.sh" "$R21C/b" 2>&1)"; R21CC="$(bash "$R21K/lib/integrity.sh" "$R21C/c" 2>&1)"
+  grep -q '^MISSING   hooks/pre-commit' <<<"$R21A" && grep -q '^EXTRA     tests/evil.sh' <<<"$R21B" \
+    && grep -q '^MODIFIED  lib/vendor-exclude' <<<"$R21CC" \
+    && ok "R21a: on a lean copy a removed runtime file is MISSING, a file planted under an excluded path is EXTRA, and widening the list is MODIFIED" \
+    || no "R21a: lean integrity: [$R21A] [$R21B] [$R21CC]"
+  rm -rf "$R21C"
+fi
+# Upgrading a full copy (an older bootstrap, or cp -R) to a lean tag removes the development paths.
+T4="$(mktemp -d)"; ( cd "$T4" && git init -q ); vendor_kit "$T4/tools/security-audit-kit"
+if ( cd "$T4" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" --no-skills ) >/dev/null 2>&1 \
+   && [ ! -e "$T4/tools/security-audit-kit/tests" ] && [ ! -e "$T4/tools/security-audit-kit/landing" ] \
+   && ( cd "$T4" && bash tools/security-audit-kit/scan.sh verify ) >/dev/null 2>&1; then
+  ok "R21a: re-vendoring over a full copy removes the development paths; verify passes"
+else no "R21a: upgrade from a full copy"; fi
+rm -rf "$T4"
 T3="$(mktemp -d)"; ( cd "$T3" && git init -q )
 ( cd "$T3" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" --no-skills ) >/dev/null 2>&1
 [ -f "$T3/tools/security-audit-kit/.kit-version" ] && [ ! -d "$T3/.claude/skills" ] \
@@ -1916,16 +1945,19 @@ for e in m.get("palette", []):
     assert cmd == "mod.open" and e.get("args") == {"name": "security-audit-kit"} \
         or cmd.startswith("security-audit-kit.") and cmd.split(".", 1)[1] in handled, e
 assert 'const KIT = "tools/security-audit-kit/scan.sh";' in js
+assert 'const UI = "tools/security-audit-kit/lib/ui_server.py";' in js and "if (this.hasUi) {" in js   # `ui` only on a kit that has it (1.23+)
 for bad in ("fetch(", "SKIP_SECURITY", "curl", "wget", "writeTextFile", "hc("):
     assert bad not in js, bad
-assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test"}, re.findall(r'exec\("([^"]+)"', js)
-assert set(re.findall(r'argv: \["bash", (\w+), ', js)) == {"KIT"}, "tab.new must run the repo's own scan.sh"
+assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls"}, re.findall(r'exec\("([^"]+)"', js)
+assert re.findall(r'exec\((\w+), ', js) == ["opener"] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # only to open the report file
+argvs = re.findall(r'argv: (\[[^\]]*\])', js)
+assert argvs and all(a in ('["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]', '["bash", KIT, "ui"]') for a in argvs), argvs
 PY
 R19T="$(mktemp -d)"; mkdir -p "$R19T/repo/tools/security-audit-kit" "$R19T/repo/sub" "$R19T/plug/tools/security-audit-kit" "$R19T/bare"
 cp "$KIT_SRC/herdr/tui-plugin/sak" "$R19T/plug/sak"
 # The repo's own scan.sh records how it was run; a decoy beside the plugin must never run.
 # shellcheck disable=SC2016  # the fake scan.sh expands $* and $PWD when it runs, not here
-printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$*" "$PWD" > "%s/ran"\nexit 7\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/scan.sh"
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s%%s\\n" "$*" "$PWD" "${SARIF:-}" "${REPORT:-}" > "%s/ran"\nexit 7\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/scan.sh"
 printf '#!/usr/bin/env bash\ntouch "%s/decoy"\n' "$R19T" > "$R19T/plug/tools/security-audit-kit/scan.sh"
 git -C "$R19T/repo" init -q; git -C "$R19T/bare" init -q
 mkdir -p "$R19T/repo/docs/security/scan-findings"
@@ -1934,8 +1966,8 @@ printf '{"command":"all","timestamp":"2026-12-01T10:00:00","seconds":3,"gate":{"
 r19(){ (cd "$R19T/plug" && env -u HERDR_BIN_PATH HERDR_PLUGIN_CONTEXT_JSON="$1" bash sak "${@:2}" </dev/null 2>&1); }
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo/sub\"}" run fast)"; R19RC=$?
 REPO_REAL="$(cd "$R19T/repo" && pwd -P)"
-[ "$R19RC" -eq 7 ] && [ "$(cat "$R19T/ran" 2>/dev/null)" = "fast|$REPO_REAL" ] && [ ! -e "$R19T/decoy" ] && grep -q 'BLOCKED by sast' <<<"$R19O" \
-  && ok "R19: the TUI script runs the focused repo's own scan.sh from its root, passes its exit code, shows the record — never the plugin's copy" \
+[ "$R19RC" -eq 7 ] && [ "$(cat "$R19T/ran" 2>/dev/null)" = "fast|$REPO_REAL|1html" ] && [ ! -e "$R19T/decoy" ] && grep -q 'BLOCKED by sast' <<<"$R19O" \
+  && ok "R19: the TUI script runs the focused repo's own scan.sh from its root (SARIF=1 REPORT=html), passes its exit code, shows the record — never the plugin's copy" \
   || no "R19: TUI run (rc=$R19RC, ran=$(cat "$R19T/ran" 2>/dev/null), decoy=$([ -e "$R19T/decoy" ] && echo yes)): $R19O"
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo\"}" status)"
 grep -q 'BLOCKED by sast' <<<"$R19O" && grep -q 'not inspected: container' <<<"$R19O" \
@@ -1948,9 +1980,28 @@ R19O="$(r19 '{"focused_pane_cwd":"relative/path"}' run fast)"; R19RC=$?
 R19P="$(r19 'not json' run fast)"; R19PRC=$?
 [ "$R19RC" -eq 2 ] && [ "$R19PRC" -eq 2 ] && [ ! -e "$R19T/ran" ] && [ ! -e "$R19T/decoy" ] \
   && ok "R19: no usable focused folder (relative path, bad JSON) is refused; nothing is guessed" || no "R19: TUI bad context (rc=$R19RC/$R19PRC): $R19O / $R19P"
+R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo\"}" run ui)"; R19RC=$?
+[ "$R19RC" -eq 3 ] && grep -q 'older than 1.23' <<<"$R19O" && grep -q 'No HTML report yet' <<<"$R19O" && [ ! -e "$R19T/ran" ] \
+  && ok "R19: Open results on a kit without scan.sh ui and no HTML report says so and runs nothing" || no "R19: TUI ui on an old kit (rc=$R19RC): $R19O"
+# With an HTML report, an old kit's Open results opens the newest one (a stub opener records it).
+printf '<html></html>\n' > "$R19T/repo/docs/security/scan-findings/report-2026-11-01.html"
+printf '<html></html>\n' > "$R19T/repo/docs/security/scan-findings/report-2026-12-01.html"
+mkdir -p "$R19T/bin"
+# shellcheck disable=SC2016  # the stub opener expands $1 when it runs
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s/opened"\n' "$R19T" > "$R19T/bin/open"; cp "$R19T/bin/open" "$R19T/bin/xdg-open"; chmod +x "$R19T/bin/open" "$R19T/bin/xdg-open"
+R19O="$(cd "$R19T/plug" && env -u HERDR_BIN_PATH PATH="$R19T/bin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$R19T/repo\"}" bash sak run ui </dev/null 2>&1)"; R19RC=$?
+[ "$R19RC" -eq 0 ] && [ "$(cat "$R19T/opened" 2>/dev/null)" = "docs/security/scan-findings/report-2026-12-01.html" ] && [ ! -e "$R19T/ran" ] \
+  && ok "R19: on an old kit, Open results opens the newest HTML report" || no "R19: TUI report fallback (rc=$R19RC, opened=$(cat "$R19T/opened" 2>/dev/null)): $R19O"
 R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
 [ "$R19RC" -eq 64 ] && ok "R19: the TUI script opens only the manifest's panes" || no "R19: TUI open accepted an unknown pane (rc=$R19RC)"
 rm -rf "$R19T"
+# An unknown command is refused before any record: it once wrote summary.json as BLOCKED (rc=2) and
+# replaced the last real scan's record (a front end asked a 1.20 kit for `ui`).
+UNK_BEFORE="$(cksum 2>/dev/null < "$TARGET/docs/security/scan-findings/summary.json")"
+UNK_OUT="$( (cd "$TARGET" && bash tools/security-audit-kit/scan.sh no-such-command) 2>&1)"; UNK_RC=$?
+[ "$UNK_RC" -eq 2 ] && grep -q 'unknown command: no-such-command' <<<"$UNK_OUT" && ! grep -q 'BLOCKED' <<<"$UNK_OUT" \
+  && [ "$(cksum 2>/dev/null < "$TARGET/docs/security/scan-findings/summary.json")" = "$UNK_BEFORE" ] \
+  && ok "scan.sh: an unknown command exits 2 and leaves the scan record untouched" || no "scan.sh: unknown command (rc=$UNK_RC): $UNK_OUT"
 grep -rhiE '(curl|wget|git clone|bootstrap\.sh v)[^`]*\| *(ba)?sh|bootstrap\.sh (<tag>|v[0-9])' "$KIT_SRC"/plugin/skills/*/SKILL.md >/dev/null \
   && no "R02: a skill pipes a download into a shell" || ok "R02: no skill pipes a download into a shell"
 if have claude; then

@@ -56,6 +56,16 @@ git add .claude/skills tools/security-audit-kit .security-audit.conf .security-e
 git commit -m "chore(sec): add security-audit-kit"
 ```
 
+**What lands in `tools/security-audit-kit/`.** Since 1.26, `bootstrap.sh` copies the runtime only:
+`scan.sh`, `install.sh`, `bootstrap.sh`, `lib/`, `hooks/`, the skills, the reference docs
+(`docs/usage.md`, `docs/schema/`, …), the example config, `CHANGELOG.md` and `CHECKSUMS`. The kit's
+development files stay out: tests, the landing page, maintainer scripts, other hosts' packages and
+planning notes. The list is the kit's [`lib/vendor-exclude`](../lib/vendor-exclude). `scan.sh verify`
+accepts those paths as absent, and still reports a runtime file that is missing or changed, any
+file added anywhere (an excluded folder included) and an edit to the list itself. Re-vendoring over
+an older, full copy removes the development paths. A copy made with `cp -R` of the whole repo also
+verifies.
+
 **One install per repository.** The kit is repo-scoped by design: hooks are wired through
 that repo's `core.hooksPath`, `.security-audit.conf` carries that repo's SAST paths, and
 findings land in that repo's `docs/security/scan-findings/`. A backend and a frontend in
@@ -136,7 +146,9 @@ to the [quickstart](../README.md#quickstart). Triage stays with your agent (`/se
 **Herdr desktop app (a mod):** a side panel with the repo's last scan (verdict, each dimension, what
 was not inspected, whether the code moved since), *Scan fast*, *Scan all* and *Open results*
 (`scan.sh ui`), a notification when a scan finishes, and five "Security:" entries in the command
-palette. Ask your agent in Herdr to add it:
+palette. Its scans also write the HTML report (`SARIF=1 REPORT=html`, output only). With a kit older
+than 1.23, which has no `scan.sh ui`, *Open results* becomes *Open report* and opens that report in
+the browser. Ask your agent in Herdr to add it:
 
 ```text
 Add the Herdr mod at https://github.com/boraeresici/security-audit-kit/tree/stable/herdr/security-audit-kit

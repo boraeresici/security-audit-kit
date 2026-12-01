@@ -4,10 +4,12 @@
 // commands a person would type, in a terminal they can see.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, run, notify, nextCommand, checking, setShared, home, window } from "herdr";
 
 const KIT = "tools/security-audit-kit/scan.sh";
 const RECORD = "docs/security/scan-findings";
+// `scan.sh ui` came with kit 1.23; an older pinned kit has no local results view.
+const UI = "tools/security-audit-kit/lib/ui_server.py";
 const BOOTSTRAP = "https://github.com/boraeresici/security-audit-kit#quickstart";
 
 // Where the person is working: the focused terminal's folder. When a mod has focus (this panel,
@@ -44,6 +46,8 @@ function verdict(s) {
   const blocked = Array.isArray(s?.gate?.blocked_by) ? s.gate.blocked_by : [];
   const notInspected = dims.filter((d) => d.status === "error" || d.status === "skipped").map((d) => d.name);
   const findings = dims.filter((d) => d.status === "findings").map((d) => d.name);
+  // A record without dimensions is a run that never scanned (a refused command, say): not clean.
+  if (!dims.length) return { level: "error", text: `no result (${s?.command ?? "?"} exited ${s?.exit_code ?? "?"})`, dims, notInspected };
   let level = "success", text = "clean";
   if (blocked.length) { level = "error"; text = `blocked by ${blocked.join(", ")}`; }
   else if (findings.length) { level = "warning"; text = `findings in ${findings.join(", ")} (not blocking)`; }
@@ -112,6 +116,17 @@ export default class SecurityAuditKit extends View {
     try { kit = (await exec("test", ["-f", `${root}/${KIT}`], { on, timeout: 5000 })).code === 0; } catch { kit = false; }
     if (root !== this.root) return;
     if (!kit) { this.state = "no-kit"; this.summary = null; publish(null); cx.notify(); return; }
+    let ui = false;
+    try { ui = (await exec("test", ["-f", `${root}/${UI}`], { on, timeout: 5000 })).code === 0; } catch { ui = false; }
+    this.hasUi = ui;
+    // The newest HTML report (REPORT=html), for a kit without the live view.
+    let report = null;
+    try {
+      const r = await exec("ls", ["-1t", `${root}/${RECORD}`], { on, timeout: 5000 });
+      const name = r.code === 0 ? r.stdout.split("\n").find((n) => /^report-[0-9-]+\.html$/.test(n)) : null;
+      report = name ? `${root}/${RECORD}/${name}` : null;
+    } catch { report = null; }
+    this.report = report;
     let summary = null;
     try {
       const text = await readTextFile(`${root}/${RECORD}/summary.json`, { on });
@@ -153,31 +168,36 @@ export default class SecurityAuditKit extends View {
   }
 
   // Runs the repo's own scan.sh in a visible terminal tab: the same command a person would type.
+  // SARIF=1 REPORT=html only add output (the evidence file and one HTML report); the gate is the same.
   scan(cmd) {
     if (this.state !== "ready") return;
     run("tab.new", { name: `security ${cmd}`, folder: this.root, space: this.loc?.space ?? undefined,
-                     argv: ["bash", KIT, cmd] });
+                     argv: ["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd] });
   }
 
   // `scan.sh ui` serves the record on 127.0.0.1 and prints its URL; Cmd/Ctrl-click opens it.
+  // A kit older than 1.23 has no live view: open its newest HTML report in the browser instead.
   openResults() {
     if (this.state !== "ready") return;
-    run("tab.new", { name: "security results", folder: this.root, space: this.loc?.space ?? undefined,
-                     argv: ["bash", KIT, "ui"] });
+    if (this.hasUi) {
+      run("tab.new", { name: "security results", folder: this.root, space: this.loc?.space ?? undefined,
+                       argv: ["bash", KIT, "ui"] });
+    } else if (this.report && !this.loc?.on) {
+      const opener = window()?.platform === "linux" ? "xdg-open" : "open";
+      exec(opener, [this.report], { timeout: 10000 }).catch(() => {});
+    }
   }
 
-  button(t, id, label, onClick, primary) {
-    return div().id(id).px(10).py(5).rounded(6).text_size(12)
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover((s) => s.bg(primary ? t.accent : t.hover))
-      .on_click(() => onClick())
-      .child(label);
+  button(t, id, label, onClick, primary, disabled) {
+    const b = div().id(id).px(10).py(5).rounded(6).text_size(12)
+      .bg(primary ? t.solid : t.raised).text_color(disabled ? t.dim : primary ? t.solid_foreground : t.foreground);
+    return (disabled ? b : b.hover((s) => s.bg(primary ? t.accent : t.hover)).on_click(() => onClick())).child(label);
   }
 
   render(cx) {
     const t = theme();
     const head = v_flex().gap(2)
-      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Security audit kit"))
+      .child(div().text_size(13).font_semibold().text_color(t.foreground).child("Security Audit Kit"))
       .child(div().text_size(11).text_color(t.dim).truncate().child(tilde(this.root ?? this.loc?.cwd) ?? "Focus a terminal in a repo"));
     const body = [];
 
@@ -206,7 +226,10 @@ export default class SecurityAuditKit extends View {
       body.push(h_flex().gap(6).pt(4)
         .child(this.button(t, "scan-fast", "Scan fast", () => this.scan("fast"), true))
         .child(this.button(t, "scan-all", "Scan all", () => this.scan("all"), false))
-        .child(this.button(t, "open-results", "Open results", () => this.openResults(), false)));
+        .child(this.button(t, "open-results", this.hasUi === false ? "Open report" : "Open results", () => this.openResults(), false, this.hasUi === false && !this.report)));
+      if (this.hasUi === false) body.push(div().text_size(11).text_color(t.working).child(this.report
+        ? `This repo's kit is older than 1.23 (no live view): Open report opens ${this.report.split("/").pop()}.`
+        : "No report yet. Scan all writes one (this repo's kit is older than 1.23, so there is no live view)."));
       body.push(div().text_size(11).text_color(t.dim).child("Runs this repo's own pinned scan.sh in a new tab. Triage stays in your agent: /sec-triage."));
     } else {
       body.push(div().text_color(t.muted).child("Looking for the repo…"));

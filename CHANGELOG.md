@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- `bootstrap.sh <tag>` from this release on vendors a lean copy: the kit's tests, landing page,
+  maintainer scripts, other hosts' packages and planning notes stay out of
+  `tools/security-audit-kit/` (and are removed from an older full copy). Commit the deletions with
+  the upgrade. As after every upgrade, teammates re-run `bash tools/security-audit-kit/install.sh`
+  so their hooks record the new manifest.
+
+### Changed
+- **Lean vendored copy (R21a).** `lib/vendor-exclude` lists the development paths a consumer never
+  runs (`tests/`, `landing/`, `scripts/`, `docs/reviews/`, `docs/compare/`, `docs/assets/`,
+  `herdr/`, `codex/`, `.github/`, …); `bootstrap.sh` leaves them out, about half of the kit's size.
+  `lib/integrity.sh` accepts them as absent and still reports a missing or changed runtime file, a
+  file added under any path, and an edit to the list (it is in `CHECKSUMS`). e2e covers the lean
+  copy, the three tamper cases and an upgrade from a full copy.
+
+### Fixed
+- `scan.sh` with an unknown command exits 2 before anything is written. It used to open a run and
+  write `summary.json` as BLOCKED (rc=2), replacing the last real scan's record.
+- Herdr panel and TUI plugin: on a repo pinned to a kit older than 1.23 (no `scan.sh ui`), *Open
+  results* no longer runs an unknown command there: it opens the newest `report-<date>.html` in the
+  browser, or says that Scan all writes one. Their scans now pass `SARIF=1 REPORT=html` (output only;
+  the gate is the same), so the report exists. A record without dimensions reads "no result
+  (exit n)", not "clean".
+
 ## [1.25.0] - 2026-12-01
 
 ### Upgrade notes

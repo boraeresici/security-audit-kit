@@ -203,7 +203,23 @@ fi
 
 # Vendor: copy the clone contents into DEST (excluding .git). Idempotent: overwrites.
 rm -rf "$TMP/.git"
+# Lean copy (R21a): the kit's own lib/vendor-exclude names what a consumer never runs (tests, the
+# landing page, maintainer scripts…). Those paths are left out, and removed from an earlier full copy,
+# so they never land in the consumer's history; scan.sh verify accepts them as absent. A tag from
+# before 1.26 has no list and is vendored whole, as before. Entries are plain relative paths.
+EXCL_LIST="$TMP/lib/vendor-exclude"
 mkdir -p "$ROOT/$DEST_REL"
+if [ -f "$EXCL_LIST" ]; then
+  n_excl=0
+  while IFS= read -r e; do
+    e="${e%%[[:space:]]}"
+    case "$e" in ""|\#*) continue ;; /*|*..*) die "lib/vendor-exclude: refusing the entry '$e' (absolute or with '..')" ;; esac
+    e="${e%/}"
+    rm -rf "${TMP:?}/$e" "${ROOT:?}/$DEST_REL/$e"
+    n_excl=$((n_excl + 1))
+  done < "$EXCL_LIST"
+  ok "lean copy: $n_excl development path(s) left out (lib/vendor-exclude)"
+fi
 if have rsync; then
   rsync -a --delete --exclude '.security-audit.conf' "$TMP"/ "$ROOT/$DEST_REL"/
 else

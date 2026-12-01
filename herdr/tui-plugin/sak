@@ -62,7 +62,9 @@ dims = s.get("dimensions") if isinstance(s.get("dimensions"), list) else []
 blocked = (s.get("gate") or {}).get("blocked_by") or []
 findings = [d.get("name") for d in dims if isinstance(d, dict) and d.get("status") == "findings"]
 missing = [d.get("name") for d in dims if isinstance(d, dict) and d.get("status") in ("error", "skipped")]
-if blocked:
+if not dims:
+    print(f"no result ({s.get('command', '?')} exited {s.get('exit_code', '?')})")
+elif blocked:
     print(f"BLOCKED by {', '.join(map(str, blocked))}")
 elif findings:
     print(f"findings in {', '.join(map(str, findings))} (not blocking)")
@@ -84,7 +86,7 @@ notify(){ # best effort: a scan's end as a herdr notification
 }
 
 main(){
-  local sub="${1:-}" root rc
+  local sub="${1:-}" root rc rep f
   case "$sub" in
     open)
       case "${2:-}" in scan-fast|scan-all|status|results) ;; *) say "unknown pane: ${2:-}"; return 64 ;; esac
@@ -94,7 +96,21 @@ main(){
       root="$(repo_root)" || { rc=$?; say "$root"; hold; return "$rc"; }
       need_kit "$root" || { rc=$?; hold; return "$rc"; }
       cd "$root" || return 2
-      bash "$KIT_REL" "$2"; rc=$?
+      if [ "$2" = ui ] && [ ! -f "tools/security-audit-kit/lib/ui_server.py" ]; then
+        # A kit older than 1.23 has no live view: open its newest HTML report instead.
+        rep=""   # report-YYYY-MM-DD.html: the glob sorts by date, so the last one is the newest
+        for f in docs/security/scan-findings/report-*.html; do [ -f "$f" ] && rep="$f"; done
+        if [ -n "$rep" ]; then
+          say "This repo's kit is older than 1.23 (no live view); opening $rep"
+          if command -v xdg-open >/dev/null 2>&1; then xdg-open "$rep" >/dev/null 2>&1; else open "$rep" >/dev/null 2>&1; fi
+          return 0
+        fi
+        say "No HTML report yet, and this repo's kit is older than 1.23 (no live view)."
+        say "Scan all writes one; see what is newer: bash tools/security-audit-kit/bootstrap.sh --check"
+        hold; return 3
+      fi
+      # SARIF=1 REPORT=html only add output (the evidence file and one HTML report); the gate is the same.
+      if [ "$2" = ui ]; then bash "$KIT_REL" ui; else SARIF=1 REPORT=html bash "$KIT_REL" "$2"; fi; rc=$?
       if [ "$2" != ui ]; then notify "$(status "$root" | head -1)"; status "$root"; fi
       hold; return "$rc" ;;
     status)

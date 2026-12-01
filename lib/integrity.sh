@@ -5,7 +5,7 @@
 #   <anchor>  sha256 of the CHECKSUMS file as it was when the kit was installed (recorded in the git
 #             dir by install.sh). Given, a manifest regenerated after an edit no longer passes.
 # Prints one line per problem and exits 1:
-#   MISSING   <path>   listed in CHECKSUMS, not on disk
+#   MISSING   <path>   listed in CHECKSUMS, not on disk (paths in lib/vendor-exclude may be absent)
 #   MODIFIED  <path>   on disk, content differs from CHECKSUMS
 #   EXTRA     <path>   on disk (file or link, ANY directory), not in CHECKSUMS
 #   ANCHOR    ...      CHECKSUMS itself is not the manifest recorded at install
@@ -44,10 +44,29 @@ grep -vE '^[0-9a-f]{64}  .+$' CHECKSUMS | grep -v '^$' | sed 's/^/MODIFIED  CHEC
 grep -E '^[0-9a-f]{64}  .+$' CHECKSUMS | sort -u > "$tmp/want"
 sed 's/^[0-9a-f]\{64\}  //' "$tmp/want" | sort -u > "$tmp/listed"
 
+# Paths a vendored copy leaves out on purpose (R21a, lib/vendor-exclude: tests, landing, maintainer
+# scripts…). Absent, they are not MISSING. The list is itself in the manifest, so an edit to it reads
+# as MODIFIED below, and a file added under one of these paths still reads as EXTRA.
+: > "$tmp/excl"
+if [ -f lib/vendor-exclude ]; then
+  grep -vE '^[[:space:]]*(#|$)' lib/vendor-exclude | sed 's/[[:space:]]*$//' > "$tmp/excl"
+fi
+excluded(){ # <path>: 0 when it is an excluded file or lies under an excluded directory
+  local e
+  while IFS= read -r e; do
+    case "$e" in
+      */) case "$1" in "$e"*) return 0 ;; esac ;;
+      *)  [ "$1" = "$e" ] && return 0 ;;
+    esac
+  done < "$tmp/excl"
+  return 1
+}
+
 # MISSING / MODIFIED: one hashing call for every present file, not one process per file.
 : > "$tmp/present"
 while IFS= read -r p; do
-  if [ -f "$p" ]; then printf '%s\n' "$p" >> "$tmp/present"; else printf 'MISSING   %s\n' "$p" >> "$out"; fi
+  if [ -f "$p" ]; then printf '%s\n' "$p" >> "$tmp/present"
+  elif ! excluded "$p"; then printf 'MISSING   %s\n' "$p" >> "$out"; fi
 done < "$tmp/listed"
 if [ -s "$tmp/present" ]; then
   case "$MODE" in
