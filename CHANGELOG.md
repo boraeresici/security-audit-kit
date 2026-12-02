@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-02
+
 ### Upgrade notes
 - **Re-run `bash tools/security-audit-kit/install.sh` in a terminal after upgrading** (`bootstrap.sh
   <tag>` does it for you). If you used the agent hooks (`--with-agent-hook`, `--with-edit-hook`),

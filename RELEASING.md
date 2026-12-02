@@ -239,6 +239,18 @@ has to be findable without reading every diff.
 - Always regenerate `CHECKSUMS` (`scan.sh checksums`) whenever kit files change, before tagging —
   a stale manifest makes `scan.sh verify` fail for consumers.
 
+## Dependabot pull requests (F44)
+
+Dependabot proposes the pinned GitHub Actions once a week, in one grouped PR, after a 7-day
+cooldown. Its `checksums` check fails every time: the workflows are listed in `CHECKSUMS`, and
+Dependabot does not regenerate the manifest. Before merging one:
+
+1. Read the diff: each `uses:` line moves to a new commit SHA with its `# vX` comment. A major
+   version (`v6` -> `v7`) gets a look at that action's release notes.
+2. On the PR's branch: `bash scan.sh checksums`, commit `CHECKSUMS`, push. Dependabot stops
+   rebasing a branch that has someone else's commit, so do this last, right before the merge.
+3. Merge when CI is green. A merge to `main` between steps 2 and 3 means regenerating again.
+
 ## Homebrew formula (R22)
 
 After the final tag exists (its tarball and sha256 exist only then), write the formula into a checkout
