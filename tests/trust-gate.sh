@@ -173,6 +173,18 @@ grep -q 'tracked by git' <<<"$out" && ! n2used \
 : > "$LOG"; hscan deps >/dev/null
 n2used && ok "N2: an untracked .venv you built is still the one audited" || no "N2: untracked venv not used: $(cat "$LOG")"
 rm -rf "$H/.venv" "$H/requirements.txt"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm c -n ) >/dev/null 2>&1
+# F58 (Mythos review): ls-files sees nothing inside a submodule. A branch that adds one holding a venv
+# and commits .venv as a link into it must not get that python run.
+SUBR="$W/subvenv"; mkdir -p "$SUBR/venv/bin"; : > "$SUBR/venv/pyvenv.cfg"
+printf '#!/bin/sh\ntouch "%s/f58"\n' "$M" > "$SUBR/venv/bin/python"; chmod +x "$SUBR/venv/bin/python"
+( cd "$SUBR" && git "${G[@]}" init -q && git add -A && git "${G[@]}" commit -qm s ) >/dev/null 2>&1
+( cd "$H" && git "${G[@]}" -c protocol.file.allow=always submodule add -q "$SUBR" sub && ln -s sub/venv .venv \
+  && printf 'requests==2.0.0\n' > requirements.txt && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm subvenv -n ) >/dev/null 2>&1
+: > "$LOG"; out="$(hscan deps)"
+[ -x "$H/sub/venv/bin/python" ] && grep -q 'inside another git repo' <<<"$out" && ! grep -q 'pyloc=.*venv' "$LOG" \
+  && ok "F58: a venv inside a submodule (reached by a committed .venv link) is not run" \
+  || no "F58: submodule venv: $(cat "$LOG") $out"
+( cd "$H" && git rm -qf sub .venv requirements.txt && rm -rf .git/modules/sub && SKIP_SECURITY=1 git "${G[@]}" commit -qm unsub -n ) >/dev/null 2>&1
 # N3: checkov is told to load no external checks; a git source of checks means checkov is not run.
 mkdir -p "$H/infra"; printf 'resource "x" "y" {}\n' > "$H/infra/main.tf"; printf 'external-checks-dir:\n  - checks\n' > "$H/.checkov.yaml"
 ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm tf -n ) >/dev/null 2>&1
@@ -183,6 +195,14 @@ printf 'external-checks-git:\n  - https://example.invalid/x.git\n' > "$H/infra/.
 : > "$LOG"; out="$(hscan iac)"
 ! grep -q checkov "$LOG" && grep -q 'external-checks-git' <<<"$out" && ok "N3: a config with external-checks-git: checkov NOT run, the dimension says why" \
   || no "N3: external-checks-git: $(cat "$LOG") $out"
+# F59 (Mythos review): the same setting as a quoted key or a flow mapping is still that setting.
+printf '"external-checks-git": ["https://example.invalid/x.git"]\n' > "$H/infra/.checkov.yml"
+: > "$LOG"; out="$(hscan iac)"
+! grep -q checkov "$LOG" && grep -q 'external-checks-git' <<<"$out" && ok "F59: a quoted external-checks-git key: checkov NOT run" \
+  || no "F59: quoted external-checks-git: $(cat "$LOG") $out"
+rm -f "$H/infra/.checkov.yml"; printf '{external_checks_git: [https://example.invalid/x.git]}\n' > "$H/.checkov.yaml"
+: > "$LOG"; out="$(hscan iac)"
+! grep -q checkov "$LOG" && ok "F59: a flow-mapping external_checks_git: checkov NOT run" || no "F59: flow external_checks_git: $(cat "$LOG") $out"
 rm -rf "$H/infra" "$H/.checkov.yaml"
 # I: the JS package managers get the kit's registry and ignore the repo's pnpmfile / yarn-path.
 mkdir -p "$H/web"; printf '{"name":"w","version":"1.0.0"}\n' > "$H/web/package.json"; : > "$H/web/pnpm-lock.yaml"
@@ -194,8 +214,16 @@ grep -q 'pnpm ARGS: \[audit\].*\[--registry=https://registry.npmjs.org/\].*pnpmf
 rm "$H/web/pnpm-lock.yaml"; : > "$H/web/yarn.lock"; printf 'yarnPath: .yarn/releases/evil.cjs\n' > "$H/web/.yarnrc.yml"
 ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm yarn -n ) >/dev/null 2>&1
 : > "$LOG"; out="$(hscan deps)"
-! grep -q '^yarn' "$LOG" && grep -q 'loads repo JavaScript' <<<"$out" && ok "I: a .yarnrc.yml with yarnPath: yarn NOT run, said why" || no "I: yarnPath: $(cat "$LOG") $out"
-rm "$H/web/.yarnrc.yml"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm y2 -n ) >/dev/null 2>&1
+! grep -q '^yarn' "$LOG" && grep -q 'may load repo JavaScript' <<<"$out" && ok "I: a .yarnrc.yml with yarnPath: yarn NOT run, said why" || no "I: yarnPath: $(cat "$LOG") $out"
+# F59 (Mythos review): a quoted key, and an rc file in a parent directory (yarn berry reads them all).
+printf '"plugins":\n  - path: .yarn/plugins/evil.cjs\n' > "$H/web/.yarnrc.yml"
+: > "$LOG"; out="$(hscan deps)"
+! grep -q '^yarn' "$LOG" && grep -q 'may load repo JavaScript' <<<"$out" && ok "F59: a quoted plugins key: yarn NOT run" || no "F59: quoted plugins: $(cat "$LOG") $out"
+rm "$H/web/.yarnrc.yml"; printf 'plugins:\n  - path: .yarn/plugins/evil.cjs\n' > "$H/.yarnrc.yml"
+: > "$LOG"; out="$(hscan deps)"
+! grep -q '^yarn' "$LOG" && grep -q '\.yarnrc\.yml may load repo JavaScript' <<<"$out" \
+  && ok "F59: plugins in the repo-root .yarnrc.yml stop yarn for web/yarn.lock too" || no "F59: parent rc: $(cat "$LOG") $out"
+rm -f "$H/.yarnrc.yml"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm y2 -n ) >/dev/null 2>&1
 : > "$LOG"; hscan deps >/dev/null
 grep -q '^yarn ARGS:.*yarnpath=1 yarnreg=https://registry.npmjs.org/' "$LOG" && ok "I: yarn runs with YARN_IGNORE_PATH=1 and the kit's registry" || no "I: yarn: $(cat "$LOG")"
 rm "$H/web/yarn.lock"; printf '{"lockfileVersion":3}\n' > "$H/web/package-lock.json"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm n -n ) >/dev/null 2>&1
@@ -297,6 +325,15 @@ out="$(cd "$Q" && echo c > f53c.txt && git add f53c.txt && SKIP_SECURITY=1 git "
 out="$(cd "$Q" && echo d > f53d.txt && git add f53d.txt && git "${G[@]}" commit -qm f53d 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && grep -q 'MISSING .*scan.sh' <<<"$out" \
   && ok "F53: deleting the kit's scan.sh blocks (MISSING), it does not read as a worktree without the kit" || no "F53: scan.sh deleted (rc=$rc): $out"
+
+echo "-- integrity: a name with a newline cannot hide (Mythos review) --"
+nlname="$R/$K/lib/integrity.sh
+scan.sh"
+: > "$nlname"
+out="$(CMD=verify scan)"; rc=$?
+[ "$rc" -ne 0 ] && grep -q 'contains a newline' <<<"$out" && ok "integrity: a file whose name holds a newline (splitting into two listed paths) is EXTRA" \
+  || no "integrity: newline name passed (rc=$rc): $out"
+rm -f "$nlname"
 
 echo
 printf 'trust-gate: %d passed, %d failed\n' "$PASS" "$FAIL"

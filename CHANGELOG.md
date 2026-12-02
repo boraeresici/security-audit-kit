@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- Nothing extra: re-run `bash tools/security-audit-kit/install.sh` after upgrading, as always. A
+  repo with a venv inside a submodule, a `.yarnrc.yml` in a parent directory, or a checkov config
+  whose comments mention `external-checks-git` now sees that dimension refuse to run the tool and
+  say why; that is the fix below.
+
+### Security
+Found by an independent adversarial review (Claude Mythos, 2026-12-02). Each fix has a test that
+failed before it.
+- **A venv inside a submodule is not run (F58).** The "the branch's python is never run" check
+  asked `git ls-files`, which sees nothing inside a submodule. A branch that added a submodule
+  holding a venv, and committed `.venv` as a link into it, had its `bin/python` run by `py-deps`.
+  A venv inside the repo must now belong to the repo's own work tree. `.gitmodules` is a policy file.
+- **Quoted YAML keys no longer slip past the checkov and yarn guards (F59).** Both looked for a plain
+  key at a line start, so `"external-checks-git":`, `"plugins":` or a flow mapping passed: checkov
+  then imports Python from a remote repo, and yarn loads repo JavaScript. The setting is now refused
+  wherever it appears in the file, and yarn's rc files are read up to the repo root.
+- **Smaller:** a kit file whose name holds a newline can no longer hide from the integrity check;
+  `bootstrap.sh` refuses a destination that is, or contains, a link; `pkgcheck` passes a package
+  name to guarddog as written (a name like `*` no longer globs over the repo's files).
+
 ## [1.26.1] - 2026-12-02
 
 ### Upgrade notes

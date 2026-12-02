@@ -686,6 +686,16 @@ else
   [ -d "$TP/tools/security-audit-kit" ] && no "bootstrap: prefix refused but still vendored" || ok "bootstrap: --expect with a prefix is refused (exact match only)"
 fi
 rm -rf "$TP"
+# A destination reached through a link: bootstrap refuses before it removes or writes anything
+# (Mythos review: the removals and rsync --delete would act on the link's target).
+TL="$(mktemp -d)"; ( cd "$TL" && git init -q && mkdir -p outside/kit && : > outside/kit/keep && mkdir tools && ln -s ../outside/kit tools/security-audit-kit )
+if ( cd "$TL" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" ) >"$TL/out" 2>&1; then
+  no "bootstrap: vendored through a linked destination"
+else
+  [ -f "$TL/outside/kit/keep" ] && [ ! -e "$TL/outside/kit/scan.sh" ] && grep -q 'symbolic link' "$TL/out" \
+    && ok "bootstrap: a destination that is a link is refused, nothing written through it" || no "bootstrap: link dest: $(tail -3 "$TL/out")"
+fi
+rm -rf "$TL"
 # correct --expect -> succeeds + vendors
 T2="$(mktemp -d)"; ( cd "$T2" && git init -q )
 if ( cd "$T2" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" ) >/dev/null 2>&1; then
