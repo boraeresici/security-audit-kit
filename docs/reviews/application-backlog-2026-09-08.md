@@ -1694,7 +1694,7 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F51 — zizmor verdict under SARIF
 
-**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. Verified with the real zizmor 1.26.1: a planted workflow gave `pass` / `allow` under `SARIF=1` before, and `findings` / `block` after.
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (PR #83), released in v1.26.1 (2026-12-02), with a test that failed before the fix. Verified with the real zizmor 1.26.1: a planted workflow gave `pass` / `allow` under `SARIF=1` before, and `findings` / `block` after.
 
 **Record — 2026-12-01 (Fable's independent project review; reproduced there, code path confirmed by the author):** with `SARIF=1`, `scan_zizmor` runs `zizmor --format sarif` and maps the exit code (`scan.sh`, the `case "$rc"` after the zizmor call). In SARIF format the pinned zizmor 1.26.1 exits 0 even with findings, so the dimension says `pass` / `allow` while `zizmor.sarif` holds results. Every `SARIF=1` run is affected: `scan.sh ui`, the Herdr panel, self-audit, and any repo with `SARIF=1` in its config. This is the only hard dimension known to lie.
 
@@ -1706,7 +1706,7 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F52 — Config trust: `BASE_REF` and `ZIZMOR_ARGS`
 
-**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. A config `BASE_REF` now steers `changed` only. `ZIZMOR_ARGS` from the config accepts only the tuning flags. `nosem`, `tfsec:ignore` and `zizmor.yml` were added to the policy patterns.
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (PR #83), released in v1.26.1 (2026-12-02), with a test that failed before the fix. A config `BASE_REF` now steers `changed` only. `ZIZMOR_ARGS` from the config accepts only the tuning flags. `nosem`, `tfsec:ignore` and `zizmor.yml` were added to the policy patterns.
 
 **Record — 2026-12-01 (Fable's review; both reproduced there):**
 
@@ -1722,7 +1722,7 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F53 — Hook wrapper and a non-executable or missing hook
 
-**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. Verified end to end: with `chmod -x` on both hooks, a secret committed before the fix and is blocked after it.
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (PR #83), released in v1.26.1 (2026-12-02), with a test that failed before the fix. Verified end to end: with `chmod -x` on both hooks, a secret committed before the fix and is blocked after it.
 
 **Record — 2026-12-01 (Fable's review; reproduced there, guard confirmed by the author in `install.sh`'s generated wrapper):** the wrapper runs integrity and the hook only `if [ -x "$kit" ]`, and `lib/integrity.sh` hashes content, not modes. A branch that commits `chmod -x` on both hooks disables the gate for everyone who checks it out. A secret then commits with only a "check did not run" line. A deleted hook takes the same path. This bypass travels with the branch, which the threat model says cannot happen.
 
@@ -1734,7 +1734,7 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F54 — Agent hook isolation and integrity
 
-**Status — 2026-12-01:** split in two. **F54a, `-I` everywhere:** implemented on `fix/gate-honesty`, with an e2e check against any new inline `python3` without `-I`. **F54b, integrity before the agent hooks:** open. The hook command in `.claude/settings.json` points into the tree, so the check has to run from somewhere a branch cannot change: a wrapper in the git dir, reachable from a shared settings file and from linked worktrees, with a migration of installed entries. That is a design change; it gets an independent review before it is built. The threat model names the gap meanwhile.
+**Status — 2026-12-01:** split in two. **F54a, `-I` everywhere:** implemented on `fix/gate-honesty` and released in v1.26.1, with an e2e check against any new inline `python3` without `-I`. **F54b, integrity before the agent hooks:** open. The hook command in `.claude/settings.json` points into the tree, so the check has to run from somewhere a branch cannot change: a wrapper in the git dir, reachable from a shared settings file and from linked worktrees, with a migration of installed entries. That is a design change; it gets an independent review before it is built. The threat model names the gap meanwhile.
 
 **Record — 2026-12-01 (Fable's review; the `json.py` case reproduced there):** `hooks/post-edit-check.sh` uses `python3 -c` and `scan.sh` uses `python3 -` in the edit path, all without `-I`, and so does `herdr/tui-plugin/sak`. A repo-root `json.py` was executed by the edit hook on one agent edit. Both agent hooks also run from the tree with no integrity check. A branch that edits `hooks/pre-tool-install.sh` therefore runs its version on the next agent Bash call. The threat model says helpers run with `-I`.
 
@@ -1746,7 +1746,7 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F55 — guarddog not-checked status
 
-**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. One change from the card: when rules fired, the status stays `findings` (with the unchecked packages in the reason). `indeterminate` makes evidence drop the dimension's rows as not current, which would have lost real findings. With nothing fired, the status is `indeterminate`.
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (PR #83), released in v1.26.1 (2026-12-02), with a test that failed before the fix. One change from the card: when rules fired, the status stays `findings` (with the unchecked packages in the reason). `indeterminate` makes evidence drop the dimension's rows as not current, which would have lost real findings. With nothing fired, the status is `indeterminate`.
 
 **Record — 2026-12-01 (Fable's review; reproduced there):** `guarddog_gate` (`lib/native.py`) discards the "not checked" warnings, and `scan.sh` handles only exits 1 and 4. A package that failed to download counts as a pass; the log even says "1 of 2 package(s) checked". An unreadable record (exit 2) also counts as a pass. `pkgcheck` treats the same case as INDETERMINATE.
 
@@ -1758,7 +1758,7 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F56 — `iac` across several terraform roots
 
-**Status — 2026-12-01:** implemented on `fix/gate-honesty` (unreleased), with a test that failed before the fix. Done by scanning, not by naming: one checkov run per root, because checkov 3.3.1 given several `--directory` flags rescans the earlier ones in each later report (16 → 32 → 48 for 16 + 8 + 8). Verified on three roots, one with a space in its name: 32 failed checks, against 16 before.
+**Status — 2026-12-01:** implemented on `fix/gate-honesty` (PR #83), released in v1.26.1 (2026-12-02), with a test that failed before the fix. Done by scanning, not by naming: one checkov run per root, because checkov 3.3.1 given several `--directory` flags rescans the earlier ones in each later report (16 → 32 → 48 for 16 + 8 + 8). Verified on three roots, one with a space in its name: 32 failed checks, against 16 before.
 
 **Record — 2026-12-01 (Fable's review; read from code, not reproduced):** `scan_iac` scans the directory of the first `.tf` file found. A repo with `infra/a` and `infra/b` gets one of them scanned and a `pass`. The config example documents the rule, but the status carries no note.
 
