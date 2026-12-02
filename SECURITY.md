@@ -89,9 +89,14 @@ Please report security issues **privately**, not in a public issue:
 - Open a [private GitHub security advisory](https://github.com/boraeresici/security-audit-kit/security/advisories/new), or
 - email **eresicibora@gmail.com**.
 
-Include the affected version/SHA, reproduction steps, and impact. We aim to acknowledge within a
-reasonable time and will credit reporters who wish to be credited.
+Include the affected version/SHA, reproduction steps, and impact. What to expect:
+
+- an acknowledgement **within 7 days**;
+- a fix, or a coordinated disclosure date agreed with you, **within 90 days**;
+- credit in the advisory and the CHANGELOG, if you want it.
 
 ## Supported versions
 Only the **latest release** receives fixes. Pin a release tag and update to the newest one to
-stay current (`bootstrap.sh --check` tells you when a newer tag exists).
+stay current (`bootstrap.sh --check` tells you when a newer tag exists). The plugin and Herdr
+installs follow the **`stable`** branch, which moves only to release tags, so they receive the
+same fixes when a release ships.
