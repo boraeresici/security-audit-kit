@@ -1,0 +1,17 @@
+# F44: keep the pinned GitHub Actions current. Dependabot updates the SHA pins and their
+# "# vX" comments in one grouped PR a week. Scanner versions are not watched here: they follow
+# the kit's own pin process (R11), and CI's pytest is hash-pinned in .github/pytest-ci.pins.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A new release waits a week before it is proposed: time for a compromised version to be noticed.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
