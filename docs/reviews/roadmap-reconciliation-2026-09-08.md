@@ -5,6 +5,13 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-02 — v1.26.1 released (F51–F56); Homebrew tap live
+
+- **v1.26.1** is a PATCH release with the gate-honesty fixes from PR #83 (F51–F56, F54a). It was cut on `40fecb6` after `v1.26.1-rc.1`. `stable` moved to it; `release` stays at v1.22.1 during the directory review.
+- **Dogfood** (with Docker): `tms`, `tms-security-audit-kit` (upgrading from v1.20.0), `buzz-hermes-stack` and a fresh install. All `ok`, with no error dimensions.
+- **Homebrew (R22):** the tap `boraeresici/homebrew-tap` carries the formula (v1.26.0 on 2026-12-01, v1.26.1 now). Both were checked with a real `brew install`, `brew test` and `brew audit --strict`. On v1.26.0, `init`, `check` and `scan fast` were also run in a throwaway repo. The landing page shows the Homebrew line (PR #84).
+- **Still open:** F54b and F57. R07a: the formula still points at GitHub's generated archive.
+
 ## 2026-12-01 — Cross-model check, external-repo proposals, and an independent project review (Fable)
 
 - **Cross-model matrix** (`promptfooconfig.xcheck.yaml`): Claude Opus 5.5, Claude Fable 5.2, and three models through OpenRouter (DeepSeek V4 Pro, GLM-5.3, Kimi K3.1 Pro). Held-out over three runs:
