@@ -1752,6 +1752,28 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 **Status — 2026-12-01:** split in two. **F54a, `-I` everywhere:** implemented on `fix/gate-honesty` and released in v1.26.1, with an e2e check against any new inline `python3` without `-I`. **F54b, integrity before the agent hooks:** open. The hook command in `.claude/settings.json` points into the tree, so the check has to run from somewhere a branch cannot change: a wrapper in the git dir, reachable from a shared settings file and from linked worktrees, with a migration of installed entries. That is a design change; it gets an independent review before it is built. The threat model names the gap meanwhile.
 
+**F54b — 2026-12-02, built on `fix/f54b-agent-hook-integrity` (unreleased):**
+- **Design review (Fable, before any code).** The first proposal (a git-dir wrapper that checks integrity, then runs the tree's hook) was prototyped and broken twice:
+  - H1: `post-edit-check.sh` chose the kit from the edited file's path, so an edit in a linked worktree ran that worktree's edited `scan.sh`;
+  - H2: the block message told the agent to re-run `install.sh`, which re-anchors a self-consistent planted kit.
+  - Also found: the wrapper wiped by `install.sh` re-runs, none under `--skills-only`, an entry left by uninstall without a record, `GIT_DIR` breaking the command, fail-open clones.
+- **What was built:**
+  - `hooks/agent-hook.sh` (dispatcher), the two hook scripts, `integrity.sh` and `lib/agent_settings.py` are copied into `.git/security-audit-agent/`; the settings entry runs that copy, which checks the kit against `kit_anchor` first.
+  - The entries go into `.claude/settings.local.json` by default (user decision 2026-12-02: one more flag for each teammate, and the hook command leaves the branch's reach); `--shared-agent-hooks` keeps the team file.
+  - The agent is told to stop and tell the user; no hook message offers it a way to accept the change. A Bash call naming `install.sh`/`bootstrap.sh` is blocked while the kit differs (a speed bump keyed on the command text).
+  - A `.claude` dir or settings file that is a link is never written through; a rewritten settings file keeps its mode.
+  - The edit check runs only the verified kit; another worktree's file is said not checked.
+  - Guided setup (user request: the user may not know when it is needed): `install.sh` asks once in a terminal when it sees Claude Code; post-checkout wires a new worktree and repairs a dropped entry; an old tree-path entry is migrated automatically and the user is told to commit the removal; `scan.sh doctor` flags old entries and a clone without the dispatcher.
+  - The anchor is recorded outside the hooks section (also under `--skills-only`); uninstall removes every form of the entry, record or not; other chained git hook names no longer run a kit `hooks/<name>` from the tree.
+- **Code review (Fable, after the build).** The core held: an edited hook or `scan.sh` is not run, with or without a regenerated CHECKSUMS. Changed after it:
+  - a "no terminal, no accept" rule in `install.sh` was removed. It lived in the file it guarded (a planted kit rewrites it), had four bypasses with the honest file (a pseudo-terminal, uninstall then install, a broken manifest first, an edit-hook-only install), and broke non-terminal upgrades from older `bootstrap.sh`;
+  - the git hook's block message no longer tells an agent how to accept the change;
+  - a branch-committed `.claude` link redirected the repair's write and hid its warning: links are now refused;
+  - the keyword list matched the whole payload and blocked `git diff -- tools/security-audit-kit`: it reads the command only, without `security-audit`;
+  - smaller: settings files became 0600, shared mode wrote into every worktree and left `{}` files, no way back to local, a wrong `--skills-only` message, uninstall noise.
+- **Tests:** cases in `tests/trust-gate.sh` (the reproduction: an edited `pre-tool-install.sh` and `scan.sh` are not run), e2e updated for `settings.local.json`.
+- **Open, in the threat model:** a branch can still change a settings file (a committed `settings.local.json` replaces the local one on checkout; post-checkout warns), including an `env` block that sets `SKIP_SECURITY`; a clone without `install.sh` fails open with a visible message; accepting a kit is running its own `install.sh`, and the keyword block is only a speed bump.
+
 **Record — 2026-12-01 (Fable's review; the `json.py` case reproduced there):** `hooks/post-edit-check.sh` uses `python3 -c` and `scan.sh` uses `python3 -` in the edit path, all without `-I`, and so does `herdr/tui-plugin/sak`. A repo-root `json.py` was executed by the edit hook on one agent edit. Both agent hooks also run from the tree with no integrity check. A branch that edits `hooks/pre-tool-install.sh` therefore runs its version on the next agent Bash call. The threat model says helpers run with `-I`.
 
 **Acceptance criteria:**

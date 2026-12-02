@@ -27,14 +27,20 @@ have(){ command -v "$1" >/dev/null 2>&1; }
 # --skills-only: install skills/config but DON'T touch git hooks (for teams driving the
 # triggers via the pre-commit framework, which would clash with core.hooksPath).
 SKILLS_ONLY=0
-# --with-agent-hook: also wire the PreToolUse package check into .claude/settings.json. OPT-IN by
-# design — it runs on every Bash tool call the agent makes, and silently editing a consumer's
-# agent settings is not something an installer should do on its own.
+# --with-agent-hook: also wire the PreToolUse package check for Claude Code. OPT-IN by design: it
+# runs on every Bash tool call the agent makes. In a terminal, install.sh asks once instead.
 AGENT_HOOK=0
 # --with-edit-hook: also wire the PostToolUse edit check (hooks/post-edit-check.sh: one advisory
-# semgrep pass on the file the agent just edited; never blocks) into .claude/settings.json. OPT-IN
-# for the same reason. It shipped in the plugin in 1.22.0; the plugin is skills only since 1.22.1.
+# semgrep pass on the file the agent just edited; never blocks). OPT-IN for the same reason.
 EDIT_HOOK=0
+# Where the agent hooks go (F54b): .claude/settings.local.json, this clone only, never committed,
+# by default. --shared-agent-hooks writes them into .claude/settings.json for the whole team; a
+# branch can then change that entry. Either way the entry runs the dispatcher in the git dir
+# (.git/security-audit-agent/agent-hook.sh), which checks the kit's integrity first.
+# --local-agent-hooks moves them back; --no-agent-hooks takes both out. The choice is remembered.
+SHARED_AGENT_HOOKS=0
+LOCAL_AGENT_HOOKS=0
+NO_AGENT_HOOKS=0
 UNINSTALL=0
 # --no-skills: hooks + config only. For a repo whose skills come from the Claude Code plugin
 # (security-audit-kit@security-audit-kit): copying them too would load each skill twice.
@@ -55,8 +61,11 @@ for arg in "$@"; do
     --with-skills)     WITH_SKILLS=1 ;;
     --local)           LOCAL=1 ;;
     --shared)          SHARED=1 ;;
+    --shared-agent-hooks) SHARED_AGENT_HOOKS=1 ;;
+    --no-agent-hooks)  NO_AGENT_HOOKS=1 ;;
+    --local-agent-hooks) LOCAL_AGENT_HOOKS=1 ;;
     "") ;;
-    *) echo "unknown option: $arg (usage: install.sh [--skills-only | --no-skills | --with-skills] [--with-agent-hook] [--with-edit-hook] [--local | --shared] | --uninstall)"; exit 2 ;;
+    *) echo "unknown option: $arg (usage: install.sh [--skills-only | --no-skills | --with-skills] [--with-agent-hook] [--with-edit-hook] [--shared-agent-hooks | --local-agent-hooks | --no-agent-hooks] [--local | --shared] | --uninstall)"; exit 2 ;;
   esac
 done
 
@@ -68,43 +77,16 @@ KIT_HOOKS="$KIT_REL/hooks"
 SKILLS="sec-triage sec-sast-deep sec-ai-review sec-threat-model sec-audit"
 state_get(){ [ -f "$STATE" ] || return 0; sed -n "s/^$1=//p" "$STATE" | tail -1; }   # no record = empty, never a failure (set -e)
 state_set(){ local tmp; tmp="$(mktemp)"; { [ -f "$STATE" ] && grep -v "^$1=" "$STATE"; printf '%s=%s\n' "$1" "$2"; } > "$tmp"; mv -f "$tmp" "$STATE"; }
-# Add or remove one command hook in the project's .claude/settings.json: <add|remove> <event>
-# <matcher> <command> <timeout>. Idempotent; an invalid settings.json is refused, never rewritten.
-# (The PreToolUse package check keeps its own block below; this one serves the edit check.)
-settings_hook(){
-  SETTINGS="$ROOT/.claude/settings.json" ACTION="$1" EVENT="$2" MATCHER="$3" HOOKCMD="$4" TIMEOUT="$5" python3 -I - <<'PYEOF3'
-import json, os, pathlib
-path = pathlib.Path(os.environ["SETTINGS"]); cmd = os.environ["HOOKCMD"]
-event, matcher, action = os.environ["EVENT"], os.environ["MATCHER"], os.environ["ACTION"]
-doc = {}
-if path.exists():
-    try:
-        doc = json.loads(path.read_text() or "{}")
-    except ValueError:
-        raise SystemExit("settings.json is not valid JSON — refusing to rewrite it")
-groups = doc.setdefault("hooks", {}).setdefault(event, [])
-if action == "add":
-    entry = {"type": "command", "command": cmd, "timeout": int(os.environ["TIMEOUT"])}
-    for g in groups:
-        if g.get("matcher") == matcher:
-            if any(h.get("command") == cmd for h in g.setdefault("hooks", [])):
-                raise SystemExit(0)            # already wired
-            g["hooks"].append(entry)
-            break
-    else:
-        groups.append({"matcher": matcher, "hooks": [entry]})
-else:
-    for g in groups:
-        g["hooks"] = [h for h in g.get("hooks", []) if h.get("command") != cmd]
-    groups[:] = [g for g in groups if g.get("hooks")]
-    if not groups:
-        doc["hooks"].pop(event, None)
-    if not doc["hooks"]:
-        doc.pop("hooks")
-path.parent.mkdir(parents=True, exist_ok=True)
-path.write_text(json.dumps(doc, indent=2) + "\n")
-PYEOF3
-}
+AGENT_DIR="$GITDIR/security-audit-agent"
+# The kit's agent settings files are edited by lib/agent_settings.py (one implementation, also used
+# from the git dir by the post-checkout repair). An invalid settings file is refused, never rewritten.
+settings_py(){ python3 -I "$KIT/lib/agent_settings.py" "$@"; }
+agent_cmd(){ bash "$KIT/hooks/agent-hook.sh" cmd "$1"; }
+worktree_tops(){ git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p'; }
+# The four commands the kit ever wrote: the dispatcher (F54b) and the tree paths before it.
+all_agent_cmds(){ local c; for c in pre-tool post-edit legacy-pre-tool legacy-post-edit; do agent_cmd "$c"; printf '\n'; done; }
+# .claude/settings.local.json must stay out of git; Claude Code normally ignores it already.
+EXCL_MARK="# security-audit-kit: agent hooks stay local (install.sh --uninstall removes these two lines)"
 state_del(){ [ -f "$STATE" ] || return 0; local tmp; tmp="$(mktemp)"; grep -v "^$1=" "$STATE" > "$tmp" || true; mv -f "$tmp" "$STATE"; }
 fsum(){ cksum < "$1" | awk '{print $1"-"$2}'; }
 kit_sha256(){
@@ -192,12 +174,52 @@ local_paths(){
   for s in $SKILLS; do kit_copy "$s" && printf '/.claude/skills/%s/\n' "$s"; done
   printf '%s\n' /.security-audit.conf /.security-exclusions.md /docs/security/scan-findings/ /docs/security/decisions.json
   if { [ "$(state_get agent_hook)" = 1 ] || [ "$(state_get edit_hook)" = 1 ]; } \
+     && [ "$(state_get agent_hooks_file)" = shared ] \
      && ! git -C "$ROOT" ls-files --error-unmatch .claude/settings.json >/dev/null 2>&1; then
     printf '/.claude/settings.json\n'
   fi
 }
-HOOK_CMD="bash \"\$CLAUDE_PROJECT_DIR/$KIT_REL/hooks/pre-tool-install.sh\""
-EDIT_HOOK_CMD="bash \"\$CLAUDE_PROJECT_DIR/$KIT_REL/hooks/post-edit-check.sh\""
+
+# excl_local <add|remove>: the two marked lines in .git/info/exclude for settings.local.json.
+excl_local(){
+  local f="$GITDIR/info/exclude" tmp
+  if [ "$1" = add ]; then
+    grep -qxF "$EXCL_MARK" "$f" 2>/dev/null && return 0
+    mkdir -p "$GITDIR/info"
+    local nl=""; [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && nl=1
+    { [ -n "$nl" ] && echo; printf '%s\n/.claude/settings.local.json\n' "$EXCL_MARK"; } >> "$f"
+  else
+    [ -f "$f" ] && grep -qxF "$EXCL_MARK" "$f" || return 0
+    tmp="$(mktemp)"
+    awk -v m="$EXCL_MARK" '$0==m {skip=1; next} skip && $0=="/.claude/settings.local.json" {skip=0; next} {skip=0; print}' "$f" > "$tmp" && mv -f "$tmp" "$f"
+  fi
+}
+# Take every form of the kit's agent entries out of both settings files of every worktree, whatever
+# the install record says (a clone with no record can still hold a shared entry). Says what it did.
+agent_remove_all(){
+  local t f cmds=() c
+  have python3 || { miss "python3 MISSING -> the agent entries in .claude/settings*.json were not removed"; return 0; }
+  while IFS= read -r c; do [ -n "$c" ] && cmds+=("$c"); done < <(all_agent_cmds)
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    for f in "$t/.claude/settings.local.json" "$t/.claude/settings.json"; do
+      [ -f "$f" ] || continue
+      local before after
+      before="$(cksum < "$f")"
+      if [ "${f##*/}" = settings.local.json ]; then settings_py remove "$f" --delete-if-empty "${cmds[@]}"
+      else settings_py remove "$f" "${cmds[@]}"; fi || { miss "${f#"$ROOT"/} left as is (not valid JSON?)"; continue; }
+      after="$(cksum 2>/dev/null < "$f" || echo gone)"
+      [ "$before" != "$after" ] && ok "removed the kit's agent hooks from ${f#"$ROOT"/}"
+      if [ "${f##*/}" = settings.json ] && [ "$before" != "$after" ] \
+         && git -C "$t" ls-files --error-unmatch .claude/settings.json >/dev/null 2>&1; then
+        miss "  .claude/settings.json is committed: commit this change so teammates lose the old entry too"
+      fi
+    done
+  done < <(worktree_tops)
+  rm -rf "$AGENT_DIR"
+  excl_local remove
+  state_del agent_hook; state_del edit_hook; state_del agent_hooks_file
+}
 
 # Remove only what install added, as recorded; keep the team's config and anything edited since.
 uninstall(){
@@ -209,6 +231,7 @@ uninstall(){
     cur="$(git config --get core.hooksPath 2>/dev/null || true)"
     local kits=0
     for s in $SKILLS; do kit_copy "$s" && kits=1; done
+    agent_remove_all   # an entry can be there without a record: a shared settings.json (Fable M4)
     if [ "$cur" != "$KIT_HOOKS" ] && [ "$kits" = 0 ]; then
       ok "nothing to undo (no install record in .git, no kit hooks or unedited kit skills)"; return 0
     fi
@@ -233,25 +256,8 @@ uninstall(){
       miss "kept .claude/skills/$s/SKILL.md — it was edited after install (delete it yourself if you want)"
     fi
   done
+  agent_remove_all
   rmdir "$ROOT/.claude/skills" "$ROOT/.claude" 2>/dev/null || true
-  if [ "$(state_get agent_hook)" = 1 ] && [ -f "$ROOT/.claude/settings.json" ] && have python3; then
-    SETTINGS="$ROOT/.claude/settings.json" HOOKCMD="$HOOK_CMD" python3 -I - <<'PYEOF2' && ok "removed the agent hook from .claude/settings.json" || miss ".claude/settings.json left as is (not valid JSON?)"
-import json, os, pathlib
-path = pathlib.Path(os.environ["SETTINGS"]); cmd = os.environ["HOOKCMD"]
-doc = json.loads(path.read_text() or "{}")
-pre = doc.get("hooks", {}).get("PreToolUse", [])
-for m in pre:
-    m["hooks"] = [h for h in m.get("hooks", []) if h.get("command") != cmd]
-pre[:] = [m for m in pre if m.get("hooks")]
-if not pre: doc.get("hooks", {}).pop("PreToolUse", None)
-if "hooks" in doc and not doc["hooks"]: doc.pop("hooks")
-path.write_text(json.dumps(doc, indent=2) + "\n")
-PYEOF2
-  fi
-  if [ "$(state_get edit_hook)" = 1 ] && [ -f "$ROOT/.claude/settings.json" ] && have python3; then
-    settings_hook remove PostToolUse "Edit|Write" "$EDIT_HOOK_CMD" 60 \
-      && ok "removed the edit check from .claude/settings.json" || miss ".claude/settings.json left as is (not valid JSON?)"
-  fi
   if [ "$(state_get local)" = 1 ] && have python3; then
     local_block remove >/dev/null && ok "removed the --local block from .git/info/exclude"
   fi
@@ -264,6 +270,62 @@ echo "== prerequisite check (a missing one only skips that dimension; install st
 have docker && ok "docker (gitleaks/trivy/syft)" || miss "docker MISSING -> secret/container/sbom skipped"
 { have uvx || have pipx; } && ok "uvx/pipx (semgrep/checkov/pip-audit)" || miss "uvx/pipx MISSING -> sast/iac/py-deps skipped"
 { have pnpm || have yarn || have npm; } && ok "js package manager (js-deps)" || miss "js package manager MISSING -> js-deps skipped"
+
+echo "== kit integrity record =="
+# The trust anchor: the manifest of the kit you are installing now (you vetted it: --expect, review).
+# A later edit of the vendored kit, with or without a regenerated CHECKSUMS, no longer matches it.
+# Recorded whatever else is installed: the git hooks and the agent hooks both check against it.
+old_anchor="$(state_get kit_anchor)"
+if ia="$(bash "$KIT/lib/integrity.sh" "$KIT" 2>&1)"; then
+  new_anchor="$(kit_sha256 "$KIT/CHECKSUMS")"
+  # Running install.sh is how a person accepts a changed kit, and this file is the kit's own: a check
+  # here could not stop a kit that rewrote it (Fable review, F54b). What protects the agent case is
+  # that no hook offers this step to an agent, and that the agent hook blocks a call to it while the
+  # kit differs. Saying that the record moved keeps it visible.
+  [ -n "$old_anchor" ] && [ "$old_anchor" != "$new_anchor" ] \
+    && miss "the vendored kit differs from the one installed here before: its new manifest is recorded now (you accept it by running install.sh)"
+  state_set kit_anchor "$new_anchor"
+  ok "kit integrity recorded (sha256 of CHECKSUMS, in .git) — the hooks refuse a kit that differs"
+else
+  miss "the vendored kit does not match its own CHECKSUMS — no integrity record written; the hooks will refuse to run it:"
+  printf '%s\n' "$ia" | sed 's/^/      /'
+  state_del kit_anchor
+fi
+
+# ---- agent checks: decided here, because the post-checkout wrapper below depends on it ---------
+# Remembered from an earlier install; an entry the kit wrote before (the tree path in settings.json,
+# shared by a teammate) counts as the choice too, so the move to the git-dir dispatcher needs nobody
+# to know about it. In a terminal, with signs of Claude Code, the question is asked once.
+if [ "$NO_AGENT_HOOKS" = 1 ]; then AGENT_HOOK=0; EDIT_HOOK=0
+else
+  [ "$(state_get agent_hook)" = 1 ] && AGENT_HOOK=1
+  [ "$(state_get edit_hook)" = 1 ] && EDIT_HOOK=1
+  [ "$SHARED_AGENT_HOOKS" = 1 ] && state_set agent_hooks_file shared
+  [ "$LOCAL_AGENT_HOOKS" = 1 ] && state_del agent_hooks_file
+  if have python3; then
+    for f in "$ROOT/.claude/settings.json" "$ROOT/.claude/settings.local.json"; do
+      [ -f "$f" ] || continue
+      # shellcheck disable=SC2016  # the literal text of the entry, "$h" included
+      found="$(settings_py find "$f" "$KIT_REL/hooks/pre-tool-install.sh" 2>/dev/null; settings_py find "$f" 'bash "$h" pre-tool' 2>/dev/null)"
+      [ -n "$found" ] && AGENT_HOOK=1
+      # shellcheck disable=SC2016
+      found="$(settings_py find "$f" "$KIT_REL/hooks/post-edit-check.sh" 2>/dev/null; settings_py find "$f" 'bash "$h" post-edit' 2>/dev/null)"
+      [ -n "$found" ] && EDIT_HOOK=1
+    done
+  fi
+  if [ "$AGENT_HOOK" = 0 ] && [ "$EDIT_HOOK" = 0 ] && [ -z "$(state_get agent_hooks_asked)" ] \
+     && [ -t 0 ] && [ -t 1 ] && { [ -d "$ROOT/.claude" ] || have claude; }; then
+    echo "== agent checks (Claude Code) =="
+    echo "  This repo looks like it is used with Claude Code. The kit can also check, in this clone only:"
+    echo "    - a package before the agent installs it (npm i, pip install, ...): blocks a flagged one;"
+    echo "    - each file right after the agent edits it: one semgrep pass, advisory, never blocks."
+    printf '  Set them up? [Y/n] '
+    read -r answer || answer=n
+    case "$answer" in n|N|no|No) miss "not set up. Later: bash $KIT_REL/install.sh --with-agent-hook --with-edit-hook" ;;
+      *) AGENT_HOOK=1; EDIT_HOOK=1 ;; esac
+    state_set agent_hooks_asked 1
+  fi
+fi
 
 echo "== hooks =="
 chmod +x "$KIT/scan.sh" "$KIT/hooks/pre-commit" "$KIT/hooks/pre-push"
@@ -300,11 +362,19 @@ chain_wrapper(){
       printf '  if ! out="$(bash "$gd/security-audit-hooks/integrity.sh" "$top/%s" "$anchor" 2>&1)"; then\n' "$KIT_REL"
       printf '    echo "security-audit-kit: BLOCKED - the vendored kit is not the one installed here, so it was NOT run:" >&2\n'
       printf '    printf "%%s\\n" "$out" | sed "s/^/  /" >&2\n'
-      printf '    echo "  A kit update you reviewed? Accept it: bash %s/install.sh  ·  Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n' "$KIT_REL"
+      printf '    echo "  An agent stops here and tells the user. A person who reviewed the change (git diff -- %s)" >&2\n' "$KIT_REL"
+      printf '    echo "  decides; re-running install.sh in a terminal records it. Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n'
       printf '    exit 1\n  fi\nfi\n' ;;
     esac
-    # The kit's gate hooks run through bash whenever the kit is present (F53); other hooks as before.
-    local runkit='[ -x "$kit" ] && { "$kit" "$@"'
+    # The kit's gate hooks run through bash whenever the kit is present (F53). Other hook names run
+    # no file of the kit's tree: before F54b a branch could add hooks/<name> there and have it run
+    # unchecked by a chained hook of this repo (post-merge, say). post-checkout runs the agent repair
+    # from the git dir: a new worktree, or a checkout that lost the entry, gets it back.
+    local runkit='{ :'
+    if [ "$name" = post-checkout ]; then
+      printf 'gd="$(git rev-parse --git-common-dir)"; case "$gd" in /*) ;; *) gd="$top/$gd" ;; esac\n'
+      printf '[ -f "$gd/security-audit-agent/agent-hook.sh" ] && bash "$gd/security-audit-agent/agent-hook.sh" repair </dev/null || true\n'
+    fi
     case "$name" in pre-commit|pre-push)
       printf 'if [ -d "$kd" ] && [ "${SKIP_SECURITY:-0}" != 1 ] && [ ! -f "$kit" ]; then\n'
       printf '  echo "security-audit-kit: BLOCKED - the kit is here but its %s hook is missing, so the check cannot run." >&2\n' "$name"
@@ -348,18 +418,9 @@ else
   # Only pre-commit and pre-push are generated, plus this repo's own hooks, chained.
   rm -rf "$CHAIN_DIR"; mkdir -p "$CHAIN_DIR"
   cp "$KIT/lib/integrity.sh" "$CHAIN_DIR/integrity.sh" && chmod +x "$CHAIN_DIR/integrity.sh"
-  # The trust anchor: the manifest of the kit you are installing now (you vetted it: --expect, review).
-  # A later edit of the vendored kit, with or without a regenerated CHECKSUMS, no longer matches it.
-  if ia="$(bash "$CHAIN_DIR/integrity.sh" "$KIT" 2>&1)"; then
-    state_set kit_anchor "$(kit_sha256 "$KIT/CHECKSUMS")"
-    ok "kit integrity recorded (sha256 of CHECKSUMS, in .git) — the hooks refuse a kit that differs"
-  else
-    miss "the vendored kit does not match its own CHECKSUMS — no integrity record written; the hooks will refuse to run it:"
-    printf '%s\n' "$ia" | sed 's/^/      /'
-    state_del kit_anchor
-  fi
-  # shellcheck disable=SC2086  # $own: hook names (no spaces), one per word
-  names="$(printf '%s\n' pre-commit pre-push $own | sort -u | tr '\n' ' ')"
+  agent_names=""; { [ "$AGENT_HOOK" = 1 ] || [ "$EDIT_HOOK" = 1 ]; } && agent_names="post-checkout"
+  # shellcheck disable=SC2086  # $own, $agent_names: hook names (no spaces), one per word
+  names="$(printf '%s\n' pre-commit pre-push $agent_names $own | sort -u | tr '\n' ' ')"
   for n in $names; do chain_wrapper "$n" "$prev"; done
   git config core.hooksPath "$CHAIN_DIR"
   ok "core.hooksPath -> .git/security-audit-hooks (pre-commit=staged+deps, pre-push=all; integrity first)"
@@ -449,65 +510,77 @@ else
   mkdir -p "$ROOT/docs/security/scan-findings" 2>/dev/null || true
 fi
 
-echo "== agent hook (pre-install package check) =="
-if [ "$AGENT_HOOK" = "1" ]; then
-  chmod +x "$KIT/hooks/pre-tool-install.sh"
-  if have python3; then
-    # `set -e` would abort the installer on a non-zero python exit, so branch on it directly.
-    if SETTINGS="$ROOT/.claude/settings.json" HOOKCMD="$HOOK_CMD" python3 -I - <<'PYEOF'
-import json, os, pathlib
-path = pathlib.Path(os.environ["SETTINGS"])
-cmd = os.environ["HOOKCMD"]
-doc = {}
-if path.exists():
-    try:
-        doc = json.loads(path.read_text() or "{}")
-    except ValueError:
-        raise SystemExit("settings.json is not valid JSON — refusing to rewrite it")
-hooks = doc.setdefault("hooks", {}).setdefault("PreToolUse", [])
-entry = {"type": "command", "command": cmd, "timeout": 120}
-for matcher in hooks:
-    if matcher.get("matcher") == "Bash":
-        inner = matcher.setdefault("hooks", [])
-        if any(h.get("command") == cmd for h in inner):
-            raise SystemExit(0)          # already wired: idempotent, nothing to do
-        inner.append(entry)
-        break
-else:
-    hooks.append({"matcher": "Bash", "hooks": [entry]})
-path.parent.mkdir(parents=True, exist_ok=True)
-path.write_text(json.dumps(doc, indent=2) + "\n")
-PYEOF
-    then
-      state_set agent_hook 1
-      ok ".claude/settings.json -> PreToolUse(Bash) runs hooks/pre-tool-install.sh"
-    else
-      miss ".claude/settings.json NOT modified — add this hook by hand (see the kit's docs/usage.md, the agent hook)"
-    fi
+echo "== agent checks (Claude Code) =="
+if [ "$AGENT_HOOK" = 1 ] || [ "$EDIT_HOOK" = 1 ]; then
+  if ! have python3; then
+    miss "python3 MISSING -> the agent checks cannot be set up (they edit .claude/settings.local.json)"
   else
-    miss "python3 MISSING -> cannot edit .claude/settings.json; add the PreToolUse entry by hand"
+    if [ "$(state_get agent_hooks_file)" = shared ]; then target=.claude/settings.json; other=.claude/settings.local.json
+    else target=.claude/settings.local.json; other=.claude/settings.json; fi
+    # The dispatcher and everything it runs before the integrity check live in the git dir (F54b).
+    rm -rf "$AGENT_DIR"; mkdir -p "$AGENT_DIR"
+    cp "$KIT/hooks/agent-hook.sh" "$KIT/hooks/pre-tool-install.sh" "$KIT/hooks/post-edit-check.sh" \
+       "$KIT/lib/integrity.sh" "$KIT/lib/agent_settings.py" "$AGENT_DIR/"
+    [ -n "$(state_get kit_anchor)" ] || miss "no kit integrity record (see above): the agent checks will stop and say so until it is fixed"
+    pre_cmd="$(agent_cmd pre-tool)"; edit_cmd="$(agent_cmd post-edit)"
+    legacy_pre="$(agent_cmd legacy-pre-tool)"; legacy_edit="$(agent_cmd legacy-post-edit)"
+    wired=""
+    while IFS= read -r t; do
+      [ -n "$t" ] && [ -d "$t/$KIT_REL" ] || continue    # a worktree without the kit: post-checkout wires it
+      label="${t#"$ROOT"}"; label="${label:+worktree $t: }"
+      # A link (.claude or a settings file) is someone else's file, maybe outside the repo: not written.
+      if [ -L "$t/.claude" ] || [ -L "$t/.claude/settings.json" ] || [ -L "$t/.claude/settings.local.json" ]; then
+        miss "$label.claude or a settings file in it is a link -> not written; review it (a branch may have committed it)"
+        continue
+      fi
+      # The kit's old entries (tree paths) go from both files; this choice's entries leave the other file.
+      for f in "$t/.claude/settings.json" "$t/.claude/settings.local.json"; do
+        [ -f "$f" ] || continue
+        b="$(cksum < "$f")"
+        if [ "${f##*/}" = settings.local.json ]; then del=--delete-if-empty; else del=; fi
+        settings_py remove "$f" ${del:+"$del"} "$legacy_pre" "$legacy_edit" \
+          || { miss "$label${f#"$t"/} is not valid JSON -> left as is; fix it and re-run"; continue; }
+        if [ "$b" != "$(cksum 2>/dev/null < "$f" || echo gone)" ]; then
+          ok "$label${f#"$t"/}: the kit's old agent entry removed (it ran the tree's script with no check)"
+          [ "${f##*/}" = settings.json ] && git -C "$t" ls-files --error-unmatch .claude/settings.json >/dev/null 2>&1 \
+            && miss "  .claude/settings.json is committed: commit this change, so the old entry leaves the team's file too"
+        fi
+        if [ "$f" = "$t/$other" ] && [ -f "$f" ]; then
+          b="$(cksum < "$f")"
+          settings_py remove "$f" ${del:+"$del"} "$pre_cmd" "$edit_cmd" || true
+          [ "$b" != "$(cksum 2>/dev/null < "$f" || echo gone)" ] && ok "$label${f#"$t"/}: the kit's entries moved to $target"
+        fi
+      done
+      # The shared file is the team's, committed from one checkout: only this worktree writes it.
+      if [ "$target" = .claude/settings.json ] && [ "$t" != "$ROOT" ]; then continue; fi
+      if [ "$AGENT_HOOK" = 1 ]; then settings_py add "$t/$target" PreToolUse Bash "$pre_cmd" 120
+      else settings_py remove "$t/$target" "$pre_cmd"; fi || { miss "$label$target is not valid JSON -> not changed"; continue; }
+      if [ "$EDIT_HOOK" = 1 ]; then settings_py add "$t/$target" PostToolUse "Edit|Write" "$edit_cmd" 60
+      else settings_py remove "$t/$target" "$edit_cmd"; fi || { miss "$label$target is not valid JSON -> not changed"; continue; }
+      wired="$wired $t"
+    done < <(worktree_tops)
+    if [ "$target" = .claude/settings.local.json ] && ! git -C "$ROOT" check-ignore -q .claude/settings.local.json 2>/dev/null; then
+      excl_local add && ok ".claude/settings.local.json added to .git/info/exclude (it stays out of git)"
+    fi
+    if [ -n "$wired" ]; then
+      state_set agent_hook "$AGENT_HOOK"; state_set edit_hook "$EDIT_HOOK"
+      [ "$AGENT_HOOK" = 1 ] && ok "$target -> before an install command, the package is checked (blocks a flagged one)"
+      [ "$EDIT_HOOK" = 1 ] && ok "$target -> after each agent edit, one advisory semgrep pass on that file"
+      ok "  they run .git/security-audit-agent/agent-hook.sh, which first checks the kit against the install record"
+      if [ "$target" = .claude/settings.local.json ]; then
+        if [ "$SKILLS_ONLY" = 1 ]; then ok "  this clone only. --skills-only: no post-checkout hook, so a new worktree needs install.sh"
+        else ok "  this clone only; a new worktree gets them on checkout. Teammates: the same install.sh asks them"; fi
+      else
+        miss "  --shared-agent-hooks: commit .claude/settings.json; a branch can change that entry (docs/threat-model.md)"
+        echo "      back to this clone only: install.sh --local-agent-hooks"
+      fi
+      echo "      restart Claude Code (or open /hooks) to load them · remove: bash $KIT_REL/install.sh --no-agent-hooks"
+    fi
   fi
 else
-  miss "not wired (opt-in). Enable with: bash $KIT_REL/install.sh --with-agent-hook"
-  echo "      what it does: checks a package with guarddog BEFORE 'npm i'/'pip install' runs it"
-fi
-
-echo "== agent edit check (one advisory semgrep pass after each agent edit) =="
-if [ "$EDIT_HOOK" = "1" ]; then
-  chmod +x "$KIT/hooks/post-edit-check.sh"
-  if have python3; then
-    if settings_hook add PostToolUse "Edit|Write" "$EDIT_HOOK_CMD" 60; then
-      state_set edit_hook 1
-      ok ".claude/settings.json -> PostToolUse(Edit|Write) runs hooks/post-edit-check.sh"
-    else
-      miss ".claude/settings.json NOT modified — add this hook by hand (see the kit's docs/usage.md, the edit check)"
-    fi
-  else
-    miss "python3 MISSING -> cannot edit .claude/settings.json; add the PostToolUse entry by hand"
-  fi
-else
-  miss "not wired (opt-in). Enable with: bash $KIT_REL/install.sh --with-edit-hook"
-  echo "      what it does: after the agent edits a file, one semgrep pass on it; advisory, never blocks"
+  agent_remove_all
+  miss "not set up (opt-in). For Claude Code: bash $KIT_REL/install.sh --with-agent-hook --with-edit-hook"
+  echo "      package check before the agent installs anything; advisory check after each agent edit"
 fi
 
 if [ "$SHARED" = 1 ] || [ "$LOCAL" = 1 ] || [ "$(state_get local)" = 1 ]; then
@@ -561,6 +634,8 @@ cat <<EOF
                   the kit's hooks; run 'install.sh --skills-only' for the skills (no hooksPath)
   agent hook    : install.sh --with-agent-hook -> checks a package BEFORE the agent installs it
   edit check    : install.sh --with-edit-hook  -> one advisory semgrep pass after each agent edit
+                  (both in .claude/settings.local.json, this clone only; --shared-agent-hooks for
+                  the team's settings.json; --no-agent-hooks removes them)
                   (ad-hoc: bash $KIT_REL/scan.sh pkgcheck npm <pkg>)
   emergency bypass: SKIP_SECURITY=1 git commit   |   git push --no-verify
   undo          : bash $KIT_REL/install.sh --uninstall  (restores hooksPath; keeps config + edited skills)

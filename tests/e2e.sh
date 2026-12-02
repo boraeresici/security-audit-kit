@@ -1583,13 +1583,26 @@ if have python3; then
       && bash tools/security-audit-kit/install.sh --with-agent-hook ) >/dev/null 2>&1
   python3 -c "
 import json,sys
-d=json.load(open('$TAH/.claude/settings.json'))
+d=json.load(open('$TAH/.claude/settings.local.json'))
 hooks=[h for m in d['hooks']['PreToolUse'] if m.get('matcher')=='Bash' for h in m['hooks']]
-sys.exit(0 if len(hooks)==1 and 'pre-tool-install.sh' in hooks[0]['command'] else 1)" 2>/dev/null \
-    && ok "--with-agent-hook: PreToolUse(Bash) wired once (idempotent on re-run)" \
-    || no "--with-agent-hook: settings.json wiring wrong"
-  [ -z "$(git -C "$TAH" config core.hooksPath >/dev/null 2>&1; python3 -c "import json;d=json.load(open('$TAH/.claude/settings.json'));print('' if d.get('hooks') else 'x')")" ] \
-    && ok "--with-agent-hook: settings.json remains valid JSON" || no "--with-agent-hook: settings.json broken"
+sys.exit(0 if len(hooks)==1 and 'security-audit-agent/agent-hook.sh' in hooks[0]['command'] and hooks[0]['command'].rstrip().endswith('fi') else 1)" 2>/dev/null \
+    && ok "--with-agent-hook: PreToolUse(Bash) wired once in settings.local.json, through the git-dir dispatcher (F54b)" \
+    || no "--with-agent-hook: settings.local.json wiring wrong"
+  [ ! -e "$TAH/.claude/settings.json" ] && [ -f "$(git -C "$TAH" rev-parse --absolute-git-dir)/security-audit-agent/agent-hook.sh" ] \
+    && ok "--with-agent-hook: the team's settings.json is not touched; the dispatcher is in the git dir" \
+    || no "--with-agent-hook: settings.json written or no dispatcher in the git dir"
+  grep -q 'wired: .*security-audit-agent/agent-hook.sh' <(cd "$TAH" && bash tools/security-audit-kit/scan.sh doctor 2>/dev/null) \
+    && ok "doctor: names the dispatcher when the agent hook is wired" || no "doctor: wired agent hook not reported"
+  # The entry itself counts as the choice: a clone whose install record is gone keeps it on re-run.
+  sed -i.bak '/^agent_hook=/d' "$(git -C "$TAH" rev-parse --absolute-git-dir)/security-audit-install.state"
+  ( cd "$TAH" && bash tools/security-audit-kit/install.sh </dev/null >/dev/null 2>&1 )
+  python3 -c "
+import json,sys
+d=json.load(open('$TAH/.claude/settings.local.json'))
+sys.exit(0 if len([h for m in d['hooks']['PreToolUse'] for h in m['hooks']])==1 else 1)" 2>/dev/null \
+    && grep -q '^agent_hook=1' "$(git -C "$TAH" rev-parse --absolute-git-dir)/security-audit-install.state" \
+    && ok "--with-agent-hook: a re-run without the flag or the record keeps the entry (it is the choice)" \
+    || no "--with-agent-hook: re-run without record dropped or doubled the entry"
   rm -rf "$TAH"
 else skip "--with-agent-hook (no python3)"; fi
 
@@ -3102,25 +3115,26 @@ grep -qi 'not checked' <<<"$F33C" && grep -q 'bootstrap.sh --check' <<<"$F33C" &
   && ok "F33b: a vendored kit without the edit check -> told to update, not run" || no "F33b: old vendored kit: $F33O"
 rm -rf "$F33"
 # The kit wires it, not the plugin: `install.sh --with-edit-hook` adds one PostToolUse(Edit|Write)
-# entry to .claude/settings.json, keeps what was there, is idempotent, and --uninstall removes it.
+# entry to .claude/settings.local.json (F54b), leaves settings.json alone, is idempotent, and
+# --uninstall removes it.
 F33I="$(mktemp -d)"; git -C "$F33I" init -q; vendor_kit "$F33I/tools/security-audit-kit"
 printf '{"permissions": {"allow": ["Bash(ls)"]}}\n' > "$F33I/.claude-settings.seed"; mkdir -p "$F33I/.claude"
 cp "$F33I/.claude-settings.seed" "$F33I/.claude/settings.json"
 ( cd "$F33I" && bash tools/security-audit-kit/install.sh --no-skills --with-edit-hook >/dev/null 2>&1 \
   && bash tools/security-audit-kit/install.sh --no-skills --with-edit-hook >/dev/null 2>&1 )
-python3 - "$F33I/.claude/settings.json" <<'PY' && ok "F33b: install.sh --with-edit-hook wires PostToolUse(Edit|Write) once, keeping the rest of settings.json" || no "F33b: --with-edit-hook did not wire the edit check"
+python3 - "$F33I/.claude/settings.local.json" "$F33I/.claude/settings.json" <<'PY' && ok "F33b: install.sh --with-edit-hook wires PostToolUse(Edit|Write) once in settings.local.json; settings.json unchanged" || no "F33b: --with-edit-hook did not wire the edit check"
 import json, sys
 d = json.load(open(sys.argv[1]))
-assert d["permissions"] == {"allow": ["Bash(ls)"]}
+assert json.load(open(sys.argv[2])) == {"permissions": {"allow": ["Bash(ls)"]}}
 (g,) = d["hooks"]["PostToolUse"]
 assert set(g["matcher"].split("|")) == {"Edit", "Write"}
 (c,) = g["hooks"]
-assert c["type"] == "command" and c["command"] == 'bash "$CLAUDE_PROJECT_DIR/tools/security-audit-kit/hooks/post-edit-check.sh"'
+assert c["type"] == "command" and "/security-audit-agent/agent-hook.sh" in c["command"] and 'bash "$h" post-edit' in c["command"]
 assert 0 < c["timeout"] <= 120
 PY
 ( cd "$F33I" && bash tools/security-audit-kit/install.sh --uninstall >/dev/null 2>&1 )
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "hooks" not in d and d["permissions"]' "$F33I/.claude/settings.json" 2>/dev/null \
-  && ok "F33b: --uninstall removes the edit check and leaves the rest of settings.json" || no "F33b: --uninstall left the edit check or broke settings.json"
+[ ! -e "$F33I/.claude/settings.local.json" ] && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "hooks" not in d and d["permissions"]' "$F33I/.claude/settings.json" 2>/dev/null \
+  && ok "F33b: --uninstall removes the edit check and leaves settings.json as it was" || no "F33b: --uninstall left the edit check or broke settings.json"
 rm -rf "$F33I"
 
 echo "-- F54: Python run from a hook, the edit path or the herdr plugin is isolated (-I) --"
