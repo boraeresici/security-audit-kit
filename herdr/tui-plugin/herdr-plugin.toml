@@ -4,7 +4,7 @@
 #   herdr plugin install boraeresici/security-audit-kit/herdr/tui-plugin --ref stable
 id = "security-audit-kit"
 name = "Security Audit Kit"
-version = "1.26.0"
+version = "1.26.1"
 min_herdr_version = "0.9.5"
 description = "Scan the focused repo with its own pinned security-audit-kit, see the last result, open the local results UI."
 platforms = ["macos", "linux"]
