@@ -6,10 +6,58 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-02
+
 ### Upgrade notes
-- Nothing to do in a consuming repo: the changes below are to this repository's own CI and policy.
+- **Re-run `bash tools/security-audit-kit/install.sh` in a terminal after upgrading** (`bootstrap.sh
+  <tag>` does it for you). If you used the agent hooks (`--with-agent-hook`, `--with-edit-hook`),
+  their entries move to `.claude/settings.local.json` and run a checked copy in `.git`. If your
+  `.claude/settings.json` is committed and held the old entry, install.sh removes it there: commit
+  that change. Restart Claude Code (or open `/hooks`) to load the new entries.
+- A repo with a venv inside a submodule, a `.yarnrc.yml` in a parent directory, or a checkov config
+  whose comments mention `external-checks-git` now sees that dimension refuse to run the tool and
+  say why (F58, F59 below).
+- The F44 changes (Changed, below) are to this repository's own CI and policy: nothing to do.
+
+### Security
+- **The agent hooks check the kit's integrity before they run it (F54b).** They used to run the
+  tree's `hooks/pre-tool-install.sh` and `hooks/post-edit-check.sh` directly, so a branch that edited
+  either, or `scan.sh`, ran its code on the agent's next Bash call or edit. Now:
+  - the settings entry runs `.git/security-audit-agent/agent-hook.sh`, a copy made at install along
+    with the two hook scripts. It holds the kit to the manifest recorded at install, as the git hooks
+    do, and blocks the call when it differs;
+  - the agent is told to stop and tell the user; no hook message offers it a way to accept the
+    change. While the kit differs, a Bash call naming `install.sh` or `bootstrap.sh` is blocked
+    (a speed bump keyed on spelling; docs/threat-model.md says what it does not stop);
+  - a `.claude` directory or settings file that is a link is not written through;
+  - the edit check runs only the kit verified for the project; a file in another worktree or repo
+    is said to be not checked;
+  - a chained git hook other than pre-commit and pre-push (post-merge, say) no longer runs a
+    `hooks/<name>` file from the kit's tree.
+  Found by an independent review; the design and then the code were reviewed again, which removed
+  a "no terminal, no accept" rule that lived in the file it was meant to guard.
+- **Found by an independent adversarial review (Claude Mythos, 2026-12-02);** each fix has a test that
+  failed before it:
+  - **A venv inside a submodule is not run (F58).** The "the branch's python is never run" check
+    asked `git ls-files`, which sees nothing inside a submodule. A branch that added a submodule
+    holding a venv, and committed `.venv` as a link into it, had its `bin/python` run by `py-deps`.
+    A venv inside the repo must now belong to the repo's own work tree. `.gitmodules` is a policy file.
+  - **Quoted YAML keys no longer slip past the checkov and yarn guards (F59).** Both looked for a plain
+    key at a line start, so `"external-checks-git":`, `"plugins":` or a flow mapping passed: checkov
+    then imports Python from a remote repo, and yarn loads repo JavaScript. The setting is now refused
+    wherever it appears in the file, and yarn's rc files are read up to the repo root.
+  - **Smaller:** a kit file whose name holds a newline can no longer hide from the integrity check;
+    `bootstrap.sh` refuses a destination that is, or contains, a link; `pkgcheck` passes a package
+    name to guarddog as written (a name like `*` no longer globs over the repo's files).
 
 ### Changed
+- **Agent hooks live in `.claude/settings.local.json`** (this clone, not committed) instead of the
+  team's `.claude/settings.json`. `--shared-agent-hooks` keeps the team-wide entry,
+  `--local-agent-hooks` moves it back, `--no-agent-hooks` removes them.
+- **Guided setup:** `install.sh` in a terminal asks once whether to set up the agent checks when the
+  repo shows signs of Claude Code. A new worktree gets them from the post-checkout hook, and a
+  checkout that dropped them puts them back. `scan.sh doctor` flags an old-form entry and a clone
+  without the dispatcher.
 - **Repo security hygiene (F44).** `SECURITY.md` states response targets (acknowledgement within 7
   days; a fix or a coordinated disclosure date within 90 days) and names the `stable` channel.
   Dependabot keeps the pinned GitHub Actions current (weekly, grouped, 7-day cooldown). CI installs

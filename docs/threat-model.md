@@ -31,7 +31,7 @@ It runs with the privileges of whoever runs it.
 | **Vendor and update** | The kit's repo and whoever can move a tag | `bootstrap.sh <tag> --expect=<sha>` vendors, and `--check` reads tags and the target CHANGELOG | SHA pinning, tag-repoint guard, `CHECKSUMS`, stable/rc channels (F08) |
 | **External services** | Third parties | Docker images (by digest). uvx tools from PyPI (by version, not hash). semgrep registry packs (`p/...`, fetched at run time, **not pinned**). trivy DB (mirror.gcr.io). osv.dev and PyPI for vulnerability lookups. guarddog downloads the package it checks (it does not install it) | Digests for images. Versions for uvx tools (hash pinning is R06). semgrep pack content is whatever the registry serves that day (unverified risk, see below) |
 | **Git hooks** | The kit, plus the repo's own hooks | `core.hooksPath` points at wrappers in `.git/security-audit-hooks/` (never into the tree, 1.22). Only `pre-commit` and `pre-push` are generated, then the repo's own hooks, chained (F10) | Each wrapper first runs its own copy of `integrity.sh` against the kit: every file and link must match `CHECKSUMS`, and `CHECKSUMS` must be the one recorded in `.git` at install. Otherwise the kit is not run and the commit or push is blocked (verified, tests/trust-gate.sh) |
-| **Agent hook** (opt-in) | The kit | PreToolUse(Bash) runs `pre-tool-install.sh` on every agent shell command; only install commands reach guarddog | Opt-in only. Unreadable payloads are allowed, never blocked |
+| **Agent hooks** (opt-in) | The kit | PreToolUse(Bash) and PostToolUse(Edit\|Write) entries, in `.claude/settings.local.json` by default, run `.git/security-audit-agent/agent-hook.sh` (F54b). Only commands that name a package manager, `install.sh` or `bootstrap.sh` reach the integrity check and guarddog | The dispatcher and the hook scripts it runs are copies in the git dir. Before the kit's scanner runs, the kit must match the manifest recorded at install; otherwise the call is blocked and the agent is told to stop and tell the user (verified, tests/trust-gate.sh). Unreadable payloads are allowed, never blocked |
 
 ## Running scanners is not running the target's code
 
@@ -45,28 +45,78 @@ The kit never builds, installs or runs the scanned project. There are two except
   environment. That is code from the environment, not from the repo's source. **Unverified risk.**
   Since F29 the venv is the repo's own, or one you named with `PY_VENV`. Since 1.22 a venv with any
   file tracked by git, or without `pyvenv.cfg`, is not used: a committed `.venv/bin/python` is the
-  branch author's script (verified, tests/trust-gate.sh).
+  branch author's script (verified, tests/trust-gate.sh). Since F58 a venv inside the repo that
+  belongs to another git repo (a submodule, a nested clone) is not used either: `ls-files` cannot
+  see its files, and a committed `.venv` link into a submodule passed (Mythos review; verified,
+  tests/trust-gate.sh). `.gitmodules` is a policy file.
 
 Places where a scanner would otherwise load code or answers from the repo, closed in 1.22 (each a
 reproduction in tests/trust-gate.sh):
 - **python helpers** run with `-I` when they read stdin or `-c`, so a repo-root `json.py` is not
   imported. The edit check, the single-file scan and the herdr plugin were missed in 1.22 and fixed
   later (F54). An e2e check now fails on any inline `python3` without `-I`.
-- **Open:** the optional agent hooks (`--with-agent-hook`, `--with-edit-hook`) run the tree's copy
-  of their script, with no integrity check first. A branch that edits `hooks/pre-tool-install.sh`
-  runs its version on the next agent Bash call in a clone that installed the hook. The git hooks do
-  not have this gap; they check integrity first. Tracked as F54b.
+- **Agent hooks (F54b, closed in this release; verified, tests/trust-gate.sh).** Before, the
+  optional agent hooks ran the tree's copy of their script with no integrity check: a branch that
+  edited `hooks/pre-tool-install.sh` ran its version on the next agent Bash call. Now:
+  - the settings entry runs `.git/security-audit-agent/agent-hook.sh`, a copy made at install, as
+    are the two hook scripts it calls. It checks the kit against the recorded manifest first, as
+    the git hooks do;
+  - the entries go into `.claude/settings.local.json` (this clone, not committed) unless
+    `--shared-agent-hooks` puts them in the team's `.claude/settings.json`;
+  - on a mismatch the agent is told to stop and tell the user. No hook message offers the agent a
+    way to accept the change; the git hook's message says an agent stops there. While the kit
+    differs, a Bash call that names `install.sh` or `bootstrap.sh` is blocked;
+  - a `.claude` directory or settings file that is a link is never written through (install and the
+    post-checkout repair say so instead), and a rewritten settings file keeps its mode;
+  - the edit check runs only the kit verified for the project Claude Code opened. A file in
+    another worktree or repo is said to be not checked (Fable review: the edited file's path
+    chose the scanner before);
+  - other chained git hook names (post-merge, say) no longer run a `hooks/<name>` from the kit's
+    tree.
+  What stays open:
+  - a settings file can be changed by a branch. With `--shared-agent-hooks`, `.claude/settings.json`
+    is a tree file. A branch that commits `.claude/settings.local.json` replaces the local one on
+    checkout, because git treats ignored files as expendable; the post-checkout repair warns about
+    that, but it cannot know what else the branch's file does. Any branch can also add hooks of its
+    own to `.claude/settings.json`. Review hook changes like code;
+  - a clone that did not run `install.sh` has no dispatcher. With a shared entry, each agent call
+    shows "not set up" to the user and the check does not run (fails open, said out loud);
+  - **accepting a changed kit is running its `install.sh`**, which is that kit's own code: no check
+    inside it could stop a kit that rewrote it. The block on Bash calls that name `install.sh` or
+    `bootstrap.sh` is keyed on spelling (another spelling, or a pseudo-terminal wrapper, gets past
+    it) and exists only with the package check wired. It is a speed bump against an agent that
+    follows a planted "run install.sh", not a boundary. An agent that runs the kit's scripts
+    directly runs whatever the branch put there, hooks or not: review a branch before an agent
+    works on it;
+  - a committed `.claude/settings.json` can set `env` for every hook, `SKIP_SECURITY=1` included,
+    and can turn the kit's agent checks on (install.sh reads it to keep a choice the team made).
+    Both are hook-config changes a review should catch, like a branch adding its own hooks.
 - **Open:** a branch that deletes the whole vendored kit directory reads as a worktree without the
   kit. The commit hook says "not in this worktree … did not run" and the commit goes through. A
   deleted hook file or a deleted `scan.sh` inside a present kit blocks (`MISSING`). The team control
   is CI, as for `--no-verify`.
 - **checkov** reads `.checkov.yaml` from the cwd and the scanned dir, and imports Python from its
   `external-checks-dir`. The kit passes its own empty `--external-checks-dir` (the command line
-  wins). A config with `external-checks-git` means checkov is not run, and `iac` says so.
+  wins). A config that names `external-checks-git` anywhere (a plain, quoted or flow-mapping key, or
+  a comment) means checkov is not run, and `iac` says so. Before F59 only a plain key at a line
+  start was seen (Mythos review).
 - **js-deps** runs the package manager in the repo. The registry is forced (`JS_AUDIT_REGISTRY`,
   environment only), pnpm ignores `.pnpmfile.cjs`, yarn ignores `yarn-path`, and a `.yarnrc.yml`
-  with `yarnPath` or `plugins` (repo JavaScript) means yarn is not run for that directory.
-  Unverified: yarn berry and corepack were not run in the tests (shims only).
+  that names `yarnPath` or `plugins` anywhere (repo JavaScript), in the lockfile's directory or any
+  parent up to the repo root, means yarn is not run for that directory (F59; yarn berry reads every
+  parent's rc file). Unverified: yarn berry and corepack were not run in the tests (shims only).
+- **The kit's integrity check** reports a file or link whose name holds a newline: printed one per
+  line, such a name split into two listed paths and hid (Mythos review).
+- **`bootstrap.sh`** refuses a destination that is, or contains, a symbolic link: its removals and
+  `rsync --delete` would otherwise act on the link's target.
+- **Open (F60, Mythos review):** the Homebrew launcher (`security-audit-kit scan`/`check`) and the
+  herdr TUI plugin (`sak run`) run the tree's `scan.sh`/`bootstrap.sh` without the anchored
+  integrity check the git hooks and `scan.sh ui` use. On a checked-out PR branch, a "trusted"
+  command runs the branch's kit.
+- **Open (F61, Mythos review):** a few committed config values reach outside the repo:
+  `TRIVY_CACHE` (a host directory created and mounted writable into trivy), path settings such as
+  `SAST_PATHS=../..` (semgrep reads outside the repo, and findings with code go to the record and
+  to AI triage), and `PY_VENV` outside the repo.
 
 Docker is used for isolation from the host's processes and filesystem. It is **not** a sandbox
 claim:

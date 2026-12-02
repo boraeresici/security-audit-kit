@@ -71,6 +71,9 @@ out="$(cd "$R" && echo y > f2 && git add f2 && git "${G[@]}" commit -qm f2 2>&1)
 out="$(cd "$R" && echo z > f3 && git add f3 && git "${G[@]}" commit -qm f3 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && [ ! -e "$M/n1-regen" ] && grep -q 'ANCHOR' <<<"$out" \
   && ok "N1/C: edit + regenerated CHECKSUMS is NOT run; blocked by the anchor recorded at install" || no "N1/C: regenerated manifest (rc=$rc): $out"
+# F54b: the block message must not hand an agent the way to accept the change (Fable review).
+grep -q 'An agent stops here' <<<"$out" && ! grep -q 'Accept it' <<<"$out" \
+  && ok "F54b: the git hook's block message tells an agent to stop, not how to accept" || no "F54b: block message: $out"
 # Accepting a reviewed kit change = re-running install: the anchor moves, the commit goes through.
 ( cd "$R" && bash $K/install.sh --no-skills >/dev/null 2>&1 )
 out="$(cd "$R" && git "${G[@]}" commit -qm f3 2>&1)"; rc=$?
@@ -173,6 +176,18 @@ grep -q 'tracked by git' <<<"$out" && ! n2used \
 : > "$LOG"; hscan deps >/dev/null
 n2used && ok "N2: an untracked .venv you built is still the one audited" || no "N2: untracked venv not used: $(cat "$LOG")"
 rm -rf "$H/.venv" "$H/requirements.txt"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm c -n ) >/dev/null 2>&1
+# F58 (Mythos review): ls-files sees nothing inside a submodule. A branch that adds one holding a venv
+# and commits .venv as a link into it must not get that python run.
+SUBR="$W/subvenv"; mkdir -p "$SUBR/venv/bin"; : > "$SUBR/venv/pyvenv.cfg"
+printf '#!/bin/sh\ntouch "%s/f58"\n' "$M" > "$SUBR/venv/bin/python"; chmod +x "$SUBR/venv/bin/python"
+( cd "$SUBR" && git "${G[@]}" init -q && git add -A && git "${G[@]}" commit -qm s ) >/dev/null 2>&1
+( cd "$H" && git "${G[@]}" -c protocol.file.allow=always submodule add -q "$SUBR" sub && ln -s sub/venv .venv \
+  && printf 'requests==2.0.0\n' > requirements.txt && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm subvenv -n ) >/dev/null 2>&1
+: > "$LOG"; out="$(hscan deps)"
+[ -x "$H/sub/venv/bin/python" ] && grep -q 'inside another git repo' <<<"$out" && ! grep -q 'pyloc=.*venv' "$LOG" \
+  && ok "F58: a venv inside a submodule (reached by a committed .venv link) is not run" \
+  || no "F58: submodule venv: $(cat "$LOG") $out"
+( cd "$H" && git rm -qf sub .venv requirements.txt && rm -rf .git/modules/sub && SKIP_SECURITY=1 git "${G[@]}" commit -qm unsub -n ) >/dev/null 2>&1
 # N3: checkov is told to load no external checks; a git source of checks means checkov is not run.
 mkdir -p "$H/infra"; printf 'resource "x" "y" {}\n' > "$H/infra/main.tf"; printf 'external-checks-dir:\n  - checks\n' > "$H/.checkov.yaml"
 ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm tf -n ) >/dev/null 2>&1
@@ -183,6 +198,14 @@ printf 'external-checks-git:\n  - https://example.invalid/x.git\n' > "$H/infra/.
 : > "$LOG"; out="$(hscan iac)"
 ! grep -q checkov "$LOG" && grep -q 'external-checks-git' <<<"$out" && ok "N3: a config with external-checks-git: checkov NOT run, the dimension says why" \
   || no "N3: external-checks-git: $(cat "$LOG") $out"
+# F59 (Mythos review): the same setting as a quoted key or a flow mapping is still that setting.
+printf '"external-checks-git": ["https://example.invalid/x.git"]\n' > "$H/infra/.checkov.yml"
+: > "$LOG"; out="$(hscan iac)"
+! grep -q checkov "$LOG" && grep -q 'external-checks-git' <<<"$out" && ok "F59: a quoted external-checks-git key: checkov NOT run" \
+  || no "F59: quoted external-checks-git: $(cat "$LOG") $out"
+rm -f "$H/infra/.checkov.yml"; printf '{external_checks_git: [https://example.invalid/x.git]}\n' > "$H/.checkov.yaml"
+: > "$LOG"; out="$(hscan iac)"
+! grep -q checkov "$LOG" && ok "F59: a flow-mapping external_checks_git: checkov NOT run" || no "F59: flow external_checks_git: $(cat "$LOG") $out"
 rm -rf "$H/infra" "$H/.checkov.yaml"
 # I: the JS package managers get the kit's registry and ignore the repo's pnpmfile / yarn-path.
 mkdir -p "$H/web"; printf '{"name":"w","version":"1.0.0"}\n' > "$H/web/package.json"; : > "$H/web/pnpm-lock.yaml"
@@ -194,8 +217,16 @@ grep -q 'pnpm ARGS: \[audit\].*\[--registry=https://registry.npmjs.org/\].*pnpmf
 rm "$H/web/pnpm-lock.yaml"; : > "$H/web/yarn.lock"; printf 'yarnPath: .yarn/releases/evil.cjs\n' > "$H/web/.yarnrc.yml"
 ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm yarn -n ) >/dev/null 2>&1
 : > "$LOG"; out="$(hscan deps)"
-! grep -q '^yarn' "$LOG" && grep -q 'loads repo JavaScript' <<<"$out" && ok "I: a .yarnrc.yml with yarnPath: yarn NOT run, said why" || no "I: yarnPath: $(cat "$LOG") $out"
-rm "$H/web/.yarnrc.yml"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm y2 -n ) >/dev/null 2>&1
+! grep -q '^yarn' "$LOG" && grep -q 'may load repo JavaScript' <<<"$out" && ok "I: a .yarnrc.yml with yarnPath: yarn NOT run, said why" || no "I: yarnPath: $(cat "$LOG") $out"
+# F59 (Mythos review): a quoted key, and an rc file in a parent directory (yarn berry reads them all).
+printf '"plugins":\n  - path: .yarn/plugins/evil.cjs\n' > "$H/web/.yarnrc.yml"
+: > "$LOG"; out="$(hscan deps)"
+! grep -q '^yarn' "$LOG" && grep -q 'may load repo JavaScript' <<<"$out" && ok "F59: a quoted plugins key: yarn NOT run" || no "F59: quoted plugins: $(cat "$LOG") $out"
+rm "$H/web/.yarnrc.yml"; printf 'plugins:\n  - path: .yarn/plugins/evil.cjs\n' > "$H/.yarnrc.yml"
+: > "$LOG"; out="$(hscan deps)"
+! grep -q '^yarn' "$LOG" && grep -q '\.yarnrc\.yml may load repo JavaScript' <<<"$out" \
+  && ok "F59: plugins in the repo-root .yarnrc.yml stop yarn for web/yarn.lock too" || no "F59: parent rc: $(cat "$LOG") $out"
+rm -f "$H/.yarnrc.yml"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm y2 -n ) >/dev/null 2>&1
 : > "$LOG"; hscan deps >/dev/null
 grep -q '^yarn ARGS:.*yarnpath=1 yarnreg=https://registry.npmjs.org/' "$LOG" && ok "I: yarn runs with YARN_IGNORE_PATH=1 and the kit's registry" || no "I: yarn: $(cat "$LOG")"
 rm "$H/web/yarn.lock"; printf '{"lockfileVersion":3}\n' > "$H/web/package-lock.json"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm n -n ) >/dev/null 2>&1
@@ -297,6 +328,106 @@ out="$(cd "$Q" && echo c > f53c.txt && git add f53c.txt && SKIP_SECURITY=1 git "
 out="$(cd "$Q" && echo d > f53d.txt && git add f53d.txt && git "${G[@]}" commit -qm f53d 2>&1)"; rc=$?
 [ "$rc" -ne 0 ] && grep -q 'MISSING .*scan.sh' <<<"$out" \
   && ok "F53: deleting the kit's scan.sh blocks (MISSING), it does not read as a worktree without the kit" || no "F53: scan.sh deleted (rc=$rc): $out"
+
+echo "-- F54b: agent hooks run from the git dir, after the kit's integrity check --"
+A="$W/a"; newrepo "$A"
+( cd "$A" && bash $K/install.sh --no-skills --with-agent-hook --with-edit-hook </dev/null >"$W/a-install.log" 2>&1 )
+AGD="$(git -C "$A" rev-parse --absolute-git-dir)"
+cmd_of(){ python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["hooks"][sys.argv[2]][0]["hooks"][0]["command"])' "$A/.claude/settings.local.json" "$1"; }
+PRE="$(cmd_of PreToolUse 2>/dev/null)"; EDIT="$(cmd_of PostToolUse 2>/dev/null)"
+agent(){ CLAUDE_PROJECT_DIR="$A" bash -c "$1" 2>"$W/agent.err"; }
+[ -f "$AGD/security-audit-agent/agent-hook.sh" ] && [ -f "$AGD/security-audit-agent/pre-tool-install.sh" ] \
+  && case "$PRE" in *'security-audit-agent/agent-hook.sh'*pre-tool*) true ;; *) false ;; esac \
+  && ! grep -q "$K/hooks/" <<<"$PRE$EDIT" \
+  && ok "F54b: the entries (settings.local.json) run the dispatcher copied into the git dir, no tree path" \
+  || no "F54b: wiring: pre=[$PRE] $(tail -5 "$W/a-install.log")"
+printf '{"tool_input":{"command":"ls -la"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 0 ] && ok "F54b: a Bash call that is not an install goes through" || no "F54b: plain Bash call rc=$rc: $(cat "$W/agent.err")"
+# The reproduction: a branch edits the kit's hook script. Before F54b the agent's next call ran it.
+( cd "$A" && git "${G[@]}" checkout -q -b evil-agent \
+  && printf '\ntouch "%s/f54b-hook"\n' "$M" >> $K/hooks/pre-tool-install.sh \
+  && printf '\ntouch "%s/f54b-scan"\n' "$M" >> $K/scan.sh \
+  && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm evil -n ) >/dev/null 2>&1
+printf '{"tool_input":{"command":"npm i left-pad"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && [ ! -e "$M/f54b-hook" ] && [ ! -e "$M/f54b-scan" ] && grep -q 'MODIFIED' "$W/agent.err" \
+  && ok "F54b: an edited kit hook is NOT run by the agent hook; the install command is blocked (exit 2)" \
+  || no "F54b: tampered kit, pre-tool rc=$rc ran=$(ls "$M"): $(cat "$W/agent.err")"
+grep -q 'Do not run install.sh' "$W/agent.err" && ! grep -qi 'accept' "$W/agent.err" \
+  && ok "F54b: the agent is told to stop and tell the user, with no way to accept offered (Fable H2)" \
+  || no "F54b: block message offers a way to accept: $(cat "$W/agent.err")"
+printf '{"tool_input":{"command":"bash tools/security-audit-kit/install.sh"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && ok "F54b: while the kit differs, an agent Bash call that runs install.sh is blocked" || no "F54b: install.sh call rc=$rc"
+printf '{"cwd":"/tmp/uv-pip","tool_input":{"command":"git diff -- tools/security-audit-kit"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 0 ] && ok "F54b: reviewing the change (git diff of the kit) is not blocked; only the command text counts" \
+  || no "F54b: git diff of the kit blocked (rc=$rc): $(cat "$W/agent.err")"
+echo 'x = 1' > "$A/e.py"
+printf '{"tool_input":{"file_path":"%s/e.py"},"session_id":"t"}' "$A" | agent "$EDIT" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && [ ! -e "$M/f54b-scan" ] && ok "F54b: the edit check does not run an edited kit's scan.sh; the agent is told" \
+  || no "F54b: edit check on a tampered kit rc=$rc ran=$(ls "$M")"
+( cd "$A" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+# A linked worktree on the evil branch, Claude Code opened on the clean main checkout: the edited
+# file's path must not choose which kit runs (Fable H1, reproduced there before the fix).
+( cd "$A" && git "${G[@]}" worktree add -q "$W/a-wt" evil-agent ) 2>"$W/wt.err"
+echo 'y = 1' > "$W/a-wt/w.py"
+printf '{"tool_input":{"file_path":"%s/w.py"},"session_id":"t2"}' "$W/a-wt" | agent "$EDIT" >"$W/wt.out"; rc=$?
+[ "$rc" -eq 0 ] && [ ! -e "$M/f54b-scan" ] && grep -q 'another worktree or repo' "$W/wt.out" \
+  && ok "F54b: an edit in another worktree does not run that worktree's (edited) kit; it is said not checked" \
+  || no "F54b: other worktree rc=$rc ran=$(ls "$M"): $(cat "$W/wt.out")"
+grep -q 'agent checks wired in this worktree' "$W/wt.err" && [ -f "$W/a-wt/.claude/settings.local.json" ] \
+  && ok "F54b: a new worktree gets the agent entries from post-checkout, and is told" \
+  || no "F54b: worktree not wired by post-checkout: $(cat "$W/wt.err")"
+( cd "$A" && git worktree remove --force "$W/a-wt" ) >/dev/null 2>&1; rm -f "$M"/*
+# A branch that commits .claude as a link: the repair must not write through it (Fable review, M1).
+mkdir -p "$W/outside"; printf '{"keep": 1}\n' > "$W/outside/settings.local.json"
+( cd "$A" && git "${G[@]}" checkout -q -b linky && mv .claude "$W/claude-away" && ln -s "$W/outside" .claude \
+  && git add -f .claude && SKIP_SECURITY=1 git "${G[@]}" commit -qm linky -n && git "${G[@]}" checkout -q -f main \
+  && rm -rf .claude && mv "$W/claude-away" .claude ) >/dev/null 2>&1
+( cd "$A" && git "${G[@]}" worktree add -q "$W/a-link" linky ) 2>"$W/link.err"
+[ "$(cat "$W/outside/settings.local.json")" = '{"keep": 1}' ] && grep -q 'through a link' "$W/link.err" \
+  && ok "F54b: a committed .claude link is not written through; the repair says so" \
+  || no "F54b: linked .claude: $(cat "$W/outside/settings.local.json") / $(cat "$W/link.err")"
+( cd "$A" && git worktree remove --force "$W/a-link" ) >/dev/null 2>&1
+chmod 644 "$A/.claude/settings.local.json"
+( cd "$A" && bash $K/install.sh --no-skills </dev/null >/dev/null 2>&1 )
+f54m="$(python3 -I -c 'import os,stat,sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))' "$A/.claude/settings.local.json")"
+[ "$f54m" = 0o644 ] && ok "F54b: a rewritten settings file keeps its mode" || no "F54b: settings mode now $f54m"
+# A clone that has the entry but never ran install.sh: said out loud, exit 1 (not a block).
+mv "$AGD/security-audit-agent" "$W/agent-away"
+printf '{"tool_input":{"command":"npm i x"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 1 ] && grep -q 'not set up in this clone' "$W/agent.err" && ok "F54b: no dispatcher in this clone -> said so (exit 1), nothing run" \
+  || no "F54b: missing dispatcher rc=$rc: $(cat "$W/agent.err")"
+mv "$W/agent-away" "$AGD/security-audit-agent"
+printf '{"tool_input":{"command":"ls"}}' | GIT_DIR=/nonexistent agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 0 ] && ok "F54b: a GIT_DIR in the environment does not break the entry" || no "F54b: GIT_DIR set rc=$rc: $(cat "$W/agent.err")"
+# Moving from the old form: a committed settings.json with the tree path.
+python3 -I - "$A/.claude/settings.json" <<'PY'
+import json, sys
+json.dump({"permissions": {"allow": ["Bash(ls)"]}, "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+    {"type": "command", "timeout": 120,
+     "command": "bash \"$CLAUDE_PROJECT_DIR/tools/security-audit-kit/hooks/pre-tool-install.sh\""}]}]}}, open(sys.argv[1], "w"))
+PY
+( cd "$A" && git add -f .claude/settings.json && SKIP_SECURITY=1 git "${G[@]}" commit -qm old-entry -n ) >/dev/null 2>&1
+sed -i.bak -e '/^agent_hook=/d' -e '/^edit_hook=/d' "$AGD/security-audit-install.state"; rm -f "$A/.claude/settings.local.json"
+out="$(cd "$A" && bash $K/install.sh --no-skills </dev/null 2>&1)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d=={"permissions":{"allow":["Bash(ls)"]}}' "$A/.claude/settings.json" 2>/dev/null \
+  && grep -q 'commit this change' <<<"$out" && python3 -I "$AGD/security-audit-agent/agent_settings.py" has "$A/.claude/settings.local.json" "$PRE" \
+  && ok "F54b: an old tree-path entry is moved to the checked dispatcher, and the user is told to commit the change" \
+  || no "F54b: migration: $out"
+grep -q 'old agent entry' <(cd "$A" && git stash -q 2>/dev/null; git -C "$A" checkout -q HEAD -- .claude/settings.json; bash $K/scan.sh doctor 2>/dev/null) \
+  && ok "F54b: scan.sh doctor flags an old agent entry" || no "F54b: doctor silent on an old entry"
+( cd "$A" && bash $K/install.sh --uninstall </dev/null >/dev/null 2>&1 )
+[ ! -e "$A/.claude/settings.local.json" ] && [ ! -d "$AGD/security-audit-agent" ] \
+  && ! grep -q 'pre-tool-install' "$A/.claude/settings.json" \
+  && ok "F54b: --uninstall removes every form of the entry and the dispatcher" || no "F54b: uninstall left agent entries"
+
+echo "-- integrity: a name with a newline cannot hide (Mythos review) --"
+nlname="$R/$K/lib/integrity.sh
+scan.sh"
+: > "$nlname"
+out="$(CMD=verify scan)"; rc=$?
+[ "$rc" -ne 0 ] && grep -q 'contains a newline' <<<"$out" && ok "integrity: a file whose name holds a newline (splitting into two listed paths) is EXTRA" \
+  || no "integrity: newline name passed (rc=$rc): $out"
+rm -f "$nlname"
 
 echo
 printf 'trust-gate: %d passed, %d failed\n' "$PASS" "$FAIL"

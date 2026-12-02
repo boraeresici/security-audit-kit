@@ -6,11 +6,11 @@
 # has already executed. This hook sits on the agent's tool call, so the check happens while
 # nothing has run yet.
 #
-# Wire it up (OPT-IN — it fires on every Bash tool call), in .claude/settings.json:
-#   "hooks": { "PreToolUse": [ { "matcher": "Bash", "hooks": [
-#       { "type": "command", "timeout": 120,
-#         "command": "bash \"$CLAUDE_PROJECT_DIR/tools/security-audit-kit/hooks/pre-tool-install.sh\"" } ] } ] }
-#   (or: bash tools/security-audit-kit/install.sh --with-agent-hook)
+# Wire it up (OPT-IN: it fires on every Bash tool call) with:
+#   bash tools/security-audit-kit/install.sh --with-agent-hook
+# It goes into .claude/settings.local.json and runs a copy of this file from
+# .git/security-audit-agent/, after the kit's integrity check (F54b). Do not point a settings entry
+# at this file in the tree: a branch can change it, and nothing would check it first.
 #
 # Scope, stated plainly: this guards the AGENT's tool calls. A human typing `npm i` in a terminal
 # is not covered — nothing in a hook can see that.

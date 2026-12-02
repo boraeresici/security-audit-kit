@@ -43,7 +43,7 @@ bir kanit cubuguyla ayirir.
 Reponun kokunden (calistirmadan once script'i oku):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.26.1 --scan      # pinli kiti vendor et, hook'lari bagla, ilk taramayi kos
+bash bootstrap.sh v1.27.0 --scan      # pinli kiti vendor et, hook'lari bagla, ilk taramayi kos
 ```
 Sonra Claude Code'da: `/sec-triage`. git ve bash yeterli; Docker ve `uv` daha fazla boyut acar,
 eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-boyut-atlanir)).
@@ -136,17 +136,17 @@ vendor'lar, sonra `install.sh`'i kosar. Hedef repo kokunden calistir:
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh \
   -o bootstrap.sh && less bootstrap.sh
 # 2) Bir tag'e pinleyerek kos:
-bash bootstrap.sh v1.26.1
-bash bootstrap.sh v1.26.1 --scan          # kurulumdan sonra tam tarama da kos
-bash bootstrap.sh v1.26.1 --expect=<sha>  # pini dayat: ref baska commit'e cozulurse reddet
+bash bootstrap.sh v1.27.0
+bash bootstrap.sh v1.27.0 --scan          # kurulumdan sonra tam tarama da kos
+bash bootstrap.sh v1.27.0 --expect=<sha>  # pini dayat: ref baska commit'e cozulurse reddet
 # <sha>, tag'in isaret ettigi COMMIT'tir. Surum tag'leri annotated oldugu icin `git rev-parse <tag>`
 # sana tag NESNESINI verir ve --expect bunu reddeder. Commit'i acikca iste:
-#   git rev-parse v1.26.1^{commit}          # bu repo'nun bir klonunda
-#   gh api repos/<owner>/<repo>/git/refs/tags/v1.26.1 --jq .object.sha   # type=tag ise cozmen gerekir
+#   git rev-parse v1.27.0^{commit}          # bu repo'nun bir klonunda
+#   gh api repos/<owner>/<repo>/git/refs/tags/v1.27.0 --jq .object.sha   # type=tag ise cozmen gerekir
 ```
 
 > `bootstrap.sh` icindeki `KIT_REPO` varsayilan olarak bu repo'ya isaret eder. Fork'tan
-> vendor'lamak icin override et: `KIT_REPO=https://… bash bootstrap.sh v1.26.1`.
+> vendor'lamak icin override et: `KIT_REPO=https://… bash bootstrap.sh v1.27.0`.
 
 `install.sh` (bootstrap'in cagirdigi): prerequisite'leri raporlar -> `core.hooksPath`'i
 `.git/security-audit-hooks/` icindeki sarmalayicilara isaretler (once butunluk, sonra kitin hook'u) -> `sec-triage` + `sec-sast-deep` skill'lerini
@@ -178,7 +178,7 @@ VS Code eklentisinde once Komut Paleti'nden (`Cmd/Ctrl+Shift+P`) **Developer: Re
 calistir, sonra bes skill'i gormek icin `/security-audit-kit:` yaz.
 
 - **Kanallar:** `#stable` yalnizca surumleri izler: her surum etiketine ilerler, yayimlanmamis ise
-  asla. `#v1.26.1` tek bir surumu dondurur (guncelleme yok). Ref vermezsen `main`'i, yani gelistirme
+  asla. `#v1.27.0` tek bir surumu dondurur (guncelleme yok). Ref vermezsen `main`'i, yani gelistirme
   hattini alirsin. Guncellemeler, `/plugin` → Marketplaces'ta bu marketplace icin otomatik guncellemeyi
   acmadikca elle yapilir (`/plugin` → Installed → Update). Bkz. [updates](docs/install.md#updates) (Ingilizce).
 - **Tarayiciyi skill'lerin ikinci bir kopyasi olmadan vendor'la:** `bash bootstrap.sh <tag> --no-skills`
@@ -210,7 +210,8 @@ ajanin baglamina ekler. Asla engellemez, tarama kaydi yazmaz. Temiz bir dosya hi
 Kontrol edemedigi bir dosya (uvx yok, sure butcesi asildi, tarayici hatasi, vendor edilmis kit yok)
 **kontrol edilmedi** diye soylenir, asla temiz denmez. Her bulgu ve her sebep oturumda bir kez
 soylenir. Hook, git hook'lari gibi senin yetkilerinle calisir; okunabilir bir script'tir:
-[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh) ve projenin `.claude/settings.json`'ina baglanir
+[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh) ve `.claude/settings.local.json`'a baglanir; kitin
+butunluk kontrolunden sonra `.git` icindeki kopyasindan calisir
 (1.22.0'da plugin'in icindeydi; plugin dizini hook'u yalnizca Verified kuruluslardan kabul ettigi icin
 1.22.1'den beri plugin yalnizca skill'lerden olusur). Kapatmak icin `.security-audit.conf`'a
 `EDIT_CHECK=0`. Kitin git hook'lari yine `install.sh`'ten gelir; kurulum oncesi agent hook'u istege
@@ -282,7 +283,7 @@ Zaten [pre-commit](https://pre-commit.com) kullaniyorsan, kitin git hook'lari ye
 
 ```yaml
 - repo: https://github.com/boraeresici/security-audit-kit
-  rev: v1.26.1          # bir tag'e pinle
+  rev: v1.27.0          # bir tag'e pinle
   hooks:
     - id: sec-staged   # her commit: staged-secret taramasi
     - id: sec-deps     # bagimlilik manifesti degisince: CVE audit
@@ -357,9 +358,9 @@ yani "upstream degisti" demez. Iki yolla ogrenirsin:
    ```bash
    bash tools/security-audit-kit/bootstrap.sh --check
    # vendored version : v1.19.1
-   # latest tag       : v1.26.1
-   # !! UPDATE AVAILABLE -> bash tools/security-audit-kit/bootstrap.sh v1.26.1
-   # upgrade notes v1.19.1 -> v1.26.1 (do these when you update):
+   # latest tag       : v1.27.0
+   # !! UPDATE AVAILABLE -> bash tools/security-audit-kit/bootstrap.sh v1.27.0
+   # upgrade notes v1.19.1 -> v1.27.0 (do these when you update):
    #   [1.20.0]
    #     Read the first three before updating: they change what scripts that read the kit's output see.
    #     - **`summary.json` schema 2 (breaking for parsers of `status`).** The value "fail" is gone: ...
@@ -375,9 +376,9 @@ yani "upstream degisti" demez. Iki yolla ogrenirsin:
 **Guncellemeyi uygula** (idempotent — vendor kopyayi ust-yazar,
 `.security-audit.conf`'unu korur):
 ```bash
-bash tools/security-audit-kit/bootstrap.sh v1.26.1   # yeni pinli tag
+bash tools/security-audit-kit/bootstrap.sh v1.27.0   # yeni pinli tag
 git diff -- tools/security-audit-kit                 # ne degisti, gozden gecir
-git add tools/security-audit-kit && git commit -m "chore(sec): security-audit-kit v1.26.1'e yukselt"
+git add tools/security-audit-kit && git commit -m "chore(sec): security-audit-kit v1.27.0'e yukselt"
 ```
 Commit'lenen `.kit-version` (ref + SHA + icerik ozeti) takimin hangi pinli surumu kullandiginin
 ortak kaydidir ve `--check`'in bir sonraki sefer karsilastiracagi referanstir. Ucuncu alan pini
@@ -583,8 +584,10 @@ bash tools/security-audit-kit/scan.sh pkgcheck npm lodash react@18.2.0   # ad-ho
 bash tools/security-audit-kit/install.sh --with-agent-hook               # opt-in: ajana bagla
 ```
 
-`--with-agent-hook`, `.claude/settings.json` icine `Bash` araci icin bir `PreToolUse` hook'u ekler
-(idempotent; baska hicbir seyi yeniden yazmaz). Ajan kurulum komutunu calistirmadan once hook, o komut
+`--with-agent-hook`, `.claude/settings.local.json` icine `Bash` araci icin bir `PreToolUse` hook'u ekler
+(idempotent; baska hicbir seyi yeniden yazmaz). Hook `.git/security-audit-agent/` icindeki kopyadan,
+kitin butunluk kontrolunden sonra calisir; `install.sh` terminalde bir kez sorar
+([docs/usage.md](docs/usage.md#where-the-agent-hooks-live)). Ajan kurulum komutunu calistirmadan once hook, o komut
 satirindaki paket adlarini alip guarddog'a sorar — henuz hicbir sey calismamisken. Isaretlenen paket
 tool cagrisini bloklar; ajana neyin atesledigi ve tekrar denememesi gerektigi soylenir.
 

@@ -214,8 +214,10 @@ bash tools/security-audit-kit/scan.sh pkgcheck npm lodash react@18.2.0   # ad-ho
 bash tools/security-audit-kit/install.sh --with-agent-hook               # opt-in: wire it to the agent
 ```
 
-`--with-agent-hook` adds a `PreToolUse` hook for the `Bash` tool to `.claude/settings.json` (idempotent;
-it never rewrites anything else). Before the agent runs an install command, the hook takes the package
+`--with-agent-hook` adds a `PreToolUse` hook for the `Bash` tool to `.claude/settings.local.json`
+(idempotent; it never rewrites anything else). Run `install.sh` in a terminal and it asks once
+whether to set up both agent checks, when the repo shows signs of Claude Code. See
+[where the agent hooks live](#where-the-agent-hooks-live) below. Before the agent runs an install command, the hook takes the package
 names off that command line and asks guarddog about them — while nothing has executed. A flagged
 package blocks the tool call; the agent is told what fired and told not to retry.
 
@@ -251,11 +253,41 @@ project with `requests` alone was blocked.
   A half-written entry is a miss, and an INDETERMINATE result is never stored. `scan.sh doctor` prints
   whether the hook is wired, where the cache is, and how many rules block.
 
+## Where the agent hooks live
+
+Both agent checks (the package check and the edit check) are set up per clone by `install.sh`:
+
+```bash
+bash tools/security-audit-kit/install.sh                                    # in a terminal: asks once
+bash tools/security-audit-kit/install.sh --with-agent-hook --with-edit-hook # or say it
+bash tools/security-audit-kit/install.sh --no-agent-hooks                   # take them out
+```
+
+- **This clone only, by default.** The entries go into `.claude/settings.local.json`, which stays
+  out of git (install.sh adds it to `.git/info/exclude` when nothing ignores it yet). Each teammate
+  runs the same `install.sh` they already run for the git hooks; in a terminal it asks them.
+- **Checked before they run.** The entry runs `.git/security-audit-agent/agent-hook.sh`, a copy
+  made at install, as are the hook scripts it calls. It first holds the vendored kit to the
+  manifest recorded at install, like the git hooks. A kit that differs blocks the call, and the
+  agent is told to stop and tell you. You review the change (`git diff -- tools/security-audit-kit`)
+  and accept it by running `install.sh` yourself, or restore the pinned kit with
+  `bootstrap.sh <tag>`.
+- **Nothing to remember for worktrees.** A new worktree gets the entries from the post-checkout
+  hook. A checkout that dropped them puts them back and says so.
+- **Moving from an older kit.** An entry that pointed at `tools/security-audit-kit/hooks/*.sh` ran
+  the tree's script with no check. `install.sh` (also through `bootstrap.sh <tag>`) takes it out of
+  either settings file and wires the checked one. If `.claude/settings.json` is committed, commit
+  that change. `scan.sh doctor` flags an old entry.
+- **For the whole team instead:** `--shared-agent-hooks` writes the same entries into
+  `.claude/settings.json` (`--local-agent-hooks` moves them back). A branch can change that file, so review it like code; a clone that has
+  not run `install.sh` shows "not set up" on each agent call.
+
 ## The edit check — after each agent edit
 
 **Opt-in:** `bash tools/security-audit-kit/install.sh --with-edit-hook` adds one PostToolUse entry
-(`Edit|Write`) to the project's `.claude/settings.json` that runs the kit's `hooks/post-edit-check.sh`;
-`install.sh --uninstall` removes it and leaves the rest of the file. The script calls the repo's
+(`Edit|Write`) to `.claude/settings.local.json` that runs the kit's `hooks/post-edit-check.sh`
+through the checked dispatcher (below); `install.sh --no-agent-hooks` or `--uninstall` removes it
+and leaves the rest of the file. The script calls the repo's
 **vendored** `scan.sh edit <file>`: one semgrep pass on the edited file, with the same pinned
 version and stack-aware packs as `sast`, at ERROR and WARNING severity. In 1.22.0 the plugin carried
 this hook; the plugin directory accepts hooks only from Verified organizations, so since 1.22.1 the

@@ -42,7 +42,7 @@ as clean. Claude Code skills then sort real findings from noise, at an evidence 
 From your repo's root (read the script before you run it):
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.26.1 --scan      # vendor the pinned kit, wire the hooks, run a first scan
+bash bootstrap.sh v1.27.0 --scan      # vendor the pinned kit, wire the hooks, run a first scan
 ```
 Then, in Claude Code: `/sec-triage`. Needs git and bash; Docker and `uv` each enable more
 dimensions, and a missing one is skipped out loud ([Requirements](docs/install.md#requirements-a-missing-one-only-skips-that-dimension)).
@@ -144,17 +144,17 @@ diagram and as text: **[docs/lifecycle.md](docs/lifecycle.md)**.
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh \
   -o bootstrap.sh && less bootstrap.sh
 # 2) Run it pinned to a tag:
-bash bootstrap.sh v1.26.1
-bash bootstrap.sh v1.26.1 --scan          # also run a full scan after install
-bash bootstrap.sh v1.26.1 --expect=<sha>  # enforce the pin: refuse if the tag resolved elsewhere
+bash bootstrap.sh v1.27.0
+bash bootstrap.sh v1.27.0 --scan          # also run a full scan after install
+bash bootstrap.sh v1.27.0 --expect=<sha>  # enforce the pin: refuse if the tag resolved elsewhere
 # <sha> is the COMMIT the tag points at. Release tags are annotated, so `git rev-parse <tag>` gives
 # you the tag OBJECT and --expect will refuse it. Ask for the commit explicitly:
-#   git rev-parse v1.26.1^{commit}          # in a clone of this repo
-#   gh api repos/<owner>/<repo>/git/refs/tags/v1.26.1 --jq .object.sha   # then resolve if type=tag
+#   git rev-parse v1.27.0^{commit}          # in a clone of this repo
+#   gh api repos/<owner>/<repo>/git/refs/tags/v1.27.0 --jq .object.sha   # then resolve if type=tag
 ```
 
 > `bootstrap.sh` defaults `KIT_REPO` to this repo. To vendor from a fork, override it:
-> `KIT_REPO=https://… bash bootstrap.sh v1.26.1`.
+> `KIT_REPO=https://… bash bootstrap.sh v1.27.0`.
 
 `install.sh` (which bootstrap calls): reports prerequisites -> points `core.hooksPath`
 at wrappers in `.git/security-audit-hooks/` (integrity first, then the kit's hook) -> copies the `sec-*` skills into `.claude/skills/`. Idempotent, safe to
@@ -211,7 +211,7 @@ conversation. In the VS Code extension, run **Developer: Reload Window** from th
 (`Cmd/Ctrl+Shift+P`) first, then type `/security-audit-kit:` to see the five skills.
 
 - **Channels:** `#stable` follows releases only: it moves to each release tag, never to unreleased
-  work. `#v1.26.1` freezes one release (no updates). Without a ref you get `main`, the development
+  work. `#v1.27.0` freezes one release (no updates). Without a ref you get `main`, the development
   line. Updates are manual (`/plugin` → Installed → Update) unless you turn on auto-update for this
   marketplace in `/plugin` → Marketplaces. See [updates](docs/install.md#updates).
 - **Vendor the scanner without a second copy of the skills:** `bash bootstrap.sh <tag> --no-skills`
@@ -242,7 +242,8 @@ agent's context. It never blocks, and it writes no scan record. A clean file add
 it could not check (no uvx, over its time budget, a scanner error, no vendored kit) is said to be
 **not checked**, never clean. Each finding and each reason is said once per session. The hook
 runs with your permissions, like the git hooks: it is a readable script,
-[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh), wired into the project's `.claude/settings.json`
+[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh), wired into `.claude/settings.local.json` and run from
+a copy in `.git` after the kit's integrity check
 (1.22.0 shipped it in the plugin; the plugin directory takes hooks only from Verified organizations, so
 the plugin is skills only since 1.22.1). Turn it off with `EDIT_CHECK=0` in
 `.security-audit.conf`. Details: [docs/usage.md](docs/usage.md#the-edit-check--after-each-agent-edit).
