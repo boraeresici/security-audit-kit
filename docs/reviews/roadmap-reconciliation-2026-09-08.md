@@ -5,6 +5,18 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-02 — Adversarial review (Claude Mythos): F58–F61; F58 and F59 fixed
+
+The user ran Claude Mythos on the project as a threat-driven senior review (AppSec, platform, release). It changed no file. Five findings; the two High ones were reproduced here as tests that failed before the fix:
+- **F58 (High):** a venv inside a submodule passed the "branch's python is not run" check. Fixed.
+- **F59 (High):** checkov's and yarn's guards missed quoted or flow-mapping YAML keys and parent `.yarnrc.yml` files. Fixed, fail closed.
+- **F60 (Medium):** the Homebrew launcher and the herdr plugin run the tree's kit without the anchored integrity check. Card, P1.
+- **F61 (Medium):** some committed config values reach the host. Card, P1.
+- **Release chain (Medium):** R07a moves ahead in slot 8i; R06 re-opened.
+- **Low:** three fixed with F59 (newline name, bootstrap link destination, unquoted package name); `npx` goes to F34.
+
+Mythos found nothing new in F54b. A "Mythos tested" badge was discussed: not until the High findings ship, and then dated and linked to the published review (F45, F46 addenda).
+
 ## 2026-12-02 — v1.26.1 released (F51–F56); Homebrew tap live
 
 - **v1.26.1** is a PATCH release with the gate-honesty fixes from PR #83 (F51–F56, F54a). It was cut on `40fecb6` after `v1.26.1-rc.1`. `stable` moved to it; `release` stays at v1.22.1 during the directory review.

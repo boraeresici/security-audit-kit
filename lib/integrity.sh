@@ -90,6 +90,12 @@ else
   find . \( -type f -o -type l \) -print | sed 's|^\./||'
 fi | grep -vE '^(CHECKSUMS|\.kit-version)$' | sort -u > "$tmp/found"
 comm -23 "$tmp/found" "$tmp/listed" | sed 's/^/EXTRA     /' >> "$out"
+# A name with a newline in it prints as two lines, each of which can be a listed path, so it would
+# read as nothing extra (Mythos review). No kit file has one: any such name is reported.
+nl="$(printf '\nx')"; nl="${nl%x}"
+if [ -n "$(find . -name "*$nl*" -print 2>/dev/null | head -c1)" ]; then
+  printf 'EXTRA     (a file or link whose name contains a newline)\n' >> "$out"
+fi
 
 # ANCHOR: the manifest itself must be the one recorded at install (else edit + regenerate passes).
 if [ -n "$anchor" ]; then

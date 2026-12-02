@@ -45,7 +45,10 @@ The kit never builds, installs or runs the scanned project. There are two except
   environment. That is code from the environment, not from the repo's source. **Unverified risk.**
   Since F29 the venv is the repo's own, or one you named with `PY_VENV`. Since 1.22 a venv with any
   file tracked by git, or without `pyvenv.cfg`, is not used: a committed `.venv/bin/python` is the
-  branch author's script (verified, tests/trust-gate.sh).
+  branch author's script (verified, tests/trust-gate.sh). Since F58 a venv inside the repo that
+  belongs to another git repo (a submodule, a nested clone) is not used either: `ls-files` cannot
+  see its files, and a committed `.venv` link into a submodule passed (Mythos review; verified,
+  tests/trust-gate.sh). `.gitmodules` is a policy file.
 
 Places where a scanner would otherwise load code or answers from the repo, closed in 1.22 (each a
 reproduction in tests/trust-gate.sh):
@@ -62,11 +65,26 @@ reproduction in tests/trust-gate.sh):
   is CI, as for `--no-verify`.
 - **checkov** reads `.checkov.yaml` from the cwd and the scanned dir, and imports Python from its
   `external-checks-dir`. The kit passes its own empty `--external-checks-dir` (the command line
-  wins). A config with `external-checks-git` means checkov is not run, and `iac` says so.
+  wins). A config that names `external-checks-git` anywhere (a plain, quoted or flow-mapping key, or
+  a comment) means checkov is not run, and `iac` says so. Before F59 only a plain key at a line
+  start was seen (Mythos review).
 - **js-deps** runs the package manager in the repo. The registry is forced (`JS_AUDIT_REGISTRY`,
   environment only), pnpm ignores `.pnpmfile.cjs`, yarn ignores `yarn-path`, and a `.yarnrc.yml`
-  with `yarnPath` or `plugins` (repo JavaScript) means yarn is not run for that directory.
-  Unverified: yarn berry and corepack were not run in the tests (shims only).
+  that names `yarnPath` or `plugins` anywhere (repo JavaScript), in the lockfile's directory or any
+  parent up to the repo root, means yarn is not run for that directory (F59; yarn berry reads every
+  parent's rc file). Unverified: yarn berry and corepack were not run in the tests (shims only).
+- **The kit's integrity check** reports a file or link whose name holds a newline: printed one per
+  line, such a name split into two listed paths and hid (Mythos review).
+- **`bootstrap.sh`** refuses a destination that is, or contains, a symbolic link: its removals and
+  `rsync --delete` would otherwise act on the link's target.
+- **Open (F60, Mythos review):** the Homebrew launcher (`security-audit-kit scan`/`check`) and the
+  herdr TUI plugin (`sak run`) run the tree's `scan.sh`/`bootstrap.sh` without the anchored
+  integrity check the git hooks and `scan.sh ui` use. On a checked-out PR branch, a "trusted"
+  command runs the branch's kit.
+- **Open (F61, Mythos review):** a few committed config values reach outside the repo:
+  `TRIVY_CACHE` (a host directory created and mounted writable into trivy), path settings such as
+  `SAST_PATHS=../..` (semgrep reads outside the repo, and findings with code go to the record and
+  to AI triage), and `PY_VENV` outside the repo.
 
 Docker is used for isolation from the host's processes and filesystem. It is **not** a sandbox
 claim:
