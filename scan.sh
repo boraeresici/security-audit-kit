@@ -1480,11 +1480,28 @@ scan_doctor(){
   # The git hooks cannot see `npm i <pkg>`: the install script has already run by the time a
   # manifest reaches the index. Whether that window is guarded is invisible unless it is said.
   printf '\nagent pre-install check (pkgcheck):\n'
-  if grep -q 'pre-tool-install\.sh' "$ROOT/.claude/settings.json" 2>/dev/null; then
-    printf '  ok  wired: .claude/settings.json PreToolUse(Bash) -> hooks/pre-tool-install.sh\n'
+  # F54b: the entry runs .git/security-audit-agent/agent-hook.sh (integrity first). An entry that
+  # points at the tree's hooks/*.sh is the old form: it runs whatever a branch put there, unchecked.
+  local sf gcd wired_in="" legacy_in=""
+  for sf in .claude/settings.local.json .claude/settings.json; do
+    # shellcheck disable=SC2016  # the entry as stored in JSON: \"$h\" literally
+    grep -qF 'security-audit-agent/agent-hook.sh' "$ROOT/$sf" 2>/dev/null && grep -qF 'bash \"$h\" pre-tool' "$ROOT/$sf" 2>/dev/null \
+      && wired_in="$wired_in $sf"
+    grep -q 'hooks/pre-tool-install\.sh\|hooks/post-edit-check\.sh' "$ROOT/$sf" 2>/dev/null && legacy_in="$legacy_in $sf"
+  done
+  gcd="$(git -C "$ROOT" rev-parse --git-common-dir 2>/dev/null)"; case "$gcd" in /*|"") ;; *) gcd="$ROOT/$gcd" ;; esac
+  if [ -n "$wired_in" ] && [ -f "$gcd/security-audit-agent/agent-hook.sh" ]; then
+    printf '  ok  wired:%s PreToolUse(Bash) -> .git/security-audit-agent/agent-hook.sh (integrity first)\n' "$wired_in"
+  elif [ -n "$wired_in" ]; then
+    printf '  --  wired in%s, but this clone has no .git/security-audit-agent: the check does not run here.\n' "$wired_in"
+    printf '      fix: bash %s/install.sh\n' "${KIT_DIR#"$ROOT"/}"
   else
     printf '  --  NOT wired — an agent can install a package before any kit gate sees it.\n'
     printf '      enable: install.sh --with-agent-hook   ad-hoc: scan.sh pkgcheck npm <pkg>\n'
+  fi
+  if [ -n "$legacy_in" ]; then
+    printf '  !!  old agent entry in%s: it runs the tree'"'"'s hook script with no integrity check.\n' "$legacy_in"
+    printf '      fix: bash %s/install.sh  (moves it to the checked dispatcher)\n' "${KIT_DIR#"$ROOT"/}"
   fi
   printf '      guards the AGENT tool call only; a human typing npm i is not covered\n'
   local pcd

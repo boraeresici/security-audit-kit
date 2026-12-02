@@ -210,7 +210,8 @@ ajanin baglamina ekler. Asla engellemez, tarama kaydi yazmaz. Temiz bir dosya hi
 Kontrol edemedigi bir dosya (uvx yok, sure butcesi asildi, tarayici hatasi, vendor edilmis kit yok)
 **kontrol edilmedi** diye soylenir, asla temiz denmez. Her bulgu ve her sebep oturumda bir kez
 soylenir. Hook, git hook'lari gibi senin yetkilerinle calisir; okunabilir bir script'tir:
-[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh) ve projenin `.claude/settings.json`'ina baglanir
+[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh) ve `.claude/settings.local.json`'a baglanir; kitin
+butunluk kontrolunden sonra `.git` icindeki kopyasindan calisir
 (1.22.0'da plugin'in icindeydi; plugin dizini hook'u yalnizca Verified kuruluslardan kabul ettigi icin
 1.22.1'den beri plugin yalnizca skill'lerden olusur). Kapatmak icin `.security-audit.conf`'a
 `EDIT_CHECK=0`. Kitin git hook'lari yine `install.sh`'ten gelir; kurulum oncesi agent hook'u istege
@@ -583,8 +584,10 @@ bash tools/security-audit-kit/scan.sh pkgcheck npm lodash react@18.2.0   # ad-ho
 bash tools/security-audit-kit/install.sh --with-agent-hook               # opt-in: ajana bagla
 ```
 
-`--with-agent-hook`, `.claude/settings.json` icine `Bash` araci icin bir `PreToolUse` hook'u ekler
-(idempotent; baska hicbir seyi yeniden yazmaz). Ajan kurulum komutunu calistirmadan once hook, o komut
+`--with-agent-hook`, `.claude/settings.local.json` icine `Bash` araci icin bir `PreToolUse` hook'u ekler
+(idempotent; baska hicbir seyi yeniden yazmaz). Hook `.git/security-audit-agent/` icindeki kopyadan,
+kitin butunluk kontrolunden sonra calisir; `install.sh` terminalde bir kez sorar
+([docs/usage.md](docs/usage.md#where-the-agent-hooks-live)). Ajan kurulum komutunu calistirmadan once hook, o komut
 satirindaki paket adlarini alip guarddog'a sorar — henuz hicbir sey calismamisken. Isaretlenen paket
 tool cagrisini bloklar; ajana neyin atesledigi ve tekrar denememesi gerektigi soylenir.
 

@@ -104,8 +104,8 @@ scanner and never download one, so vendor it too (`bash bootstrap.sh <tag> --no-
 Codex installs the same plugin folder and reads its `.claude-plugin/plugin.json` (checked with the
 Codex CLI). The Codex listing manifest, `codex/plugin.json`, goes only into the OpenAI directory's
 ZIP. The plugin has no hook since 1.22.1; the edit check
-is wired per project with `install.sh --with-edit-hook`, which writes Claude Code's
-`.claude/settings.json` only.
+is wired per clone with `install.sh --with-edit-hook`, which writes Claude Code's
+`.claude/settings.local.json` only ([where the agent hooks live](usage.md#where-the-agent-hooks-live)).
 
 What is not there yet: `install.sh --with-agent-hook` wires the package pre-install check for
 Claude Code only, and the kit is not listed in the OpenAI plugin directory yet. The package for it is

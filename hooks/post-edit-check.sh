@@ -2,8 +2,8 @@
 # security-audit-kit — agent PostToolUse hook (F33b): one advisory semgrep pass on the file the
 # agent just edited, so a risky pattern is seen while the agent is still in that file, not at push.
 #
-# OPT-IN, wired by `install.sh --with-edit-hook` into the project's .claude/settings.json
-# (PostToolUse, matcher Edit|Write). It runs the repo's vendored, pinned scanner
+# OPT-IN, wired by `install.sh --with-edit-hook` into .claude/settings.local.json (PostToolUse,
+# matcher Edit|Write), through the dispatcher .git/security-audit-agent/agent-hook.sh (F54b). It runs the repo's vendored, pinned scanner
 # (tools/security-audit-kit/scan.sh edit); the pin stays the team's decision. It used to ship in the
 # plugin (1.22.0); the plugin directory takes hooks only from Verified organizations, so the plugin
 # is skills only and this hook belongs to the kit, like hooks/pre-tool-install.sh.
@@ -46,9 +46,21 @@ once(){
 }
 
 case "${EDIT_CHECK:-1}" in 0|off) exit 0 ;; esac
-kit="$root/tools/security-audit-kit"
 dir="$(cd -P -- "$(dirname -- "$file")" && pwd -P)"; rel="$dir/$(basename -- "$file")"
 rel="${rel#"$(cd -P -- "$root" && pwd -P)"/}"     # /var vs /private/var: compare physical paths
+# Run through .git/security-audit-agent/agent-hook.sh (F54b), the kit is the one that dispatcher
+# verified: SECURITY_AUDIT_KIT_DIR. A file in another worktree or repo has its own kit, which nobody
+# verified, so it is not run (Fable review: the edited file's path must not choose the scanner).
+if [ -n "${SECURITY_AUDIT_KIT_DIR:-}" ]; then
+  kit="$SECURITY_AUDIT_KIT_DIR"
+  ktop="$(cd -P -- "$kit/../.." 2>/dev/null && pwd -P)"
+  if [ "$ktop" != "$(cd -P -- "$root" && pwd -P)" ]; then
+    once other-root && printf 'security-audit-kit: %s was not checked: it is in another worktree or repo (%s), and only the kit verified for this project runs. (Said once per session.)\n' "$file" "$root" | emit
+    exit 0
+  fi
+else
+  kit="$root/tools/security-audit-kit"
+fi
 if [ ! -f "$kit/scan.sh" ]; then
   once no-kit && printf 'security-audit-kit: %s was not checked: this repo has no vendored scanner (tools/security-audit-kit). Adding it is the user'"'"'s decision (see the kit README, Install). (Said once per session.)\n' "$rel" | emit
   exit 0

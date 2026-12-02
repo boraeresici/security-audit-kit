@@ -242,7 +242,8 @@ agent's context. It never blocks, and it writes no scan record. A clean file add
 it could not check (no uvx, over its time budget, a scanner error, no vendored kit) is said to be
 **not checked**, never clean. Each finding and each reason is said once per session. The hook
 runs with your permissions, like the git hooks: it is a readable script,
-[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh), wired into the project's `.claude/settings.json`
+[`hooks/post-edit-check.sh`](hooks/post-edit-check.sh), wired into `.claude/settings.local.json` and run from
+a copy in `.git` after the kit's integrity check
 (1.22.0 shipped it in the plugin; the plugin directory takes hooks only from Verified organizations, so
 the plugin is skills only since 1.22.1). Turn it off with `EDIT_CHECK=0` in
 `.security-audit.conf`. Details: [docs/usage.md](docs/usage.md#the-edit-check--after-each-agent-edit).
