@@ -217,6 +217,14 @@ rm -rf "$TMP/.git"
 # so they never land in the consumer's history; scan.sh verify accepts them as absent. A tag from
 # before 1.26 has no list and is vendored whole, as before. Entries are plain relative paths.
 EXCL_LIST="$TMP/lib/vendor-exclude"
+# The destination must be a plain directory of this repo. A branch that makes it (or a directory in it)
+# a link would turn the removals and the rsync --delete below into writes elsewhere (Mythos review).
+dest_link=""
+[ -L "$ROOT/${DEST_REL%%/*}" ] && dest_link="${DEST_REL%%/*}"
+[ -L "$ROOT/$DEST_REL" ] && dest_link="$DEST_REL"
+[ -z "$dest_link" ] && [ -d "$ROOT/$DEST_REL" ] \
+  && dest_link="$(cd "$ROOT/$DEST_REL" && find . -type l -print 2>/dev/null | head -1)"
+[ -n "$dest_link" ] && die "refusing to vendor: $dest_link under $DEST_REL is a symbolic link (the kit has none). Remove it and re-run."
 mkdir -p "$ROOT/$DEST_REL"
 if [ -f "$EXCL_LIST" ]; then
   n_excl=0

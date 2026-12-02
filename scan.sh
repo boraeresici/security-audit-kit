@@ -391,6 +391,21 @@ has_tracked(){ grep -qE "$1" <<<"$(git ls-files 2>/dev/null)"; }
 # A directory's physical path (symlinks resolved: macOS /var -> /private/var), or the input as-is
 # if it does not exist — so "is X inside the repo" compares like with like.
 real_dir(){ (cd -P -- "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
+# yarnrc_loads_js <abs dir>: prints the first .yarnrc.yml from <dir> up to the repo root that names
+# yarnPath or plugins anywhere (quoted key, flow mapping, comment: all count, fail closed). Yarn berry
+# reads the rc files of every parent directory, so a root .yarnrc.yml governs frontend/yarn.lock
+# too (Mythos review, F59). Returns 1 when none does.
+yarnrc_loads_js(){
+  local d="$1" rr; rr="$(real_dir "$ROOT")"
+  while :; do
+    if [ -f "$d/.yarnrc.yml" ] && grep -qE 'yarnPath|plugins' "$d/.yarnrc.yml"; then
+      local shown="${d#"$ROOT"}"; printf '%s\n' "${shown#/}${shown:+/}.yarnrc.yml"; return 0
+    fi
+    [ "$(real_dir "$d")" = "$rr" ] && return 1
+    case "$d" in /|"") return 1 ;; esac
+    d="$(dirname -- "$d")"
+  done
+}
 
 # ---- python deps (pip-audit) ----
 # Tracked python dependency manifests osv-scanner can read STATICALLY, minus the vendored kit's own
@@ -416,6 +431,19 @@ venv_untracked(){   # <venv dir>
     warn deps "$rel has files tracked by git -> it came with the branch, so its python is NOT run; reading the manifests instead"
     return 1
   fi
+  # ls-files sees nothing inside a submodule or a nested clone, so a branch that commits a submodule
+  # with a venv and a .venv link into it passed the check above (Mythos review, F58). A venv inside
+  # this repo must belong to this repo's own work tree.
+  local vr rr vtop
+  vr="$(real_dir "$d")"; rr="$(real_dir "$ROOT")"
+  case "$vr/" in
+    "$rr"/*)
+      vtop="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$vr" rev-parse --show-toplevel 2>/dev/null)"
+      if [ -n "$vtop" ] && [ "$(real_dir "$vtop")" != "$rr" ]; then
+        warn deps "${vr#"$rr"/} is inside another git repo (${vtop#"$rr"/}: a submodule or nested clone) -> it came with the branch, so its python is NOT run; reading the manifests instead"
+        return 1
+      fi ;;
+  esac
   return 0
 }
 scan_py_deps(){
@@ -575,8 +603,9 @@ scan_js_deps(){
       if   [ -f pnpm-lock.yaml ]    && have pnpm; then say deps "pnpm audit ($dir)"
         npm_config_ignore_pnpmfile=true pnpm audit --audit-level high --registry="$reg"
       elif [ -f yarn.lock ]         && have yarn; then
-        if [ -f .yarnrc.yml ] && grep -qE '^[[:space:]]*(yarnPath|plugins)[[:space:]]*:' .yarnrc.yml; then
-          warn deps "$dir: .yarnrc.yml loads repo JavaScript (yarnPath/plugins) -> yarn NOT run; audit this lockfile with: scan.sh osv"; exit 4
+        local rc_js
+        if rc_js="$(yarnrc_loads_js "$ROOT/$dir")"; then
+          warn deps "$dir: $rc_js may load repo JavaScript (yarnPath/plugins) -> yarn NOT run; audit this lockfile with: scan.sh osv"; exit 4
         fi
         say deps "yarn audit ($dir)"
         YARN_IGNORE_PATH=1 YARN_NPM_REGISTRY_SERVER="$reg" yarn npm audit --severity high
@@ -918,7 +947,10 @@ scan_iac(){
   for d in "${tfdirs[@]}"; do cfgs+=("$d/.checkov.yaml" "$d/.checkov.yml"); done
   for cfgf in "${cfgs[@]}"; do
     [ -f "$cfgf" ] || continue
-    if grep -qE '^[[:space:]]*external[-_]checks[-_]git' "$cfgf"; then
+    # Anywhere in the file, not only as a plain key at a line start: a quoted key ("external-checks-git":)
+    # or a flow mapping ({external-checks-git: ...}) is the same setting to a YAML parser (Mythos, F59).
+    # A comment that names it also stops checkov: closed, and said.
+    if grep -qE 'external[-_]checks[-_]git' "$cfgf"; then
       dim_error iac "${cfgf#"$ROOT"/} names external-checks-git (code fetched and run by checkov) -> checkov NOT run"
       return 0
     fi
@@ -1222,10 +1254,10 @@ pkgcheck_one(){
     fi
   fi
   say pkgcheck "guarddog ==$GUARDDOG_VER scan (needs network)" >&2
-  local gargs="scan $name"
-  [ -n "$ver" ] && gargs="$gargs -v $ver"
-  # shellcheck disable=SC2086
-  raw="$(pyrun guarddog "$GUARDDOG_VER" guarddog "$eco" $gargs --output-format json 2>/dev/null)"
+  # An array: a name like '*' must reach guarddog as written, not glob over the repo's files (Mythos).
+  local gargs=(scan "$name")
+  [ -n "$ver" ] && gargs+=(-v "$ver")
+  raw="$(pyrun guarddog "$GUARDDOG_VER" guarddog "$eco" "${gargs[@]}" --output-format json 2>/dev/null)"
   out="$(printf '%s' "$raw" | pkgcheck_classify)"
   [ -z "$out" ] && out="INDETERMINATE	guarddog produced no output"
   verdict="${out%%	*}"
@@ -2067,7 +2099,7 @@ git_freshness_line(){   # <freshness> [doctor] -> the warning, or nothing when n
 # time, for the reviewer. A signal, not a block (a reviewed allowlist entry is the normal way to
 # close a finding). Range: <base>...HEAD plus what is staged; base = BASE_REF, else the default
 # branch's merge-base. No base -> not computed, and summary.json says so.
-POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|zizmor\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs)$|^(semgrep-rules|\.semgrep)/'
+POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|zizmor\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|\.gitmodules)$|^(semgrep-rules|\.semgrep)/'
 POLICY_MARKERS_RE='nosem(grep)?|gitleaks:allow|checkov:skip|zizmor: *ignore|trivy:ignore|tfsec:ignore'   # F52: semgrep also honours bare `nosem`; trivy honours legacy `tfsec:ignore`
 POLICY_BASE=""; POLICY_FILES=""; POLICY_INLINE=""
 policy_drift(){
