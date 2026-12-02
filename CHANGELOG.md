@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format is based on
   repo with a venv inside a submodule, a `.yarnrc.yml` in a parent directory, or a checkov config
   whose comments mention `external-checks-git` now sees that dimension refuse to run the tool and
   say why; that is the fix below.
+- The F44 changes (Changed, below) are to this repository's own CI and policy: nothing to do.
 
 ### Security
 Found by an independent adversarial review (Claude Mythos, 2026-12-02). Each fix has a test that
@@ -26,6 +27,12 @@ failed before it.
 - **Smaller:** a kit file whose name holds a newline can no longer hide from the integrity check;
   `bootstrap.sh` refuses a destination that is, or contains, a link; `pkgcheck` passes a package
   name to guarddog as written (a name like `*` no longer globs over the repo's files).
+
+### Changed
+- **Repo security hygiene (F44).** `SECURITY.md` states response targets (acknowledgement within 7
+  days; a fix or a coordinated disclosure date within 90 days) and names the `stable` channel.
+  Dependabot keeps the pinned GitHub Actions current (weekly, grouped, 7-day cooldown). CI installs
+  pytest hash-pinned (`.github/pytest-ci.pins`, `--require-hashes`).
 
 ## [1.26.1] - 2026-12-02
 
