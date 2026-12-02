@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.26.1] - 2026-12-02
+
 ### Upgrade notes
 - Re-run `bash tools/security-audit-kit/install.sh` after upgrading, as after every upgrade. The
   hook wrappers it writes into `.git/security-audit-hooks` carry the F53 fix below; old wrappers keep

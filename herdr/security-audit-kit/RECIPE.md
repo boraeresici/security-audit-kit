@@ -56,8 +56,8 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   (`tab.new {argv, task}`). The request is plain words, "Triage the latest security scan of this repo
   with the sec-triage skill (record: docs/security/scan-findings/summary.json).", so it works with the
   plugin's or the repo's skills. Nothing is sent without a click.
-- **Update check (R19c), a row under a thin top border:** "Kit v1.20.0 · v1.26.0 is out · checked 3 min
-  ago" in `working`, "Kit v1.26.0 · up to date" in `done`, or "could not check" in `dim`, with
+- **Update check (R19c), a row under a thin top border:** "Kit v1.20.0 · v1.26.1 is out · checked 3 min
+  ago" in `working`, "Kit v1.26.1 · up to date" in `done`, or "could not check" in `dim`, with
   *Check for updates* and, when behind, *Update…*. The check is the repo's own `bash
   tools/security-audit-kit/bootstrap.sh --check` through `exec` (read-only: a `git ls-remote` and one
   CHANGELOG fetch; exit 0 up to date, 1 behind, 2 cannot tell), on click and at most once a day per
