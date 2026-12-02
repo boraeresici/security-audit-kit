@@ -1840,6 +1840,19 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - `check` uses the package's own `bootstrap.sh`, not the repo's.
 - A test that fails before the fix: a tampered `scan.sh` is not run through `security-audit-kit scan` or `sak run`.
 
+**Status — 2026-12-02:** done on `fix/f60-entry-point-integrity` (unreleased). Wider than the finding:
+- the herdr Desktop panel also ran the kit, and its daily update check ran the repo's `bootstrap.sh --check` with no click;
+- every panel command now goes through a fixed bash guard in the mod.
+
+What was built:
+- `install.sh` copies `integrity.sh` to `.git/security-audit-integrity.sh` whenever it records the anchor (also under `--skills-only`).
+- The launcher, `sak` and the panel check against that copy (else their own) and stop with exit 4.
+- `check` and `sak update` use their own `bootstrap.sh`.
+
+Tests:
+- 9 cases in `tests/trust-gate.sh`; on `main`'s code 7 of them fail, and the tampered scan.sh did run there.
+- The same pass moved every tamper marker to line 2 of the edited script. At the end it sat after the script's `exit` and proved nothing; the F54b cases had kept their real assertions (exit code, `MODIFIED`).
+
 ### F61 — Config values that reach the host (Mythos review)
 
 **Record — 2026-12-02 (Mythos, by reading):** "the config is data" holds for parsing, but some values act outside the repo:

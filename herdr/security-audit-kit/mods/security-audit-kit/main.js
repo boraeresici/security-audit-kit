@@ -18,6 +18,28 @@ const BOOT = "tools/security-audit-kit/bootstrap.sh";
 // (security-audit-kit:sec-triage) or from the repo's .claude/skills (sec-triage), in any agent.
 const TRIAGE = "Triage the latest security scan of this repo with the sec-triage skill (record: docs/security/scan-findings/summary.json).";
 const DAY = 24 * 60 * 60 * 1000;
+// F60 (Mythos review): the repo's kit is a file of its checked-out tree, so a branch can change it.
+// Every command this panel runs from the kit goes through GUARD first: it holds the kit to the
+// manifest recorded at install (kit_anchor) with the integrity.sh copy install.sh left in the git
+// dir, where no branch can change it, and runs nothing on a mismatch. The text tells an agent to
+// stop; it does not say how to accept the change. Exit 4 = not run.
+const GUARD = [
+  'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR',
+  'hold() { [ -t 0 ] && { printf "\\n[press any key to close] "; read -r -n 1 _ || true; }; }',
+  'root="$(git rev-parse --show-toplevel)" || exit 2',
+  'gd="$(git rev-parse --git-common-dir)"; case "$gd" in /*) ;; *) gd="$root/$gd" ;; esac',
+  'anchor="$(sed -n "s/^kit_anchor=//p" "$gd/security-audit-install.state" 2>/dev/null | tail -1)"',
+  'ic=""; for c in "$gd/security-audit-integrity.sh" "$gd/security-audit-hooks/integrity.sh" "$gd/security-audit-agent/integrity.sh"; do [ -f "$c" ] && { ic="$c"; break; }; done',
+  'if [ -z "$anchor" ] || [ -z "$ic" ]; then echo "security-audit-kit: this clone has no install record for the vendored kit, so it was NOT run. Run, in a terminal: bash tools/security-audit-kit/install.sh" >&2; hold; exit 4; fi',
+  'if ! out="$(bash "$ic" "$root/tools/security-audit-kit" "$anchor" 2>&1)"; then',
+  '  echo "security-audit-kit: STOP. The vendored kit (tools/security-audit-kit) is not the one installed in this clone, so it was NOT run:" >&2',
+  '  printf "%s\\n" "$out" | sed "s/^/  /" >&2',
+  '  echo "An agent stops here and tells the user. A person who reviewed the change (git diff -- tools/security-audit-kit) decides; re-running install.sh in a terminal records it." >&2',
+  '  hold; exit 4',
+  'fi',
+  'exec "$@"',
+].join("\n");
+const guarded = (argv) => ["bash", "-c", GUARD, "security-audit-kit-guard", ...argv];
 // This panel's own version, held by release.sh with the kit's manifests.
 const VERSION = "1.27.0";
 
@@ -200,7 +222,7 @@ export default class SecurityAuditKit extends View {
     cx.spawn(async (cx) => {
       let u = { at: Date.now(), code: 2, cur: null, latest: null };
       try {
-        const r = await exec("bash", [`${root}/${BOOT}`, "--check"], { cwd: root, on, timeout: 60000 });
+        const r = await exec("bash", ["-c", GUARD, "security-audit-kit-guard", "bash", `${root}/${BOOT}`, "--check"], { cwd: root, on, timeout: 60000 });
         const pick = (re) => (re.exec(r.stdout) ?? [])[1]?.trim() ?? null;
         u = { at: Date.now(), code: r.code, cur: pick(/^vendored version\s*:\s*(\S+)/m), latest: pick(/^latest tag\s*:\s*(\S+)/m) };
       } catch { /* code 2: cannot tell */ }
@@ -249,7 +271,7 @@ export default class SecurityAuditKit extends View {
   openUpdate() {
     if (this.state !== "ready") return;
     run("tab.new", { name: "security update", folder: this.root, space: this.loc?.space ?? undefined,
-                     argv: ["bash", BOOT, "--check"] });
+                     argv: guarded(["bash", BOOT, "--check"]) });
   }
 
   // The record folder changes when a scan writes summary.json: refresh then (local repos only).
@@ -272,7 +294,7 @@ export default class SecurityAuditKit extends View {
   scan(cmd) {
     if (this.state !== "ready") return;
     run("tab.new", { name: `security ${cmd}`, folder: this.root, space: this.loc?.space ?? undefined,
-                     argv: ["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd] });
+                     argv: guarded(["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]) });
   }
 
   // `scan.sh ui` serves the record on 127.0.0.1 and prints its URL; Cmd/Ctrl-click opens it.
@@ -281,7 +303,7 @@ export default class SecurityAuditKit extends View {
     if (this.state !== "ready") return;
     if (this.hasUi) {
       run("tab.new", { name: "security results", folder: this.root, space: this.loc?.space ?? undefined,
-                       argv: ["bash", KIT, "ui"] });
+                       argv: guarded(["bash", KIT, "ui"]) });
     } else if (this.report && !this.loc?.on) {
       const opener = window()?.platform === "linux" ? "xdg-open" : "open";
       exec(opener, [this.report], { timeout: 10000 }).catch(() => {});
@@ -294,6 +316,7 @@ export default class SecurityAuditKit extends View {
     if (this.checkingUpdates) line = "Checking for updates…";
     else if (u && u.code === 0) { line = `Kit ${u.cur ?? "?"} · up to date`; color = t.done; }
     else if (u && u.code === 1) { line = `Kit ${u.cur ?? "?"} · ${u.latest ?? "?"} is out`; color = t.working; }
+    else if (u && u.code === 4) { line = "Kit differs from the installed one · not run"; color = t.working; }
     else if (u) line = "Kit version: could not check (offline, or an older kit)";
     rows.push(div().text_size(11).text_color(color).child(u?.at && !this.checkingUpdates ? `${line} · checked ${ago(new Date(u.at).toISOString())}` : line));
     const buttons = h_flex().gap(6).child(this.button(t, "check-updates", "Check for updates", (cx) => this.checkUpdates(cx), false, this.checkingUpdates || !!this.loc?.on));

@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- Re-run `bash tools/security-audit-kit/install.sh` after upgrading: it leaves the integrity check
+  copy (`.git/security-audit-integrity.sh`) that the Homebrew launcher and the herdr plugin and
+  panel now use. Until then they say "no install record" and run nothing.
+
+### Security
+- **The launcher and the herdr plugin and panel check the kit before they run it (F60, Mythos
+  review).** `security-audit-kit scan`, `sak run` and the panel's buttons and daily update check ran
+  the repo's `scan.sh` or `bootstrap.sh` straight from the checked-out tree, so a branch's edited kit
+  ran from a "trusted" command, or with no click at all. They now hold the kit to the install record
+  with an `integrity.sh` copy in the git dir (else their own), and run nothing on a mismatch.
+  `security-audit-kit check` and `sak update` use their own `bootstrap.sh`.
+
+### Fixed
+- `scan.sh checksums` refuses to run with unmerged paths and lists each file once: mid-merge, a
+  conflicted file was written into the manifest three times.
+
 ## [1.27.0] - 2026-12-02
 
 ### Upgrade notes

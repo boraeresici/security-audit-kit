@@ -1685,8 +1685,13 @@ kit_files(){ git -C "$KIT_DIR" ls-files 2>/dev/null | grep -vE '(^|/)CHECKSUMS$|
 scan_checksums(){
   have_sha || { warn checksums "no sha256 tool (shasum/sha256sum/openssl)"; return 1; }
   git -C "$KIT_DIR" rev-parse --show-toplevel >/dev/null 2>&1 || { warn checksums "not a git repo: $KIT_DIR"; return 1; }
+  # Mid-merge, ls-files lists a conflicted path once per stage: the manifest got the same file three
+  # times and CI's "is CHECKSUMS current" failed (2026-12-02). Resolve first; one line per file always.
+  if [ -n "$(git -C "$KIT_DIR" ls-files -u 2>/dev/null | head -c1)" ]; then
+    warn checksums "unmerged paths in $KIT_DIR: resolve the merge (git add) first, then regenerate"; return 1
+  fi
   local tmp; tmp="$(mktemp)"
-  ( cd "$KIT_DIR" && kit_files | while IFS= read -r f; do
+  ( cd "$KIT_DIR" && kit_files | LC_ALL=C sort -u | while IFS= read -r f; do
       [ -f "$f" ] && printf '%s  %s\n' "$(sha256_of "$f")" "$f"
     done ) | LC_ALL=C sort -k2 > "$tmp"
   mv "$tmp" "$CHECKSUMS_FILE"
