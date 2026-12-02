@@ -367,8 +367,8 @@ chain_wrapper(){
       printf '  if ! out="$(bash "$gd/security-audit-hooks/integrity.sh" "$top/%s" "$anchor" 2>&1)"; then\n' "$KIT_REL"
       printf '    echo "security-audit-kit: BLOCKED - the vendored kit is not the one installed here, so it was NOT run:" >&2\n'
       printf '    printf "%%s\\n" "$out" | sed "s/^/  /" >&2\n'
-      printf '    echo "  An agent stops here and tells the user. A person who reviewed the change (git diff -- %s)" >&2\n' "$KIT_REL"
-      printf '    echo "  decides; re-running install.sh in a terminal records it. Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n'
+      printf '    echo "  An agent stops here and tells the user; what to do about it is the user'"'"'s decision (review:" >&2\n'
+      printf '    echo "  git diff -- %s). Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n' "$KIT_REL"
       printf '    exit 1\n  fi\nfi\n' ;;
     esac
     # The kit's gate hooks run through bash whenever the kit is present (F53). Other hook names run

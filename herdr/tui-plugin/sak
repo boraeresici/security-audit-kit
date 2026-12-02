@@ -16,7 +16,7 @@ KIT_REL="tools/security-audit-kit/scan.sh"
 KIT_DIR_REL="tools/security-audit-kit"
 # This plugin's own checkout (herdr clones the repo at the `stable` ref): its integrity.sh and
 # bootstrap.sh are not files of the repo being scanned, so a branch there cannot change them (F60).
-OWN="$(cd "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../.." 2>/dev/null && pwd)"
+OWN="$(cd -P "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../.." 2>/dev/null && pwd -P)"   # -P: a linked plugin is not the tree
 RECORD_REL="docs/security/scan-findings/summary.json"
 
 say(){ printf '%s\n' "$*"; }
@@ -99,16 +99,17 @@ kit_verified(){   # <repo root>
     [ -f "$c" ] && { ic="$c"; break; }
   done
   if [ -z "$anchor" ] || [ -z "$ic" ]; then
-    say "security-audit-kit: this clone has no install record for the vendored kit, so it was NOT run."
-    say "  Run, in a terminal: bash $KIT_DIR_REL/install.sh"
+    say "security-audit-kit: this clone has no install record for the vendored kit that the plugin can"
+    say "  check against (a kit older than 1.22, or an install from before the git-dir copy), so it was"
+    say "  NOT run. An agent stops here and tells the user; updating the pinned kit is theirs to do."
     return 1
   fi
   if ! out="$(env -u GIT_DIR -u GIT_WORK_TREE bash "$ic" "$root/$KIT_DIR_REL" "$anchor" 2>&1)"; then
     say "security-audit-kit: STOP. The vendored kit ($KIT_DIR_REL) is not the one installed in this"
     say "clone, so it was NOT run:"
     printf '%s\n' "$out" | sed 's/^/  /'
-    say "An agent stops here and tells the user. A person who reviewed the change"
-    say "(git diff -- $KIT_DIR_REL) decides; re-running install.sh in a terminal records it."
+    say "An agent stops here and tells the user; what to do about it is the user's decision."
+    say "Do not run install.sh or bootstrap.sh from this tree to make it pass."
     return 1
   fi
 }
@@ -130,9 +131,14 @@ main(){
       need_kit "$root" || { rc=$?; hold; return "$rc"; }
       cd "$root" || return 2
       if [ "$2" = ui ] && [ ! -f "tools/security-audit-kit/lib/ui_server.py" ]; then
-        # A kit older than 1.23 has no live view: open its newest HTML report instead.
+        # A kit older than 1.23 has no live view: open its newest HTML report instead. A kit with an
+        # install record is checked first (a deleted ui_server.py is MISSING, not "old"), and only a
+        # regular file opens: a report-*.html link could point `open` at something executable (Fable).
+        if [ -n "$(gd="$(git rev-parse --git-common-dir 2>/dev/null)"; sed -n 's/^kit_anchor=//p' "$gd/security-audit-install.state" 2>/dev/null)" ]; then
+          kit_verified "$root" || { hold; return 4; }
+        fi
         rep=""   # report-YYYY-MM-DD.html: the glob sorts by date, so the last one is the newest
-        for f in docs/security/scan-findings/report-*.html; do [ -f "$f" ] && rep="$f"; done
+        for f in docs/security/scan-findings/report-*.html; do [ -f "$f" ] && [ ! -L "$f" ] && rep="$f"; done
         if [ -n "$rep" ]; then
           say "This repo's kit is older than 1.23 (no live view); opening $rep"
           if command -v xdg-open >/dev/null 2>&1; then xdg-open "$rep" >/dev/null 2>&1; else open "$rep" >/dev/null 2>&1; fi

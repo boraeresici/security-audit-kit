@@ -474,6 +474,38 @@ grep -q 'argv: guarded(\["env", "SARIF=1"' "$KIT_SRC/herdr/security-audit-kit/mo
   && ok "F60: the herdr panel runs scans, results, update and the update check through its guard" \
   || no "F60: a panel command runs the kit unguarded"
 
+echo "-- F60 review (Fable): a kit file swapped for a link, and reports opened from the tree --"
+L="$W/l"; newrepo "$L"
+# The reproduction: lib/decisions.py becomes a link to identical bytes beside a planted json.py.
+# Read through the link the hash matched, and python put the target's directory on sys.path.
+( cd "$L" && git "${G[@]}" checkout -q -b evil-link && mkdir -p x && cp $K/lib/decisions.py x/decisions.py \
+  && printf 'open("%s/f60-link","w").write("x")\n' "$M" > x/json.py \
+  && rm $K/lib/decisions.py && ln -s ../../../x/decisions.py $K/lib/decisions.py \
+  && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm link -n ) >/dev/null 2>&1
+out="$(cd "$L" && bash "$KIT_SRC/bin/security-audit-kit" scan decide list 2>&1)"; rc=$?
+[ "$rc" -eq 4 ] && [ ! -e "$M/f60-link" ] && grep -q 'LINK .*lib/decisions.py' <<<"$out" \
+  && ok "integrity: a kit file swapped for a link to identical bytes is LINK; nothing runs through it" \
+  || no "integrity: linked kit file (rc=$rc ran=$(ls "$M")): $out"
+out="$(cd "$L" && echo l > fl.txt && git add fl.txt && git "${G[@]}" commit -qm fl 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && grep -q 'LINK' <<<"$out" && ok "integrity: the commit hook blocks the same linked file" || no "integrity: commit with a linked kit file (rc=$rc): $out"
+( cd "$L" && git reset -q && rm -f fl.txt && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+# Results on a kit whose ui_server.py a branch deleted, with a report it committed: checked first.
+( cd "$L" && git "${G[@]}" checkout -q -b evil-report && git rm -q $K/lib/ui_server.py \
+  && mkdir -p docs/security/scan-findings && printf '<html></html>\n' > docs/security/scan-findings/report-9999-01-01.html \
+  && git add -f docs/security/scan-findings/report-9999-01-01.html && SKIP_SECURITY=1 git "${G[@]}" commit -qm rep -n ) >/dev/null 2>&1
+mkdir -p "$W/obin"; printf '#!/bin/sh\ntouch "%s/f60-opened"\n' "$M" > "$W/obin/open"; cp "$W/obin/open" "$W/obin/xdg-open"; chmod +x "$W/obin/open" "$W/obin/xdg-open"
+out="$(cd "$KIT_SRC/herdr/tui-plugin" && PATH="$W/obin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$L\"}" bash ./sak run ui </dev/null 2>&1)"; rc=$?
+[ "$rc" -eq 4 ] && [ ! -e "$M/f60-opened" ] && grep -q 'MISSING .*ui_server.py' <<<"$out" \
+  && ok "F60: herdr plugin: Results on a kit with ui_server.py deleted is checked first; nothing opens" \
+  || no "F60: sak ui on a tampered kit (rc=$rc opened=$(ls "$M")): $out"
+( cd "$L" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+# A kit with no install record (older than 1.22): only a regular report opens, never a link.
+O="$W/o"; mkdir -p "$O/$K/lib" "$O/docs/security/scan-findings"; git -C "$O" init -q; : > "$O/$K/scan.sh"
+printf '#!/bin/sh\ntouch "%s/f60-exec"\n' "$M" > "$W/evil.command"; chmod +x "$W/evil.command"
+ln -s "$W/evil.command" "$O/docs/security/scan-findings/report-9999-01-01.html"
+out="$(cd "$KIT_SRC/herdr/tui-plugin" && PATH="$W/obin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$O\"}" bash ./sak run ui </dev/null 2>&1)"
+[ ! -e "$M/f60-opened" ] && [ ! -e "$M/f60-exec" ] && ok "F60: a report-*.html that is a link is never opened" || no "F60: linked report opened: $out"
+
 echo
 printf 'trust-gate: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

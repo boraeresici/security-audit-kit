@@ -2081,11 +2081,12 @@ assert re.search(r'^const TRIAGE = "[^"`$]+";$', js, re.M) and "argv: pick.run, 
 assert 'if (a.status === "working") return;' in js   # never typed into an agent that is working
 assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls", "bash"}, re.findall(r'exec\("([^"]+)"', js)
 # R19c: bash runs only the repo's own bootstrap.sh --check (read-only); no tag is ever passed to it.
-assert re.findall(r'exec\("bash", (\[[^\]]*\])', js) == ['["-c", GUARD, "security-audit-kit-guard", "bash", `${root}/${BOOT}`, "--check"]'], re.findall(r'exec\("bash", (\[[^\]]*\])', js)
+assert re.findall(r'exec\("bash", (\[[^\]]*\])', js) == ['["-c", GUARD, "security-audit-kit-guard", "bash", `${root}/${BOOT}`, "--check"]', '["-c", OPEN_REPORT, "security-audit-kit-report", this.report, opener]'], re.findall(r'exec\("bash", (\[[^\]]*\])', js)
 assert "security-audit-integrity.sh" in js and 'exec "$@"' in js and "kit_anchor" in js   # F60 guard
 assert 'const BOOT = "tools/security-audit-kit/bootstrap.sh";' in js
 assert re.search(r'^const VERSION = "([^"]+)";', js, re.M).group(1) == c["version"]   # held by release.sh
-assert re.findall(r'exec\((\w+), ', js) == ["opener"] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # only to open the report file
+assert re.findall(r'exec\((\w+), ', js) == [] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # the report opens through OPEN_REPORT
+assert '[ -f "$1" ] && [ ! -L "$1" ] || exit 5' in js   # a regular report file, never a link
 argvs = re.findall(r'argv: guarded\((\[[^\]]*\])\)', js)
 assert not re.findall(r'argv: \[', js), "an unguarded argv"
 assert argvs and all(a in ('["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]', '["bash", KIT, "ui"]', '["bash", BOOT, "--check"]') for a in argvs), argvs

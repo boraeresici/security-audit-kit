@@ -32,8 +32,9 @@ kit_verified(){   # <repo root>
     [ -f "$c" ] && { ic="$c"; break; }
   done
   if [ -z "$anchor" ] || [ -z "$ic" ]; then
-    printf 'security-audit-kit: this clone has no install record for the vendored kit, so it was NOT run.\n' >&2
-    printf '  Run, in a terminal: bash %s/install.sh\n' "$KIT_REL" >&2
+    printf 'security-audit-kit: this clone has no install record for the vendored kit that this command\n' >&2
+    printf '  can check against (a kit older than 1.22, or an install from before the git-dir copy), so it\n' >&2
+    printf '  was NOT run. An agent stops here and tells the user; updating the pinned kit is theirs to do.\n' >&2
     return 1
   fi
   if ! out="$(env -u GIT_DIR -u GIT_WORK_TREE bash "$ic" "$root/$KIT_REL" "$anchor" 2>&1)"; then
@@ -41,8 +42,8 @@ kit_verified(){   # <repo root>
       printf 'security-audit-kit: STOP. The vendored kit (%s) is not the one installed in this clone,\n' "$KIT_REL"
       printf 'so it was NOT run:\n'
       printf '%s\n' "$out" | sed 's/^/  /'
-      printf 'An agent stops here and tells the user. A person who reviewed the change\n'
-      printf '(git diff -- %s) decides; re-running install.sh in a terminal records it.\n' "$KIT_REL"
+      printf 'An agent stops here and tells the user; what to do about it is the user'"'"'s decision.\n'
+      printf 'Do not run install.sh or bootstrap.sh from this tree to make it pass.\n'
     } >&2
     return 1
   fi

@@ -19,6 +19,14 @@ All notable changes to this project are documented here. The format is based on
   with an `integrity.sh` copy in the git dir (else their own), and run nothing on a mismatch.
   `security-audit-kit check` and `sak update` use their own `bootstrap.sh`.
 
+- **The integrity check reports links (Fable review of F60).** A kit file swapped for a symbolic link
+  to identical bytes passed the check (the hash was read through the link), and python then put the
+  link target's directory on `sys.path`: a module planted beside it ran. Every hook that checks the
+  kit relied on this since 1.22. Any link under the kit dir is now reported as `LINK`.
+- Results on an old kit opens only a regular `report-*.html`, never a link (one could point the
+  opener at something executable), and checks the kit first when it has an install record.
+- The block messages no longer name `install.sh`: an agent is told to stop and tell the user.
+
 ### Fixed
 - `scan.sh checksums` refuses to run with unmerged paths and lists each file once: mid-merge, a
   conflicted file was written into the manifest three times.

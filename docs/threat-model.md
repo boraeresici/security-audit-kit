@@ -117,7 +117,15 @@ reproduction in tests/trust-gate.sh):
   `.git/security-audit-integrity.sh`, else the package's or plugin's own), and runs nothing on a
   mismatch or without a record (exit 4). `security-audit-kit check` and `sak update` run their
   own `bootstrap.sh --check`, never the repo's. `scan.sh ui`'s own check on `/run` still exists,
-  but it is the tree's code: starting `ui` from outside goes through the entry point's check.
+  but it is the tree's code: starting `ui` from outside goes through the entry point's check. An
+  old kit's HTML report is opened only as a regular `report-*.html` file, never a link, and after
+  the check when the kit has an install record. Between the check and the run, a concurrent
+  checkout can still swap files (scan.sh loads `lib/` as it goes); that window is not closed.
+- **Links in the kit (Fable review of F60; verified, tests/trust-gate.sh).** The integrity check
+  read a listed file through a symbolic link, so a file swapped for a link to identical bytes
+  passed, and python put the link target's directory on `sys.path`: a `json.py` planted beside it
+  ran. Present in every release since the check (1.22), for the git hooks too. Any link under the
+  kit dir is now `LINK`, listed or not.
 - **Open (F61, Mythos review):** a few committed config values reach outside the repo:
   `TRIVY_CACHE` (a host directory created and mounted writable into trivy), path settings such as
   `SAST_PATHS=../..` (semgrep reads outside the repo, and findings with code go to the record and

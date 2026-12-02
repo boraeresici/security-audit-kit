@@ -11,8 +11,8 @@ const RECORD = "docs/security/scan-findings";
 // `scan.sh ui` came with kit 1.23; an older pinned kit has no local results view.
 const UI = "tools/security-audit-kit/lib/ui_server.py";
 // R19c: the update check is the repo's own bootstrap.sh --check (read-only: a git ls-remote and one
-// CHANGELOG fetch). The update itself is never run from here: Update… opens a tab with the notes and
-// the exact pinned command.
+// CHANGELOG fetch), run through GUARD (F60): the kit must match its install record first. The update
+// itself is never run from here: Update… opens a tab with the notes and the exact pinned command.
 const BOOT = "tools/security-audit-kit/bootstrap.sh";
 // R19b: what "Send to agent" types. Plain words, so it works whether the skills come from the plugin
 // (security-audit-kit:sec-triage) or from the repo's .claude/skills (sec-triage), in any agent.
@@ -23,21 +23,34 @@ const DAY = 24 * 60 * 60 * 1000;
 // manifest recorded at install (kit_anchor) with the integrity.sh copy install.sh left in the git
 // dir, where no branch can change it, and runs nothing on a mismatch. The text tells an agent to
 // stop; it does not say how to accept the change. Exit 4 = not run.
-const GUARD = [
+const GUARD_HEAD = [
   'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR',
   'hold() { [ -t 0 ] && { printf "\\n[press any key to close] "; read -r -n 1 _ || true; }; }',
   'root="$(git rev-parse --show-toplevel)" || exit 2',
   'gd="$(git rev-parse --git-common-dir)"; case "$gd" in /*) ;; *) gd="$root/$gd" ;; esac',
   'anchor="$(sed -n "s/^kit_anchor=//p" "$gd/security-audit-install.state" 2>/dev/null | tail -1)"',
   'ic=""; for c in "$gd/security-audit-integrity.sh" "$gd/security-audit-hooks/integrity.sh" "$gd/security-audit-agent/integrity.sh"; do [ -f "$c" ] && { ic="$c"; break; }; done',
-  'if [ -z "$anchor" ] || [ -z "$ic" ]; then echo "security-audit-kit: this clone has no install record for the vendored kit, so it was NOT run. Run, in a terminal: bash tools/security-audit-kit/install.sh" >&2; hold; exit 4; fi',
+];
+const GUARD = [
+  ...GUARD_HEAD,
+  'if [ -z "$anchor" ] || [ -z "$ic" ]; then echo "security-audit-kit: this clone has no install record for the vendored kit that the panel can check against (a kit older than 1.22, or an install from before the git-dir copy), so it was NOT run. An agent stops here and tells the user; updating the pinned kit is theirs to do." >&2; hold; exit 4; fi',
   'if ! out="$(bash "$ic" "$root/tools/security-audit-kit" "$anchor" 2>&1)"; then',
   '  echo "security-audit-kit: STOP. The vendored kit (tools/security-audit-kit) is not the one installed in this clone, so it was NOT run:" >&2',
   '  printf "%s\\n" "$out" | sed "s/^/  /" >&2',
-  '  echo "An agent stops here and tells the user. A person who reviewed the change (git diff -- tools/security-audit-kit) decides; re-running install.sh in a terminal records it." >&2',
+  '  echo "An agent stops here and tells the user; what to do about it is the user\'s decision. Do not run install.sh or bootstrap.sh from this tree to make it pass." >&2',
   '  hold; exit 4',
   'fi',
   'exec "$@"',
+].join("\n");
+// An old kit's HTML report: data, opened in the browser. A kit with an install record is checked
+// first (a deleted ui_server.py is MISSING, not "old"); only a regular report-*.html opens, never a
+// link, which could point the opener at something executable (Fable review of F60).
+const OPEN_REPORT = [
+  ...GUARD_HEAD,
+  'if [ -n "$anchor" ] && [ -n "$ic" ]; then bash "$ic" "$root/tools/security-audit-kit" "$anchor" >/dev/null 2>&1 || exit 4; fi',
+  'case "$1" in "$root"/docs/security/scan-findings/report-*.html) ;; *) exit 5 ;; esac',
+  '[ -f "$1" ] && [ ! -L "$1" ] || exit 5',
+  'exec "$2" "$1"',
 ].join("\n");
 const guarded = (argv) => ["bash", "-c", GUARD, "security-audit-kit-guard", ...argv];
 // This panel's own version, held by release.sh with the kit's manifests.
@@ -306,7 +319,7 @@ export default class SecurityAuditKit extends View {
                        argv: guarded(["bash", KIT, "ui"]) });
     } else if (this.report && !this.loc?.on) {
       const opener = window()?.platform === "linux" ? "xdg-open" : "open";
-      exec(opener, [this.report], { timeout: 10000 }).catch(() => {});
+      exec("bash", ["-c", OPEN_REPORT, "security-audit-kit-report", this.report, opener], { cwd: this.root, timeout: 10000 }).catch(() => {});
     }
   }
 
