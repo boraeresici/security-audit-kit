@@ -5,6 +5,17 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-02 — v1.27.0 released (F44, F54b, F58, F59)
+
+- **v1.27.0** was cut on `677773c` after `v1.27.0-rc.1`. It is a minor release because the agent hooks move to `.claude/settings.local.json`. `stable` moved to it; `release` stays at v1.22.1.
+- **Dogfood** (with Docker): `tms`, `tms-security-audit-kit` (from v1.20.0), `buzz-hermes-stack` and a fresh install. All `ok`, with no error dimensions.
+- **Upgrade path checked by hand.** A repo with v1.26.1 and `--with-agent-hook` was upgraded with its own old `bootstrap.sh`, without a terminal. Result:
+  - the tree-path entry left `settings.json`, and the dispatcher entry went into `settings.local.json`;
+  - an edited `hooks/pre-tool-install.sh` was then blocked and not run.
+- **Homebrew:** the tap formula is at v1.27.0 (`67f9b08`). `brew install`, `brew test` and `brew audit --strict` were checked.
+- **CI:** macOS runners keep cancelling jobs with no runner; they were re-run until green. Dependabot's first grouped PR (#89) touches `main`'s workflows only, so it does not affect the directory review of `release`. Its `checksums` check needs the manifest regenerated on the branch (RELEASING.md).
+- **Next:** F60, the launcher and the herdr plugin and panel checking the kit's integrity; then F61.
+
 ## 2026-12-02 — Adversarial review (Claude Mythos): F58–F61; F58 and F59 fixed
 
 The user ran Claude Mythos on the project as a threat-driven senior review (AppSec, platform, release). It changed no file. Five findings; the two High ones were reproduced here as tests that failed before the fix:
