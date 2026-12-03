@@ -698,11 +698,13 @@ fi
 rm -rf "$TL"
 # Mid-merge, `scan.sh checksums` refuses (a conflicted file used to be listed once per stage).
 TM="$(mktemp -d)"; vendor_kit "$TM/k"
-( cd "$TM/k" && git init -q && git add -A && git -c user.email=e@e -c user.name=e commit -qm a \
-  && git checkout -q -b b && echo x >> CHANGELOG.md && git -c user.email=e@e -c user.name=e commit -qam b \
-  && git checkout -q - && echo y >> CHANGELOG.md && git -c user.email=e@e -c user.name=e commit -qam c \
-  && ! git merge -q b ) >/dev/null 2>&1
-if ( cd "$TM/k" && bash scan.sh checksums ) >"$TM/out" 2>&1; then no "checksums: ran with unmerged paths"
+tmg(){ git -C "$TM/k" -c user.email=e@e -c user.name=e -c init.defaultBranch=main -c commit.gpgsign=false "$@"; }
+tmg init -q && tmg add -A && tmg commit -qm a && tmg checkout -q -b b \
+  && echo x >> "$TM/k/CHANGELOG.md" && tmg commit -qam b && tmg checkout -q main \
+  && echo y >> "$TM/k/CHANGELOG.md" && tmg commit -qam c >/dev/null 2>&1
+tmg merge -q b >/dev/null 2>&1
+if [ -z "$(tmg ls-files -u 2>/dev/null)" ]; then no "checksums: (setup) the merge left no unmerged paths"
+elif ( cd "$TM/k" && bash scan.sh checksums ) >"$TM/out" 2>&1; then no "checksums: ran with unmerged paths"
 else grep -q 'unmerged paths' "$TM/out" && ok "checksums: refuses with unmerged paths (no duplicate manifest lines)" || no "checksums: unmerged: $(cat "$TM/out")"; fi
 rm -rf "$TM"
 # correct --expect -> succeeds + vendors
