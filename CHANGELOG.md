@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.27.1] - 2026-12-03
+
 ### Upgrade notes
 - Re-run `bash tools/security-audit-kit/install.sh` after upgrading: it leaves the integrity check
   copy (`.git/security-audit-integrity.sh`) that the Homebrew launcher and the herdr plugin and
