@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.27.2] - 2026-12-03
+
 ### Upgrade notes
 - Nothing to do. The first scan after the upgrade may take a little longer: uv downloads Python 3.12
   for the uvx tools once, if it is not on the machine.
