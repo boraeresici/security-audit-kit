@@ -54,7 +54,7 @@ const OPEN_REPORT = [
 ].join("\n");
 const guarded = (argv) => ["bash", "-c", GUARD, "security-audit-kit-guard", ...argv];
 // This panel's own version, held by release.sh with the kit's manifests.
-const VERSION = "1.27.1";
+const VERSION = "1.27.2";
 
 function semver(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? "").trim());

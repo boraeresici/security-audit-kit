@@ -1,0 +1,32 @@
+# Roadmap
+
+What is planned next for security-audit-kit. This is a direction, not a promise: there are no dates,
+and the order can change when a measurement, a review or a user report says so. What shipped is in
+the [CHANGELOG](../CHANGELOG.md). The working plan, with acceptance criteria and the reasons behind
+the order, is the [backlog](reviews/application-backlog-2026-09-08.md); the ids below (R07a, F34…)
+point to its cards.
+
+Security fixes are listed here only after the release that carries them.
+
+## Next
+
+- **Release attestation (R07a).** Each release tarball gets a build-provenance attestation from the
+  release run (keyless, through GitHub's OIDC), and the Homebrew formula points at that attested
+  file. Today a consumer's strongest check is `bootstrap.sh <tag> --expect=<sha>`.
+- **Many repos on one machine (R23).** Commands that check and update every repo under a folder in
+  one go (`security-audit-kit check-all`, `update-all`). Under evaluation: an opt-in machine mode
+  for solo work, where the Homebrew copy of the kit runs the scans and nothing is vendored. The
+  pinned, per-repo copy stays the default for teams and CI, because it is what keeps everyone on
+  the same reviewed version.
+- **Fetch-and-run installs in the package check (F34).** `npx -y <pkg>`, `pnpm dlx` and `bunx`
+  download and run a package in one step; the agent's pre-install check does not see them yet.
+- **A CI template for consuming repos (F48).** One workflow that runs `scan.sh verify` and
+  `GATE_STRICT=1 scan.sh all` on pull requests, so the gate does not depend on every clone's hooks.
+- **A trust section in the README (F45).** Measured triage accuracy, what the kit does and does not
+  do, and the independent reviews it has had, each with its date and outcome.
+
+## How this list changes
+
+An item moves when it ships (it leaves this page and appears in the CHANGELOG), when a measurement
+or a review changes its priority, or when a user report shows a gap. Ideas and requests are welcome
+as GitHub issues; security reports go through [SECURITY.md](../SECURITY.md).

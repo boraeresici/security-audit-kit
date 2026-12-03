@@ -76,7 +76,9 @@ in `summary.json` under `config.warnings`, and in full in `scan.sh doctor` / `sc
 **Precedence:** `env > .security-audit.conf > default`. Thanks to the `:=` form,
 use env for a one-off override: `SAST_PATHS="lib" bash scan.sh sast`.
 
-Pins live in the same file too: `GITLEAKS_VER` / `TRIVY_VER` / `SYFT_VER`.
+Pins live in the same file too: `GITLEAKS_VER` / `TRIVY_VER` / `SYFT_VER`. The Python the uvx tools
+run on is pinned the same way: `TOOLS_PY_VER` (default `3.12`; uv downloads it when it is missing).
+Left to uv's default, uv 0.13 chose Python 3.14, where guarddog cannot install.
 
 ### Triage exclusions (signal control)
 `install.sh` also creates **`.security-exclusions.md`** (template:

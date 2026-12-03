@@ -89,6 +89,7 @@ P0: a verified bug that directly breaks trust in results/records. P1: the next r
 | F59 | checkov and yarn guards miss quoted / flow YAML keys and parent rc files | Risk / V | **P0** | Security | S | N3, I (1.22) |
 | F60 | Launcher and herdr plugin run the tree's kit with no anchored integrity check | Risk / C | P1 | Security + DX | S–M | F54b, R22, R19 |
 | F61 | Committed config values that reach the host: `TRIVY_CACHE`, path settings, `PY_VENV` | Risk / C | P1 | Security | S | F24, F52 |
+| R23 | Many repos on one machine: `check-all` / `update-all`; an opt-in machine mode (kit from Homebrew, nothing vendored) | DX / P | P2 | Release + DX | M | R22, R21b; a design review before any code |
 | F46 | Self-audit badge that shows the verdict as text | Product / P | P2 | Release + DX | S | `summary.json` verdict; badge hosting decision (owner) |
 
 ## Additional / conditional cards from the roadmap
@@ -1895,6 +1896,25 @@ The fix:
 
 Two more trust-gate cases.
 
+### R23 — Many repos on one machine
+
+**Record — 2026-12-03 (user, after the v1.27.1 user acceptance run):** "If I have 20 projects on my machine, must I install the kit in each one? Homebrew installs it once; isn't that generic?" Homebrew installs a launcher; the scanner is vendored per repo on purpose:
+- the team and CI run the same pinned version;
+- a version change is a reviewed commit;
+- CI needs no Homebrew.
+
+For one person with many personal repos that is a cost: one `init` and one update per repo.
+
+**Two parts, kept on the roadmap for now (user decision 2026-12-03):**
+- **A. Bulk commands (small).** `security-audit-kit check-all <dir>` prints each repo's pinned version and what is behind. `update-all <dir>` runs the pinned update in each, one by one, showing the upgrade notes. The per-repo copy stays.
+- **B. Machine mode (a design change).** An opt-in `enable --machine`: config and per-clone hooks only, and the hooks run the Homebrew copy of the kit.
+  - Gains: one install and one upgrade; no kit in the tree, so no branch can edit it (the F54b/F60/link class is gone in this mode).
+  - Losses: no pin (a `brew upgrade` changes the gate silently), no guarantee that teammates and CI run the same version, and git hooks still need per-clone setup (a global `core.hooksPath` collides with repos' own hooks).
+
+**Acceptance criteria (when it is picked up):**
+- A ships first, with tests on a folder of fixture repos (pinned, behind, without the kit, with local changes).
+- B gets an independent design review (Fable) before code. It is never the default and never offered to a repo with a committed kit. `doctor` says which mode a clone is in. The threat model gets the mode's own row.
+
 ### F46 — Self-audit badge as text
 
 **Record — 2026-12-01 (user):** The current self-audit badge is the workflow's own `passing/failing`, and it covers `secret` and `sast` only. The user asked whether a new badge should show a score or text.
@@ -2022,7 +2042,7 @@ The order below is the suggested default for a single team; items on the same ro
 | 11 | *(R02 moved to slot 8)* | — |
 | 12 | **F21b / R03** expansion where the need opens up | F21b if there is a monorepo cost; R03 if there is a Python/JS triage load. Neither is a prerequisite of the other |
 | 13 | **F17** modular maintenance as needed | Small slices on top of stable behavior; no rewrite that holds up all work. Slice 1 (dimension registry + `docs/adapters.md`) was taken early on 2026-11-03 at the user's request; the remaining slices stay here |
-| 14 | **R04/R05/R06/R07/R08/R10/R11/R14/R15/R16** conditional reserve | Planned only if the trigger and dependencies on the card occur. R11 opens when pin staleness or a CVE triggers it. R13 left this list on 2026-11-03 and is now planned in 8a |
+| 14 | **R04/R05/R06/R07/R08/R10/R11/R14/R15/R16/R23** conditional reserve (R23 added 2026-12-03, roadmap) | Planned only if the trigger and dependencies on the card occur. R11 opens when pin staleness or a CVE triggers it. R13 left this list on 2026-11-03 and is now planned in 8a |
 | 15 | **R09 wizard** last | After the active priority work, redesign with current UX data |
 
 **Independent AI measurement track:** F12a can start in the same planning period as slot 1; it does not need an API key. F12b follows with suitable backend access, and F12c if the results are sufficient. This is not an instruction to run agents in parallel; it is a description of development dependencies. The prompt/threshold does not change without measuring the production default; deterministic fixes do not wait for this track. R04/R05 are not opened until the relevant F12 gates are complete.

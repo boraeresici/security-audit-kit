@@ -298,6 +298,11 @@ CHECKOV_VER="${CHECKOV_VER:-3.3.1}"
 PIP_AUDIT_VER="${PIP_AUDIT_VER:-2.10.1}"
 GUARDDOG_VER="${GUARDDOG_VER:-3.0.2}"
 ZIZMOR_VER="${ZIZMOR_VER:-1.26.1}"
+# The Python the uvx tools run on, pinned like the tools themselves. Left to uv's default it moved:
+# uv 0.13 picked Python 3.14, where guarddog's pygit2 has no wheel and cannot build, so the package
+# pre-install check and the guarddog dimension were "not checked" on every machine with a current uv
+# (UAT, 2026-12-03). uv downloads this Python when it is not installed. Environment only (*_VER).
+TOOLS_PY_VER="${TOOLS_PY_VER:-3.12}"
 # zizmor extra args (persona/severity tuning). Runs offline by default (no GitHub API).
 ZIZMOR_ARGS="${ZIZMOR_ARGS:-}"
 
@@ -428,7 +433,7 @@ note(){ printf '\033[33m[scan:%s] %s\033[0m\n' "$1" "$2"; }
 pyrun(){
   local pkg="$1" ver="$2" cmd="$3"; shift 3
   local spec="$pkg"; [ -n "$ver" ] && spec="$pkg==$ver"
-  if have uvx; then uvx --from "$spec" "$cmd" "$@"
+  if have uvx; then uvx --python "$TOOLS_PY_VER" --from "$spec" "$cmd" "$@"
   elif have pipx; then pipx run --spec "$spec" "$cmd" "$@"
   else return 127; fi
 }
@@ -1490,6 +1495,7 @@ scan_doctor(){
   printf '  trivy      %s @ %s\n' "$TRIVY_VER" "${TRIVY_DIGEST:-<tag>}"
   printf '  syft       %s @ %s\n' "$SYFT_VER" "${SYFT_DIGEST:-<tag>}"
   printf '  osv-scanner %s @ %s\n' "$OSV_VER" "${OSV_DIGEST:-<tag>}"
+  printf '  tools python %s (uvx --python; uv fetches it when missing)\n' "$TOOLS_PY_VER"
   printf '  semgrep    %s\n' "${SEMGREP_VER:-<latest>}"
   printf '  semgrep cfg %s%s\n' "$SEMGREP_CONFIGS" "$([ -n "${SEMGREP_CONFIGS_OVERRIDDEN:-}" ] && echo ' (base from env/conf + local)' || echo ' (stack-auto + local)')"
   # An override freezes the pack list at the moment it was written; the repo then grows and the

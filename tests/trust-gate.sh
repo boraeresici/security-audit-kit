@@ -185,6 +185,9 @@ grep -q 'tracked by git' <<<"$out" && ! n2used \
 ( cd "$H" && git rm -rq --cached .venv && SKIP_SECURITY=1 git "${G[@]}" commit -qm rmvenv -n ) >/dev/null 2>&1
 : > "$LOG"; hscan deps >/dev/null
 n2used && ok "N2: an untracked .venv you built is still the one audited" || no "N2: untracked venv not used: $(cat "$LOG")"
+# The uvx tools run on a pinned Python (UAT-6: uv 0.13 picked 3.14, where guarddog cannot install).
+grep -q 'uvx ARGS: \[--python\] \[3.12\] \[--from\]' "$LOG" \
+  && ok "UAT-6: uvx tools run with the pinned --python 3.12, not uv's default" || no "UAT-6: uvx args: $(head -1 "$LOG")"
 rm -rf "$H/.venv" "$H/requirements.txt"; ( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm c -n ) >/dev/null 2>&1
 # F58 (Mythos review): ls-files sees nothing inside a submodule. A branch that adds one holding a venv
 # and commits .venv as a link into it must not get that python run.
@@ -324,9 +327,9 @@ rm -rf "$H/my venv" "$H/[l]ink" "$H/link"
 # Pins and the build-script opt-in are environment-only; list values cannot smuggle scanner flags.
 printf '%s\n' 'GITLEAKS_DIGEST=sha256:0000000000000000000000000000000000000000000000000000000000000000' 'SEMGREP_VER=0.1' \
   'OSV_ALLOW_BUILD_SCRIPTS=1' 'SEMGREP_CONFIGS="--config /dev/null --output=/tmp/x"' 'SAST_PATHS="src --exclude=*"' \
-  'TRIVY_SKIP_DIRS="ok -x"' > "$C"
+  'TRIVY_SKIP_DIRS="ok -x"' 'TOOLS_PY_VER=3.14' > "$C"
 out="$(CMD=doctor scan)"; miss=""
-for i in 1 2 3 4 5 6; do grep -q "line ${i}[: ].*not applied" <<<"$out" || miss="$miss $i"; done
+for i in 1 2 3 4 5 6 7; do grep -q "line ${i}[: ].*not applied" <<<"$out" || miss="$miss $i"; done
 [ -z "$miss" ] && ok "x: tool pins, OSV_ALLOW_BUILD_SCRIPTS and flag-smuggling list values are not applied from the config" || no "x: lines applied:$miss — $out"
 # shellcheck disable=SC2016
 printf '%s\n' ': "${SEMGREP_CONFIGS:=--config p/python --config semgrep-rules}"' 'SAST_PATHS="src lib"' > "$C"

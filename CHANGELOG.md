@@ -22,6 +22,20 @@ All notable changes to this project are documented here. The format is based on
   repo, hand semgrep a host file or a URL as rules (`SEMGREP_CONFIGS`), or make the kit create and
   mount a host directory, or another project's volume, for trivy (`TRIVY_CACHE`).
 
+## [1.27.2] - 2026-12-03
+
+### Upgrade notes
+- Nothing to do. The first scan after the upgrade may take a little longer: uv downloads Python 3.12
+  for the uvx tools once, if it is not on the machine.
+
+### Fixed
+- **The package pre-install check and the `guarddog` dimension work again with a current uv.** The
+  uvx tools ran on uv's default Python. uv 0.13 made that Python 3.14, where guarddog's `pygit2` has no
+  wheel and cannot build, so every package check came back "not checked" (said, never passed) and
+  the agent hook allowed installs it could not inspect. The uvx tools now run on a pinned Python,
+  `TOOLS_PY_VER` (default `3.12`, environment only, like the other pins). Found in a user acceptance
+  run on 2026-12-03.
+
 ## [1.27.1] - 2026-12-03
 
 ### Upgrade notes
