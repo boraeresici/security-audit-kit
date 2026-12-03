@@ -1872,6 +1872,29 @@ Tests:
 - Path settings that do not resolve inside the repo are not applied, and the run says so.
 - Tests that fail before the fix.
 
+**Status — 2026-12-03:** done on `fix/f61-config-host-paths` (unreleased). From the config:
+- `PY_VENV`, `SAST_PATHS`, `JS_DIRS`, `TF_DIR` and `SEMGREP_LOCAL_RULES` reject an absolute path, a `..` step, and an existing path whose links resolve outside the repo (`conf_realpath`; a linked file goes through python's `realpath`, and an unknown answer fails closed);
+- `TRIVY_CACHE` must be a docker volume name.
+
+The environment is unchanged. `TRIVY_SKIP_DIRS` holds trivy skip globs, not paths to read, and is left alone. The config example and `docs/configuration.md` no longer suggest `PY_VENV=/opt/...` in the file.
+
+Tests: 4 in `tests/trust-gate.sh`; on `main`'s code 3 of them fail, and the environment case passes there too.
+
+**Review — 2026-12-03 (Fable, code; reproduced with the trust-gate shims):** the first version checked the glob-expanded, whitespace-split tokens, while the consumers use the value quoted (`PY_VENV`, `TF_DIR`) or expand it again (`SAST_PATHS`, `SEMGREP_LOCAL_RULES` through `SEMGREP_CONFIGS`). So:
+- a link named `my venv` or `[v]env` pointing outside ran that python;
+- `SAST_PATHS=?l?ink`, with a benign `[l]ink` dir beside a link `link`, sent semgrep out of the repo.
+
+It also found that `SEMGREP_CONFIGS` was not covered (`--config /etc/hosts` or a URL passed), that any docker volume name was accepted, and that a path that does not exist yet behind an outward link passed.
+
+The fix:
+- tokens are split with `read -a` and never globbed, and glob characters are refused;
+- `PY_VENV` and `TF_DIR` are one path with no spaces;
+- `SEMGREP_CONFIGS` arguments are `p/…`/`r/…` packs or in-repo paths;
+- `TRIVY_CACHE` from the config must be `security-audit-…` (empty still means the default);
+- `conf_realpath` resolves the deepest existing ancestor.
+
+Two more trust-gate cases.
+
 ### F46 — Self-audit badge as text
 
 **Record — 2026-12-01 (user):** The current self-audit badge is the workflow's own `passing/failing`, and it covers `secret` and `sast` only. The user asked whether a new badge should show a score or text.

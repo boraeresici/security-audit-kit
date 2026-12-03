@@ -126,10 +126,18 @@ reproduction in tests/trust-gate.sh):
   passed, and python put the link target's directory on `sys.path`: a `json.py` planted beside it
   ran. Present in every release since the check (1.22), for the git hooks too. Any link under the
   kit dir is now `LINK`, listed or not.
-- **Open (F61, Mythos review):** a few committed config values reach outside the repo:
-  `TRIVY_CACHE` (a host directory created and mounted writable into trivy), path settings such as
-  `SAST_PATHS=../..` (semgrep reads outside the repo, and findings with code go to the record and
-  to AI triage), and `PY_VENV` outside the repo.
+- **Config values that reached the host (F61, Mythos review; verified, tests/trust-gate.sh).** From
+  the committed config, `PY_VENV`, `SAST_PATHS`, `JS_DIRS`, `TF_DIR` and `SEMGREP_LOCAL_RULES` must
+  stay inside the repo: an absolute path, a `..` step, a glob character (it was expanded again
+  where the value is used) or a path whose links resolve outside, even one that does not exist
+  yet, is not applied, and `doctor` says why. `PY_VENV` and `TF_DIR` are one path with no spaces.
+  `SEMGREP_CONFIGS` arguments are registry packs (`p/…`, `r/…`) or paths under the same rule, never
+  a URL. `TRIVY_CACHE` from the config is a docker volume named `security-audit-…` (a path is
+  created on the host and mounted writable into trivy; another volume could be another project's).
+  The first version of this fix checked a globbed, split copy of the value and was bypassed with a
+  spaced or glob-named link (Fable review). Before, `SAST_PATHS=../..` sent
+  semgrep, and the code snippets of its findings, outside the repo, and `PY_VENV=../x` ran that
+  python. The environment still sets any of them, for one run.
 
 Docker is used for isolation from the host's processes and filesystem. It is **not** a sandbox
 claim:

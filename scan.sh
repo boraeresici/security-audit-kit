@@ -82,6 +82,26 @@ CONF_LOAD_WARNINGS=""
 CONF_BASE_REF=0   # set by conf_load when BASE_REF came from the committed config (F52)
 conf_warn(){ CONF_LOAD_WARNINGS="${CONF_LOAD_WARNINGS:+$CONF_LOAD_WARNINGS
 }$1"; }
+# conf_realpath <path>: the physical path, links resolved. A directory through cd -P; a file through
+# its directory, and a file that is itself a link through python's realpath. Prints nothing when it
+# cannot tell, which the caller reads as "outside" (fail closed).
+conf_realpath(){
+  local p="$1" d rest="" r
+  # A path that does not exist yet resolves through its deepest existing ancestor: "d/l/new", with
+  # d/l a link out of the repo, is outside although nothing is there yet (Fable review).
+  while [ ! -e "$p" ] && [ ! -L "$p" ]; do
+    rest="/$(basename -- "$p")$rest"; p="$(dirname -- "$p")"
+    [ "$p" = / ] || [ "$p" = . ] && break
+  done
+  if [ -n "$rest" ]; then r="$(conf_realpath "$p")" && [ -n "$r" ] && printf '%s%s\n' "${r%/}" "$rest"; return; fi
+  if [ -d "$p" ]; then (cd -P -- "$p" 2>/dev/null && pwd -P); return; fi
+  if [ -L "$p" ]; then
+    command -v python3 >/dev/null 2>&1 && python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$p" 2>/dev/null
+    return
+  fi
+  d="$(cd -P -- "$(dirname -- "$p")" 2>/dev/null && pwd -P)" || return
+  printf '%s/%s\n' "$d" "$(basename -- "$p")"
+}
 conf_load(){
   [ -f "$CONF" ] || return 0
   local known raw line n=0 name val vq bare word
@@ -170,6 +190,49 @@ conf_load(){
         for t in $val; do case "$t" in -*) bad=1 ;; esac; done
         [ "$bad" = 0 ] || { conf_warn "line $n: $name has a value starting with \"-\" (it would be a scanner flag) — not applied"; continue; } ;;
     esac
+    # F61 (Mythos review): the committed config is the branch's, so a path it names must stay in the
+    # repo. An absolute path, a ".." step, a glob character, or a path whose links resolve outside
+    # the repo is not applied from the config (the environment still can, for one run): semgrep
+    # would read outside the repo and send code to the record, a PY_VENV python outside would run.
+    # Tokens are split with read -a, never globbed: what is checked is what the scanner gets. A
+    # glob would be expanded again where the value is used, and PY_VENV/TF_DIR are used as one
+    # quoted path, so they take no spaces (Fable review: both reached outside).
+    local f61_paths="" f61_bad="" t rr real
+    local -a f61_toks=()
+    case "$name" in
+      PY_VENV|TF_DIR)
+        case "$val" in *[[:space:]]*) conf_warn "line $n: $name from the config is one path with no spaces — not applied; set it in the environment for one run"; continue ;; esac
+        f61_paths="$val" ;;
+      SAST_PATHS|JS_DIRS) f61_paths="$val" ;;
+      SEMGREP_LOCAL_RULES) [ "$val" = off ] || f61_paths="$val" ;;
+      SEMGREP_CONFIGS)
+        # A registry pack (p/…, r/…) is a name; any other --config argument is a path or a URL and
+        # takes the path rule (a URL has "//", which is refused below as it is not a repo path).
+        read -r -a f61_toks <<<"$val"
+        for t in "${f61_toks[@]}"; do
+          [ "$t" = --config ] && continue
+          case "$t" in [pr]/*) case "$t" in *[!A-Za-z0-9._/-]*) ;; *) continue ;; esac ;; esac
+          f61_paths="$f61_paths $t"
+        done ;;
+    esac
+    if [ -n "$f61_paths" ]; then
+      rr="$(cd -P -- "$ROOT" 2>/dev/null && pwd -P)"
+      read -r -a f61_toks <<<"$f61_paths"
+      for t in "${f61_toks[@]}"; do
+        case "$t" in *[\*\?\[]*) f61_bad="$t (glob characters)"; break ;; esac
+        case "$t" in /*|*://*) f61_bad="$t"; break ;; esac
+        case "/$t/" in */../*) f61_bad="$t"; break ;; esac
+        real="$(conf_realpath "$ROOT/$t")"
+        case "$real/" in "$rr"/*) ;; *) f61_bad="$t"; break ;; esac
+      done
+      [ -z "$f61_bad" ] || { conf_warn "line $n: $name=$f61_bad is not a plain path inside the repo — not applied from the config; set it in the environment for one run"; continue; }
+    fi
+    if [ "$name" = TRIVY_CACHE ] && [ -n "$val" ]; then
+      # From the config, the kit's own docker volume only: a path is created on the host and
+      # mounted writable into trivy, and any other volume name could be another project's data.
+      case "$val" in security-audit-*) case "$val" in *[!A-Za-z0-9_.-]*) val="/" ;; esac ;; *) val="/" ;; esac
+      [ "$val" = / ] && { conf_warn "line $n: TRIVY_CACHE from the config must be a docker volume named security-audit-… — not applied; set a path or another volume in the environment"; continue; }
+    fi
     case "$known" in *" $name "*) ;; *)
       conf_warn "line $n: unknown setting $name (a typo? scan.sh does not read it) — not applied"; continue ;;
     esac

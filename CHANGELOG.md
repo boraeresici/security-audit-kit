@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- **A path in `.security-audit.conf` must stay inside the repo** (F61): `PY_VENV`, `SAST_PATHS`,
+  `JS_DIRS`, `TF_DIR`, `SEMGREP_LOCAL_RULES`. An absolute path, a `..` step or a link out of the repo
+  is not applied, and `scan.sh doctor` names the line; so is a glob character, and `PY_VENV`/`TF_DIR`
+  take no spaces. `SEMGREP_CONFIGS` from the config takes registry packs (`p/…`, `r/…`) and in-repo
+  rule paths, not URLs. `TRIVY_CACHE` from the config must be a docker volume named
+  `security-audit-…`. If you set any of these to something outside the repo there, move it to the
+  environment (CI: the job's `env:`).
+
+### Security
+- **Committed config values no longer reach outside the repo (F61, Mythos review).** A branch's
+  `.security-audit.conf` could point `SAST_PATHS` at `../..` (semgrep then read, and put code from,
+  files outside the repo into the record and AI triage), point `PY_VENV` at a python outside the
+  repo, hand semgrep a host file or a URL as rules (`SEMGREP_CONFIGS`), or make the kit create and
+  mount a host directory, or another project's volume, for trivy (`TRIVY_CACHE`).
+
 ## [1.27.1] - 2026-12-03
 
 ### Upgrade notes
