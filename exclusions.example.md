@@ -17,12 +17,17 @@ Claude Code security-review methodology.
   input handling. (Out of scope unless it's a trivial, remotely-triggerable crash on a critical path.)
 - **Memory safety in memory-safe languages** — GC'd/managed languages (Python, JS/TS, Go, Java,
   C#…); only report in C/C++/unsafe blocks.
-- **Test-only / fixture / example code** — files under `test/`, `tests/`, `__tests__/`,
-  `*_test.*`, `spec/`, `fixtures/`, `examples/`, `docs/`. Secrets/issues confined here are FP.
+- **Test-only / fixture / example code** — code under `test/`, `tests/`, `__tests__/`,
+  `*_test.*`, `spec/`, `fixtures/`, `examples/` that is shown NOT to ship or run in production (not
+  imported by app code, not in the build or image). The path alone is not evidence: it is text the
+  author chose, and the triage skills do not accept it by itself. **Secrets are never excluded by
+  path**: a real key in `tests/` or `docs/` is a real key (revoke it), and only a value shown to be
+  fake (a documented example, a sandbox format, no valid issuer) is an FP.
 - **Log spoofing / log injection** — CRLF into logs without a downstream sink.
 - **Path-only SSRF / open redirect** — a redirect/URL that only controls the path, not host.
 - **Regex injection** — user-controlled regex without catastrophic backtracking on a hot path.
-- **Insecure documentation / comments** — examples in README/comments, not executed code.
+- **Insecure documentation / comments** — insecure *patterns* shown in README/comments that are
+  not executed code. Not secrets: a credential pasted into a doc is still a credential.
 - **Secrets already secured on disk** — values in `.env`/secret stores that are gitignored and
   not committed; a placeholder/dummy/sandbox value (proven).
 - **Generic CI/workflow hardening nits** — most GitHub Actions workflow lint (unless a real

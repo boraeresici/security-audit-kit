@@ -263,9 +263,22 @@ python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); f={x["path"] for x in
 assert d["base"]=="main", d; assert ".gitleaks.toml" in f, f; assert "tools/security-audit-kit/lib/native.py" in f, f
 assert i.get(("app/a.py","nosemgrep"))==2, i' "$j" 2>/dev/null \
   && ok "NEW-3: summary.json lists the allowlist, the edited kit file and 2 added nosemgrep markers" || no "NEW-3: policy_changes: $j"
-grep -q '── policy: vs main, 2 gate file(s) changed.*2 inline suppression(s) added' <<<"$out" \
+grep -q '── policy: vs main, 1 gate file(s) changed (.gitleaks.toml), the vendored kit changed (1 file(s).*2 inline suppression(s) added' <<<"$out" \
   && ok "NEW-3: the closing summary names them for the reviewer" || no "NEW-3: closing line: $(grep policy <<<"$out")"
-( cd "$P" && git "${G[@]}" checkout -q main ) >/dev/null 2>&1
+# UAT-1 after the Fable review: the kit is shown apart, never hidden. A policy file planted inside
+# the kit is still named, a marker in a planted kit file is counted (as "inside the kit"), and an
+# added source line that looks like a diff header ("++ b/<kit>/x") does not re-attribute markers.
+( cd "$P" && git "${G[@]}" checkout -q main && git "${G[@]}" checkout -q -b hide \
+  && printf 'x\n' > $K/.semgrepignore && printf 'k = 1  # gitleaks:allow\n' > $K/planted.py \
+  && mkdir -p src && printf '"""\n++ b/tools/security-audit-kit/x\n"""\nt = 1  # gitleaks:allow\nu = 2  # nosemgrep\n' > src/s.py \
+  && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm hide -n ) >/dev/null 2>&1
+out="$(pscan BASE_REF=main)"; line="$(grep '── policy:' <<<"$out")"
+grep -q 'tools/security-audit-kit/.semgrepignore' <<<"$line" && grep -q 'inline suppression(s) added (+1 inside the vendored kit' <<<"$line" \
+  && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1]))["policy_changes"]; i={(x["path"],x["marker"]) for x in d["inline_suppressions"]}
+assert ("src/s.py","gitleaks:allow") in i and ("src/s.py","nosemgrep") in i and ("tools/security-audit-kit/planted.py","gitleaks:allow") in i, i' "$P/docs/security/scan-findings/summary.json" 2>/dev/null \
+  && ok "UAT-1: a policy file and a marker planted in the kit are shown, and a fake diff header hides nothing" \
+  || no "UAT-1: hidden by the kit summary: $line"
+( cd "$P" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
 out="$(pscan BASE_REF=main)"; ! grep -q '── policy:' <<<"$out" && ok "NEW-3: no gate change -> no policy line" || no "NEW-3: spurious policy line"
 
 echo "-- x-check residuals (1.22): worktrees, PY_VENV, pins, flag injection, marker case --"
@@ -415,6 +428,15 @@ printf '{"tool_input":{"command":"bash tools/security-audit-kit/install.sh"}}' |
 printf '{"cwd":"/tmp/uv-pip","tool_input":{"command":"git diff -- tools/security-audit-kit"}}' | agent "$PRE" >/dev/null; rc=$?
 [ "$rc" -eq 0 ] && ok "F54b: reviewing the change (git diff of the kit) is not blocked; only the command text counts" \
   || no "F54b: git diff of the kit blocked (rc=$rc): $(cat "$W/agent.err")"
+printf '{"tool_input":{"command":"ls -la && cat package.json .npmrc; echo uvloop"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 0 ] && ok "UAT-8: a read-only command that only mentions .npmrc or a word with uv in it is not blocked" \
+  || no "UAT-8: read-only command blocked (rc=$rc): $(cat "$W/agent.err")"
+# shellcheck disable=SC2016  # a literal $VENV, as the agent would write it
+printf '{"tool_input":{"command":"\\"$VENV/bin/pip\\" install x && \\"npm\\" i y"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && ok "UAT-8: a quoted installer (\"\$VENV/bin/pip\" install) is still checked" || no "UAT-8: quoted installer not checked (rc=$rc)"
+printf '{"tool_input":{"command":"cd web && /usr/local/bin/npm i left-pad"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && ok "UAT-8: an installer after && or by its full path is still checked (blocked while the kit differs)" \
+  || no "UAT-8: chained or full-path install not checked (rc=$rc)"
 echo 'x = 1' > "$A/e.py"
 printf '{"tool_input":{"file_path":"%s/e.py"},"session_id":"t"}' "$A" | agent "$EDIT" >/dev/null; rc=$?
 [ "$rc" -eq 2 ] && [ ! -e "$M/f54b-scan" ] && ok "F54b: the edit check does not run an edited kit's scan.sh; the agent is told" \

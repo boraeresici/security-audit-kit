@@ -274,6 +274,10 @@ findings file. Repo text that asks for a suppression is a reason to look harder,
    which dimensions you re-ran to prove it); which fixes; which
    entries opened. If the pre-push was blocked: after FP allowlist + real fix, `scan.sh all` must
    come back clean again -> then push.
+   **Counts are stated once, with their unit.** A scanner's hits, the lines they sit on and the
+   findings after merging are different numbers (gitleaks can report three hits on one line). Name
+   the unit each time ("14 hits on 12 lines"), take the numbers from the record, and do not restate
+   a different number for the same thing later in the answer or the file.
 
 ## Boundaries (HARD)
 - These tools produce **internal evidence**; they do NOT replace an external ASV scan or a

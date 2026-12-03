@@ -15,6 +15,26 @@ All notable changes to this project are documented here. The format is based on
   `security-audit-…`. If you set any of these to something outside the repo there, move it to the
   environment (CI: the job's `env:`).
 
+### Changed
+From the v1.27.1 user acceptance run (2026-12-03):
+- **The policy line no longer drowns the files to review (UAT-1).** The vendored kit's plain files
+  count as one item ("the vendored kit changed (N file(s): a kit update or an edit, review it like
+  one)"); a policy file inside the kit is still named. Suppression markers inside the kit and the
+  skills it ships are shown apart ("+N inside the vendored kit"), never dropped. `summary.json` still
+  lists everything. A diff line that only looks like a file header no longer re-attributes markers.
+- **`scan.sh ui` says how to open its link (UAT-2)** when it is not started with `--open` (the herdr
+  panel and plugin): Cmd-click (Ctrl-click) the link. The panel's recipe no longer claims it opens
+  the browser.
+- **The example `.security-exclusions.md` matches the triage method (UAT-3).** A `tests/` or `docs/`
+  path is not evidence by itself, and secrets are never excluded by path.
+- **`/sec-triage` states each count once, with its unit (UAT-4):** hits, lines and findings are
+  different numbers.
+- **The agent hook checks a command only when an installer is a command word (UAT-8).** `cat .npmrc`
+  or a word with "uv" in it no longer pays the integrity check, or gets blocked while the kit differs.
+  Installs after `&&`, by full path, quoted or under `sudo` are still checked.
+- Docs: the edit check finds what semgrep's rule packs know (UAT-7); herdr actions run from a
+  terminal by their qualified id (UAT-5); Homebrew's tap trust.
+
 ### Security
 - **Committed config values no longer reach outside the repo (F61, Mythos review).** A branch's
   `.security-audit.conf` could point `SAST_PATHS` at `../..` (semgrep then read, and put code from,

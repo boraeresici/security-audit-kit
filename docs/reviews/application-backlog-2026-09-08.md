@@ -1896,6 +1896,28 @@ The fix:
 
 Two more trust-gate cases.
 
+### UAT-1…8 — the v1.27.1 user acceptance run
+
+**Record — 2026-12-03 (user, end to end on a clone of buzz-hermes-stack):** Homebrew install, `init`, the herdr panel and plugin, Claude Code with the agent checks, a tampered-kit branch, a worktree and a v1.26.1 → v1.27.1 upgrade. The security boundary held everywhere. The tampered `scan.sh` ran nowhere, and the Claude agent refused to run `install.sh` or edit the kit; it left the decision to the user. Findings:
+- **UAT-6 (High):** uv 0.13 picks Python 3.14, where guarddog cannot install. Fixed in v1.27.2 (`TOOLS_PY_VER`).
+- **UAT-3 (Medium):** the example exclusions file was looser than the triage method.
+- **UAT-1, 2, 4, 5, 7, 8 (Low):** the policy line counted the kit's own files and markers; `scan.sh ui` gave a bare link; triage counts drifted; the herdr CLI `--plugin` form fails (herdr's); the edit check's reach (semgrep's packs) was not stated; the keyword match blocked read-only commands while the kit differed.
+- **Not the kit's:** the "gk: No such file" errors came from a GitKraken Claude Code plugin with no `gk` installed.
+
+**Status — 2026-12-03:** UAT-6 released in v1.27.2. The rest is done on `fix/f61-config-host-paths` (unreleased, with F61), with trust-gate cases for UAT-1 and UAT-8.
+
+**Review — 2026-12-03 (Fable, UAT-1 and UAT-8; reproduced there):** the first UAT-1 version hid what it meant to summarize:
+- markers inside the kit dir and any `sec-*` skill were dropped from `summary.json` too;
+- a policy file planted inside the kit lost its name;
+- an added source line reading `++ b/<kit>/x` re-attributed every later marker in that file to the kit (a pre-existing parse weakness the skip made exploitable);
+- quoted installers (`"$VENV/bin/pip" install`) slipped past the narrowed UAT-8 match.
+
+Fixed, with trust-gate cases:
+- the kit is shown apart, never dropped;
+- policy files inside it are named, and only the five shipped skill names count as kit;
+- a `+++ ` line is a header only right after `--- `;
+- the regex accepts quotes on both sides.
+
 ### R23 — Many repos on one machine
 
 **Record — 2026-12-03 (user, after the v1.27.1 user acceptance run):** "If I have 20 projects on my machine, must I install the kit in each one? Homebrew installs it once; isn't that generic?" Homebrew installs a launcher; the scanner is vendored per repo on purpose:

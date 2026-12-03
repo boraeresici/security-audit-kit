@@ -5,6 +5,13 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-03 — User acceptance of v1.27.1; v1.27.2 released (UAT-6)
+
+- **UAT:** the user ran v1.27.1 end to end as a user (`~/uat/`, guided step by step). Results are on the UAT card. The boundary held. In particular, on a tampered-kit branch the Claude agent stopped and left the decision to the user.
+- **v1.27.2** (patch, `857e609` after rc.1) pins the uvx tools' Python (`TOOLS_PY_VER=3.12`). uv 0.13's default 3.14 had disabled the package pre-install check and the guarddog dimension. Checked live on the RC: guarddog `pass` on `requests`, pkgcheck notes and allows. It also shipped the public roadmap page `docs/roadmap.md` and the R23 card.
+  - Dogfood: all `ok`.
+  - Homebrew formula: `f365713`, checked with `brew install`, `brew test` and `brew audit --strict`.
+
 ## 2026-12-03 — v1.27.1 released (F60, links in the kit); F61 built
 
 - **v1.27.1** is a security patch, cut on `96f7baa` after `v1.27.1-rc.1`. `stable` moved to it; `release` stays at v1.22.1. It carries:

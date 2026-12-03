@@ -209,7 +209,9 @@ calistir, sonra bes skill'i gormek icin `/security-audit-kit:` yaz.
 vendor edilmis tarayiciyi yalnizca o dosyada calistirir (`scan.sh edit`, semgrep) ve yeni bulgulari
 ajanin baglamina ekler. Asla engellemez, tarama kaydi yazmaz. Temiz bir dosya hicbir sey eklemez.
 Kontrol edemedigi bir dosya (uvx yok, sure butcesi asildi, tarayici hatasi, vendor edilmis kit yok)
-**kontrol edilmedi** diye soylenir, asla temiz denmez. Her bulgu ve her sebep oturumda bir kez
+**kontrol edilmedi** diye soylenir, asla temiz denmez. Yalnizca semgrep kural paketlerinin bildigini
+bulur: kurali olmayan bir kalip (ornegin topluluk paketlerinin isaretlemedigi `os.system(input())`)
+sessizce gecer; sessiz bir duzenleme kontrolu bir inceleme yerine gecmez. Her bulgu ve her sebep oturumda bir kez
 soylenir. Hook, git hook'lari gibi senin yetkilerinle calisir; okunabilir bir script'tir:
 [`hooks/post-edit-check.sh`](hooks/post-edit-check.sh) ve `.claude/settings.local.json`'a baglanir; kitin
 butunluk kontrolunden sonra `.git` icindeki kopyasindan calisir
