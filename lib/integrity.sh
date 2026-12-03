@@ -8,6 +8,7 @@
 #   MISSING   <path>   listed in CHECKSUMS, not on disk (paths in lib/vendor-exclude may be absent)
 #   MODIFIED  <path>   on disk, content differs from CHECKSUMS
 #   EXTRA     <path>   on disk (file or link, ANY directory), not in CHECKSUMS
+#   LINK      <path>   a symbolic link under the kit dir (no kit file is one), listed or not
 #   ANCHOR    ...      CHECKSUMS itself is not the manifest recorded at install
 # Exit 0 = clean (silent). Exit 2 = cannot check (no directory, no manifest, no sha256 tool).
 #
@@ -90,6 +91,15 @@ else
   find . \( -type f -o -type l \) -print | sed 's|^\./||'
 fi | grep -vE '^(CHECKSUMS|\.kit-version)$' | sort -u > "$tmp/found"
 comm -23 "$tmp/found" "$tmp/listed" | sed 's/^/EXTRA     /' >> "$out"
+# LINK: no kit file is a link. A listed file swapped for a link to identical bytes elsewhere passed
+# the hash (read through the link), and python then put the link's real directory on sys.path, so a
+# module planted beside the target ran (Fable review of F60, reproduced). Any link under the kit dir
+# is reported, listed or not.
+# The candidates are what EXTRA looked at (in the kit's own repo, the files git knows: an ignored
+# .venv's links are not the kit's), plus every listed path.
+cat "$tmp/found" "$tmp/listed" | LC_ALL=C sort -u | while IFS= read -r p; do
+  [ -L "$p" ] && printf 'LINK      %s\n' "$p"
+done >> "$out"
 # A name with a newline in it prints as two lines, each of which can be a listed path, so it would
 # read as nothing extra (Mythos review). No kit file has one: any such name is reported.
 nl="$(printf '\nx')"; nl="${nl%x}"

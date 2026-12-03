@@ -246,6 +246,7 @@ uninstall(){
     miss "core.hooksPath is '$cur' (changed since install) -> left as is"
   fi
   [ -d "$CHAIN_DIR" ] && rm -rf "$CHAIN_DIR" && ok "removed the hook wrappers (.git/security-audit-hooks)"
+  rm -f "$GITDIR/security-audit-integrity.sh"
   for s in $SKILLS; do
     f="$ROOT/.claude/skills/$s/SKILL.md"; [ -f "$f" ] || continue
     if linked "$s"; then
@@ -285,6 +286,10 @@ if ia="$(bash "$KIT/lib/integrity.sh" "$KIT" 2>&1)"; then
   [ -n "$old_anchor" ] && [ "$old_anchor" != "$new_anchor" ] \
     && miss "the vendored kit differs from the one installed here before: its new manifest is recorded now (you accept it by running install.sh)"
   state_set kit_anchor "$new_anchor"
+  # A copy of the check, next to the record, for every entry point that runs the tree's kit from
+  # outside it: the Homebrew launcher, the herdr plugin and panel (F60). In the git dir, where no
+  # branch can change it, and present whatever else is installed (--skills-only too).
+  cp "$KIT/lib/integrity.sh" "$GITDIR/security-audit-integrity.sh"
   ok "kit integrity recorded (sha256 of CHECKSUMS, in .git) — the hooks refuse a kit that differs"
 else
   miss "the vendored kit does not match its own CHECKSUMS — no integrity record written; the hooks will refuse to run it:"
@@ -362,8 +367,8 @@ chain_wrapper(){
       printf '  if ! out="$(bash "$gd/security-audit-hooks/integrity.sh" "$top/%s" "$anchor" 2>&1)"; then\n' "$KIT_REL"
       printf '    echo "security-audit-kit: BLOCKED - the vendored kit is not the one installed here, so it was NOT run:" >&2\n'
       printf '    printf "%%s\\n" "$out" | sed "s/^/  /" >&2\n'
-      printf '    echo "  An agent stops here and tells the user. A person who reviewed the change (git diff -- %s)" >&2\n' "$KIT_REL"
-      printf '    echo "  decides; re-running install.sh in a terminal records it. Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n'
+      printf '    echo "  An agent stops here and tells the user; what to do about it is the user'"'"'s decision (review:" >&2\n'
+      printf '    echo "  git diff -- %s). Emergency: SKIP_SECURITY=1 (or --no-verify)" >&2\n' "$KIT_REL"
       printf '    exit 1\n  fi\nfi\n' ;;
     esac
     # The kit's gate hooks run through bash whenever the kit is present (F53). Other hook names run

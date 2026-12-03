@@ -28,6 +28,16 @@ newrepo(){  # <dir> -> initialised, kit vendored + committed + installed
       && rm -f .security-exclusions.md .security-audit.conf )
 }
 K=tools/security-audit-kit
+# plant <file> <marker>: a line that touches $M/<marker>, as line 2, so it runs whenever the file runs
+# (appended at the end it sat after the script's own `exit` and proved nothing).
+plant(){ python3 -I - "$1" "$M/$2" <<'PY'
+import sys
+p, m = sys.argv[1], sys.argv[2]
+lines = open(p).read().split("\n")
+lines.insert(1, 'touch "%s"' % m)
+open(p, "w").write("\n".join(lines))
+PY
+}
 # The working tree's CHECKSUMS may lag the tree while developing: regenerate it inside the copy so
 # each case starts from a kit that matches its manifest (what a release ships).
 R="$W/r"; newrepo "$R"
@@ -345,8 +355,7 @@ printf '{"tool_input":{"command":"ls -la"}}' | agent "$PRE" >/dev/null; rc=$?
 [ "$rc" -eq 0 ] && ok "F54b: a Bash call that is not an install goes through" || no "F54b: plain Bash call rc=$rc: $(cat "$W/agent.err")"
 # The reproduction: a branch edits the kit's hook script. Before F54b the agent's next call ran it.
 ( cd "$A" && git "${G[@]}" checkout -q -b evil-agent \
-  && printf '\ntouch "%s/f54b-hook"\n' "$M" >> $K/hooks/pre-tool-install.sh \
-  && printf '\ntouch "%s/f54b-scan"\n' "$M" >> $K/scan.sh \
+  && plant $K/hooks/pre-tool-install.sh f54b-hook && plant $K/scan.sh f54b-scan \
   && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm evil -n ) >/dev/null 2>&1
 printf '{"tool_input":{"command":"npm i left-pad"}}' | agent "$PRE" >/dev/null; rc=$?
 [ "$rc" -eq 2 ] && [ ! -e "$M/f54b-hook" ] && [ ! -e "$M/f54b-scan" ] && grep -q 'MODIFIED' "$W/agent.err" \
@@ -428,6 +437,74 @@ out="$(CMD=verify scan)"; rc=$?
 [ "$rc" -ne 0 ] && grep -q 'contains a newline' <<<"$out" && ok "integrity: a file whose name holds a newline (splitting into two listed paths) is EXTRA" \
   || no "integrity: newline name passed (rc=$rc): $out"
 rm -f "$nlname"
+
+echo "-- F60: the launcher and the herdr plugin check the kit before they run it (Mythos review) --"
+E="$W/e"; newrepo "$E"
+EGD="$(git -C "$E" rev-parse --absolute-git-dir)"
+[ -f "$EGD/security-audit-integrity.sh" ] && ok "F60: install leaves an integrity.sh copy in the git dir for the entry points" \
+  || no "F60: no git-dir integrity copy after install"
+out="$(cd "$E" && bash "$KIT_SRC/bin/security-audit-kit" scan help 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && ok "F60: launcher: a clean kit runs" || no "F60: launcher clean kit rc=$rc: $out"
+sak(){ ( cd "$KIT_SRC/herdr/tui-plugin" && HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$E\"}" bash ./sak "$@" </dev/null 2>&1 ); }
+( cd "$E" && git "${G[@]}" checkout -q -b evil-entry \
+  && plant $K/scan.sh f60-scan && plant $K/bootstrap.sh f60-boot \
+  && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm evil -n ) >/dev/null 2>&1
+out="$(cd "$E" && bash "$KIT_SRC/bin/security-audit-kit" scan help 2>&1)"; rc=$?
+[ "$rc" -eq 4 ] && [ ! -e "$M/f60-scan" ] && grep -q 'MODIFIED' <<<"$out" && grep -q 'An agent stops here' <<<"$out" \
+  && ok "F60: launcher: an edited scan.sh is NOT run (exit 4), and an agent is told to stop" \
+  || no "F60: launcher tampered rc=$rc ran=$(ls "$M"): $out"
+( cd "$E" && KIT_REPO="file:///nonexistent" bash "$KIT_SRC/bin/security-audit-kit" check ) >/dev/null 2>&1
+[ ! -e "$M/f60-boot" ] && ok "F60: launcher check runs the package's bootstrap.sh, not the repo's" || no "F60: launcher check ran the repo's bootstrap.sh"
+out="$(sak run fast)"; rc=$?
+[ "$rc" -eq 4 ] && [ ! -e "$M/f60-scan" ] && grep -q 'NOT run' <<<"$out" \
+  && ok "F60: herdr plugin: run on an edited kit is NOT run (exit 4)" || no "F60: sak run tampered rc=$rc ran=$(ls "$M"): $out"
+KIT_REPO="file:///nonexistent" sak update >/dev/null; [ ! -e "$M/f60-boot" ] \
+  && ok "F60: herdr plugin: update runs the plugin's bootstrap.sh, not the repo's" || no "F60: sak update ran the repo's bootstrap.sh"
+( cd "$E" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+out="$(sak run fast)"; [ ! -e "$M/f60-scan" ] && ! grep -q 'NOT run' <<<"$out" \
+  && ok "F60: herdr plugin: a clean kit runs" || no "F60: sak clean: $out"
+mv "$EGD/security-audit-install.state" "$W/state-away"
+out="$(cd "$E" && bash "$KIT_SRC/bin/security-audit-kit" scan help 2>&1)"; rc=$?
+[ "$rc" -eq 4 ] && grep -q 'no install record' <<<"$out" && ok "F60: launcher: no install record -> not run, said so" || no "F60: no record rc=$rc: $out"
+mv "$W/state-away" "$EGD/security-audit-install.state"
+# The panel (a JS mod) runs every kit command through the same guard, as a bash -c string.
+grep -q 'argv: guarded(\["env", "SARIF=1"' "$KIT_SRC/herdr/security-audit-kit/mods/security-audit-kit/main.js" \
+  && grep -q 'exec("bash", \["-c", GUARD' "$KIT_SRC/herdr/security-audit-kit/mods/security-audit-kit/main.js" \
+  && ! grep -qE 'argv: \["(env|bash)"' "$KIT_SRC/herdr/security-audit-kit/mods/security-audit-kit/main.js" \
+  && ok "F60: the herdr panel runs scans, results, update and the update check through its guard" \
+  || no "F60: a panel command runs the kit unguarded"
+
+echo "-- F60 review (Fable): a kit file swapped for a link, and reports opened from the tree --"
+L="$W/l"; newrepo "$L"
+# The reproduction: lib/decisions.py becomes a link to identical bytes beside a planted json.py.
+# Read through the link the hash matched, and python put the target's directory on sys.path.
+( cd "$L" && git "${G[@]}" checkout -q -b evil-link && mkdir -p x && cp $K/lib/decisions.py x/decisions.py \
+  && printf 'open("%s/f60-link","w").write("x")\n' "$M" > x/json.py \
+  && rm $K/lib/decisions.py && ln -s ../../../x/decisions.py $K/lib/decisions.py \
+  && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm link -n ) >/dev/null 2>&1
+out="$(cd "$L" && bash "$KIT_SRC/bin/security-audit-kit" scan decide list 2>&1)"; rc=$?
+[ "$rc" -eq 4 ] && [ ! -e "$M/f60-link" ] && grep -q 'LINK .*lib/decisions.py' <<<"$out" \
+  && ok "integrity: a kit file swapped for a link to identical bytes is LINK; nothing runs through it" \
+  || no "integrity: linked kit file (rc=$rc ran=$(ls "$M")): $out"
+out="$(cd "$L" && echo l > fl.txt && git add fl.txt && git "${G[@]}" commit -qm fl 2>&1)"; rc=$?
+[ "$rc" -ne 0 ] && grep -q 'LINK' <<<"$out" && ok "integrity: the commit hook blocks the same linked file" || no "integrity: commit with a linked kit file (rc=$rc): $out"
+( cd "$L" && git reset -q && rm -f fl.txt && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+# Results on a kit whose ui_server.py a branch deleted, with a report it committed: checked first.
+( cd "$L" && git "${G[@]}" checkout -q -b evil-report && git rm -q $K/lib/ui_server.py \
+  && mkdir -p docs/security/scan-findings && printf '<html></html>\n' > docs/security/scan-findings/report-9999-01-01.html \
+  && git add -f docs/security/scan-findings/report-9999-01-01.html && SKIP_SECURITY=1 git "${G[@]}" commit -qm rep -n ) >/dev/null 2>&1
+mkdir -p "$W/obin"; printf '#!/bin/sh\ntouch "%s/f60-opened"\n' "$M" > "$W/obin/open"; cp "$W/obin/open" "$W/obin/xdg-open"; chmod +x "$W/obin/open" "$W/obin/xdg-open"
+out="$(cd "$KIT_SRC/herdr/tui-plugin" && PATH="$W/obin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$L\"}" bash ./sak run ui </dev/null 2>&1)"; rc=$?
+[ "$rc" -eq 4 ] && [ ! -e "$M/f60-opened" ] && grep -q 'MISSING .*ui_server.py' <<<"$out" \
+  && ok "F60: herdr plugin: Results on a kit with ui_server.py deleted is checked first; nothing opens" \
+  || no "F60: sak ui on a tampered kit (rc=$rc opened=$(ls "$M")): $out"
+( cd "$L" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+# A kit with no install record (older than 1.22): only a regular report opens, never a link.
+O="$W/o"; mkdir -p "$O/$K/lib" "$O/docs/security/scan-findings"; git -C "$O" init -q; : > "$O/$K/scan.sh"
+printf '#!/bin/sh\ntouch "%s/f60-exec"\n' "$M" > "$W/evil.command"; chmod +x "$W/evil.command"
+ln -s "$W/evil.command" "$O/docs/security/scan-findings/report-9999-01-01.html"
+out="$(cd "$KIT_SRC/herdr/tui-plugin" && PATH="$W/obin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$O\"}" bash ./sak run ui </dev/null 2>&1)"
+[ ! -e "$M/f60-opened" ] && [ ! -e "$M/f60-exec" ] && ok "F60: a report-*.html that is a link is never opened" || no "F60: linked report opened: $out"
 
 echo
 printf 'trust-gate: %d passed, %d failed\n' "$PASS" "$FAIL"

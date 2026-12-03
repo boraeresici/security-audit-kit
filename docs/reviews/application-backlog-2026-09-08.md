@@ -1840,6 +1840,26 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - `check` uses the package's own `bootstrap.sh`, not the repo's.
 - A test that fails before the fix: a tampered `scan.sh` is not run through `security-audit-kit scan` or `sak run`.
 
+**Status — 2026-12-02:** done on `fix/f60-entry-point-integrity` (unreleased). Wider than the finding:
+- the herdr Desktop panel also ran the kit, and its daily update check ran the repo's `bootstrap.sh --check` with no click;
+- every panel command now goes through a fixed bash guard in the mod.
+
+What was built:
+- `install.sh` copies `integrity.sh` to `.git/security-audit-integrity.sh` whenever it records the anchor (also under `--skills-only`).
+- The launcher, `sak` and the panel check against that copy (else their own) and stop with exit 4.
+- `check` and `sak update` use their own `bootstrap.sh`.
+
+Tests:
+- 9 cases in `tests/trust-gate.sh`; on `main`'s code 7 of them fail, and the tampered scan.sh did run there.
+- The same pass moved every tamper marker to line 2 of the edited script. At the end it sat after the script's `exit` and proved nothing; the F54b cases had kept their real assertions (exit code, `MODIFIED`).
+
+**Review — 2026-12-02 (Fable, code; reproduced there and here as tests that fail on the pre-review commit):**
+- **High:** `integrity.sh` passed a listed file swapped for a symbolic link to identical bytes (the hash was read through the link). Python then put the target's directory on `sys.path`, and a planted `json.py` ran via `security-audit-kit scan decide list`. The commit hook passed the same tree. This was present since 1.22, for every hook. Fix: any link under the kit dir is `LINK`.
+- **Medium:** `sak run ui` on a kit with `ui_server.py` deleted opened a branch-committed `report-*.html` with no check, and a report that is a link was opened too (a `.command` target could run code). The panel did the same. Fix: check first when there is a record; only a regular, non-link `report-*.html` opens.
+- **Medium:** the panel has no fallback `integrity.sh`. An old `--skills-only` install without the git-dir copy is refused, and the message now says why (update the pinned kit).
+- **Low-medium:** the messages still named `install.sh`. They now say only that an agent stops and tells the user.
+- **Low:** `OWN` is resolved with `cd -P`; the stale `BOOT` comment is fixed; the check-to-run race is written down in the threat model. Running the panel's guard on a remote (ssh) pane is not tested.
+
 ### F61 — Config values that reach the host (Mythos review)
 
 **Record — 2026-12-02 (Mythos, by reading):** "the config is data" holds for parsing, but some values act outside the repo:

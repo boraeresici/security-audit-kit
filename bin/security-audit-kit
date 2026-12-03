@@ -17,6 +17,37 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)"
 KIT_REL="tools/security-audit-kit"
 
 die(){ printf 'security-audit-kit: %s\n' "$*" >&2; exit "${2:-1}"; }
+
+# The repo's kit is a file of the checked-out tree, so a branch can change it. Before this launcher
+# runs it, the kit is held to the manifest recorded at install (kit_anchor), with a check that is
+# not the tree's: the copy install.sh left in the git dir, else this package's own (F60, Mythos
+# review). The message tells an agent to stop; it does not say how to accept the change.
+kit_verified(){   # <repo root>
+  local root="$1" gd anchor ic="" c out
+  gd="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$root" rev-parse --git-common-dir 2>/dev/null)" || return 1
+  case "$gd" in /*) ;; *) gd="$root/$gd" ;; esac
+  anchor="$(sed -n 's/^kit_anchor=//p' "$gd/security-audit-install.state" 2>/dev/null | tail -1)"
+  for c in "$gd/security-audit-integrity.sh" "$gd/security-audit-hooks/integrity.sh" \
+           "$gd/security-audit-agent/integrity.sh" "$HERE/lib/integrity.sh"; do
+    [ -f "$c" ] && { ic="$c"; break; }
+  done
+  if [ -z "$anchor" ] || [ -z "$ic" ]; then
+    printf 'security-audit-kit: this clone has no install record for the vendored kit that this command\n' >&2
+    printf '  can check against (a kit older than 1.22, or an install from before the git-dir copy), so it\n' >&2
+    printf '  was NOT run. An agent stops here and tells the user; updating the pinned kit is theirs to do.\n' >&2
+    return 1
+  fi
+  if ! out="$(env -u GIT_DIR -u GIT_WORK_TREE bash "$ic" "$root/$KIT_REL" "$anchor" 2>&1)"; then
+    {
+      printf 'security-audit-kit: STOP. The vendored kit (%s) is not the one installed in this clone,\n' "$KIT_REL"
+      printf 'so it was NOT run:\n'
+      printf '%s\n' "$out" | sed 's/^/  /'
+      printf 'An agent stops here and tells the user; what to do about it is the user'"'"'s decision.\n'
+      printf 'Do not run install.sh or bootstrap.sh from this tree to make it pass.\n'
+    } >&2
+    return 1
+  fi
+}
 repo_root(){ git rev-parse --show-toplevel 2>/dev/null || die "not inside a git repository (run git init first)" 2; }
 
 case "${1:-help}" in
@@ -42,14 +73,15 @@ case "${1:-help}" in
   check)
     root="$(repo_root)" || exit $?
     cd "$root" || exit 2
-    # The repo's own bootstrap.sh when it has one (the pinned kit's view), else the package's.
-    if [ -f "$KIT_REL/bootstrap.sh" ]; then exec bash "$KIT_REL/bootstrap.sh" --check
-    else exec bash "$HERE/bootstrap.sh" --check; fi ;;
+    # Always this package's bootstrap.sh: it reads the repo's .kit-version and the remote tags, and
+    # runs no file of the checked-out tree (F60; the repo's copy is the branch's to change).
+    exec bash "$HERE/bootstrap.sh" --check ;;
   scan)
     shift
     root="$(repo_root)" || exit $?
     [ -f "$root/$KIT_REL/scan.sh" ] || die "the kit is not vendored in $root: security-audit-kit init" 3
     cd "$root" || exit 2
+    kit_verified "$root" || exit 4
     exec bash "$KIT_REL/scan.sh" "$@" ;;
   *)
     die "unknown command: $1 (init | check | scan <command> | --version | help)" 64 ;;

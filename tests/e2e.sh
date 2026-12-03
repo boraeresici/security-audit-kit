@@ -696,6 +696,17 @@ else
     && ok "bootstrap: a destination that is a link is refused, nothing written through it" || no "bootstrap: link dest: $(tail -3 "$TL/out")"
 fi
 rm -rf "$TL"
+# Mid-merge, `scan.sh checksums` refuses (a conflicted file used to be listed once per stage).
+TM="$(mktemp -d)"; vendor_kit "$TM/k"
+tmg(){ git -C "$TM/k" -c user.email=e@e -c user.name=e -c init.defaultBranch=main -c commit.gpgsign=false "$@"; }
+tmg init -q && tmg add -A && tmg commit -qm a && tmg checkout -q -b b \
+  && echo x >> "$TM/k/CHANGELOG.md" && tmg commit -qam b && tmg checkout -q main \
+  && echo y >> "$TM/k/CHANGELOG.md" && tmg commit -qam c >/dev/null 2>&1
+tmg merge -q b >/dev/null 2>&1
+if [ -z "$(tmg ls-files -u 2>/dev/null)" ]; then no "checksums: (setup) the merge left no unmerged paths"
+elif ( cd "$TM/k" && bash scan.sh checksums ) >"$TM/out" 2>&1; then no "checksums: ran with unmerged paths"
+else grep -q 'unmerged paths' "$TM/out" && ok "checksums: refuses with unmerged paths (no duplicate manifest lines)" || no "checksums: unmerged: $(cat "$TM/out")"; fi
+rm -rf "$TM"
 # correct --expect -> succeeds + vendors
 T2="$(mktemp -d)"; ( cd "$T2" && git init -q )
 if ( cd "$T2" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" ) >/dev/null 2>&1; then
@@ -756,16 +767,15 @@ fi
 ( cd "$T5" && KIT_REPO="$KITREPO" SAK_VERSION=99.0.0-rc.99 SAK_COMMIT="$GOOD" bash "$KIT_SRC/bin/security-audit-kit" init --no-skills ) >/dev/null 2>&1
 [ "$(awk '{print $1, $2}' "$T5/tools/security-audit-kit/.kit-version" 2>/dev/null)" = "v99.0.0-rc.99 $GOOD" ] && [ ! -e "$T5/tools/security-audit-kit/bin" ] \
   && ok "R22: init vendors the package's own version, pinned (and the lean copy leaves bin/ out)" || no "R22: init did not vendor v99.0.0-rc.99 @ $GOOD"
-# shellcheck disable=SC2016  # the stubs expand $* when they run
-printf '#!/usr/bin/env bash\nprintf "scan %%s\\n" "$*" > "%s/r22"\n' "$T5" > "$T5/tools/security-audit-kit/scan.sh"
-# shellcheck disable=SC2016
-printf '#!/usr/bin/env bash\nprintf "boot %%s\\n" "$*" > "%s/r22b"\n' "$T5" > "$T5/tools/security-audit-kit/bootstrap.sh"
 mkdir -p "$T5/sub"
-( cd "$T5/sub" && bash "$KIT_SRC/bin/security-audit-kit" scan sast --x ) >/dev/null 2>&1
-( cd "$T5/sub" && bash "$KIT_SRC/bin/security-audit-kit" check ) >/dev/null 2>&1
-[ "$(cat "$T5/r22" 2>/dev/null)" = "scan sast --x" ] && [ "$(cat "$T5/r22b" 2>/dev/null)" = "boot --check" ] \
-  && ok "R22: scan and check run the repo's own vendored scan.sh / bootstrap.sh --check, from any subfolder" \
-  || no "R22: launcher passthrough (scan=$(cat "$T5/r22" 2>/dev/null), check=$(cat "$T5/r22b" 2>/dev/null))"
+R22S="$(cd "$T5/sub" && bash "$KIT_SRC/bin/security-audit-kit" scan help 2>&1)"; R22RC=$?
+# check runs the package's bootstrap.sh, never the repo's (F60): a repo copy that records its run stays silent.
+# shellcheck disable=SC2016  # the stub expands $* when it runs
+printf '#!/usr/bin/env bash\nprintf "boot %%s\\n" "$*" > "%s/r22b"\n' "$T5" > "$T5/tools/security-audit-kit/bootstrap.sh"
+( cd "$T5/sub" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bin/security-audit-kit" check ) >/dev/null 2>&1
+[ "$R22RC" -eq 0 ] && grep -q 'Usage' <<<"$R22S" && [ ! -e "$T5/r22b" ] \
+  && ok "R22: scan runs the repo's own verified scan.sh from any subfolder; check uses the package's bootstrap.sh" \
+  || no "R22: launcher passthrough (scan rc=$R22RC, repo bootstrap ran=$(cat "$T5/r22b" 2>/dev/null)): $(tail -3 <<<"$R22S")"
 rm -rf "$T5"
 # The formula: pinned tarball sha256 and the tag's commit; a non-release tag is refused.
 R22F="$(mktemp -d)"; ( cd "$KIT_SRC" && git archive --format=tar.gz -o "$R22F/t.tgz" HEAD ) 2>/dev/null
@@ -2073,24 +2083,37 @@ assert re.search(r'^const TRIAGE = "[^"`$]+";$', js, re.M) and "argv: pick.run, 
 assert 'if (a.status === "working") return;' in js   # never typed into an agent that is working
 assert set(re.findall(r'exec\("([^"]+)"', js)) <= {"git", "test", "ls", "bash"}, re.findall(r'exec\("([^"]+)"', js)
 # R19c: bash runs only the repo's own bootstrap.sh --check (read-only); no tag is ever passed to it.
-assert re.findall(r'exec\("bash", (\[[^\]]*\])', js) == ['[`${root}/${BOOT}`, "--check"]'], re.findall(r'exec\("bash", (\[[^\]]*\])', js)
+assert re.findall(r'exec\("bash", (\[[^\]]*\])', js) == ['["-c", GUARD, "security-audit-kit-guard", "bash", `${root}/${BOOT}`, "--check"]', '["-c", OPEN_REPORT, "security-audit-kit-report", this.report, opener]'], re.findall(r'exec\("bash", (\[[^\]]*\])', js)
+assert "security-audit-integrity.sh" in js and 'exec "$@"' in js and "kit_anchor" in js   # F60 guard
 assert 'const BOOT = "tools/security-audit-kit/bootstrap.sh";' in js
 assert re.search(r'^const VERSION = "([^"]+)";', js, re.M).group(1) == c["version"]   # held by release.sh
-assert re.findall(r'exec\((\w+), ', js) == ["opener"] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # only to open the report file
-argvs = re.findall(r'argv: (\[[^\]]*\])', js)
+assert re.findall(r'exec\((\w+), ', js) == [] and 'window()?.platform === "linux" ? "xdg-open" : "open"' in js   # the report opens through OPEN_REPORT
+assert '[ -f "$1" ] && [ ! -L "$1" ] || exit 5' in js   # a regular report file, never a link
+argvs = re.findall(r'argv: guarded\((\[[^\]]*\])\)', js)
+assert not re.findall(r'argv: \[', js), "an unguarded argv"
 assert argvs and all(a in ('["env", "SARIF=1", "REPORT=html", "bash", KIT, cmd]', '["bash", KIT, "ui"]', '["bash", BOOT, "--check"]') for a in argvs), argvs
 PY
-R19T="$(mktemp -d)"; mkdir -p "$R19T/repo/tools/security-audit-kit" "$R19T/repo/sub" "$R19T/plug/tools/security-audit-kit" "$R19T/bare"
-cp "$KIT_SRC/herdr/tui-plugin/sak" "$R19T/plug/sak"
+R19T="$(mktemp -d)"; mkdir -p "$R19T/repo/tools/security-audit-kit" "$R19T/repo/sub" "$R19T/plug/tools/security-audit-kit" "$R19T/plug/herdr/tui-plugin" "$R19T/bare"
+cp "$KIT_SRC/herdr/tui-plugin/sak" "$R19T/plug/herdr/tui-plugin/sak"
+# fake_install <repo>: record the repo's (stub) kit as installed, as install.sh does: a manifest of the
+# kit dir, its sha256 as kit_anchor, and the integrity check's copy in the git dir (F60).
+r19sha(){ if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+fake_install(){
+  local k="$1/tools/security-audit-kit" gd f
+  ( cd "$k" && find . -type f ! -name CHECKSUMS | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do printf '%s  %s\n' "$(r19sha "$f")" "$f"; done > ../.CHECKSUMS.tmp && mv ../.CHECKSUMS.tmp CHECKSUMS )
+  gd="$(git -C "$1" rev-parse --absolute-git-dir)"
+  cp "$KIT_SRC/lib/integrity.sh" "$gd/security-audit-integrity.sh"
+  printf 'kit_anchor=%s\n' "$(r19sha "$k/CHECKSUMS")" > "$gd/security-audit-install.state"
+}
 # The repo's own scan.sh records how it was run; a decoy beside the plugin must never run.
 # shellcheck disable=SC2016  # the fake scan.sh expands $* and $PWD when it runs, not here
 printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s%%s\\n" "$*" "$PWD" "${SARIF:-}" "${REPORT:-}" > "%s/ran"\nexit 7\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/scan.sh"
 printf '#!/usr/bin/env bash\ntouch "%s/decoy"\n' "$R19T" > "$R19T/plug/tools/security-audit-kit/scan.sh"
-git -C "$R19T/repo" init -q; git -C "$R19T/bare" init -q
+git -C "$R19T/repo" init -q; git -C "$R19T/bare" init -q; fake_install "$R19T/repo"
 mkdir -p "$R19T/repo/docs/security/scan-findings"
 printf '{"command":"all","timestamp":"2026-12-01T10:00:00","seconds":3,"gate":{"blocked_by":["sast"]},"dimensions":[{"name":"sast","status":"findings"},{"name":"container","status":"skipped"}]}\n' \
   > "$R19T/repo/docs/security/scan-findings/summary.json"
-r19(){ (cd "$R19T/plug" && env -u HERDR_BIN_PATH HERDR_PLUGIN_CONTEXT_JSON="$1" bash sak "${@:2}" </dev/null 2>&1); }
+r19(){ (cd "$R19T/plug/herdr/tui-plugin" && env -u HERDR_BIN_PATH HERDR_PLUGIN_CONTEXT_JSON="$1" bash sak "${@:2}" </dev/null 2>&1); }
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo/sub\"}" run fast)"; R19RC=$?
 REPO_REAL="$(cd "$R19T/repo" && pwd -P)"
 [ "$R19RC" -eq 7 ] && [ "$(cat "$R19T/ran" 2>/dev/null)" = "fast|$REPO_REAL|1html" ] && [ ! -e "$R19T/decoy" ] && grep -q 'BLOCKED by sast' <<<"$R19O" \
@@ -2116,13 +2139,16 @@ printf '<html></html>\n' > "$R19T/repo/docs/security/scan-findings/report-2026-1
 mkdir -p "$R19T/bin"
 # shellcheck disable=SC2016  # the stub opener expands $1 when it runs
 printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s/opened"\n' "$R19T" > "$R19T/bin/open"; cp "$R19T/bin/open" "$R19T/bin/xdg-open"; chmod +x "$R19T/bin/open" "$R19T/bin/xdg-open"
-R19O="$(cd "$R19T/plug" && env -u HERDR_BIN_PATH PATH="$R19T/bin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$R19T/repo\"}" bash sak run ui </dev/null 2>&1)"; R19RC=$?
+R19O="$(cd "$R19T/plug/herdr/tui-plugin" && env -u HERDR_BIN_PATH PATH="$R19T/bin:$PATH" HERDR_PLUGIN_CONTEXT_JSON="{\"focused_pane_cwd\":\"$R19T/repo\"}" bash sak run ui </dev/null 2>&1)"; R19RC=$?
 [ "$R19RC" -eq 0 ] && [ "$(cat "$R19T/opened" 2>/dev/null)" = "docs/security/scan-findings/report-2026-12-01.html" ] && [ ! -e "$R19T/ran" ] \
   && ok "R19: on an old kit, Open results opens the newest HTML report" || no "R19: TUI report fallback (rc=$R19RC, opened=$(cat "$R19T/opened" 2>/dev/null)): $R19O"
-printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" > "%s/boot"\nexit 1\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/bootstrap.sh"
+# The plugin's own bootstrap.sh answers --check (F60); the repo's copy is the branch's and never runs.
+# shellcheck disable=SC2016  # the stubs expand $* and $PWD when they run
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s\\n" "$*" "$PWD" > "%s/boot"\nexit 1\n' "$R19T" > "$R19T/plug/bootstrap.sh"
+printf '#!/usr/bin/env bash\ntouch "%s/repo-boot"\n' "$R19T" > "$R19T/repo/tools/security-audit-kit/bootstrap.sh"
 R19O="$(r19 "{\"focused_pane_cwd\":\"$R19T/repo/sub\"}" update)"; R19RC=$?
-[ "$R19RC" -eq 1 ] && [ "$(cat "$R19T/boot" 2>/dev/null)" = "--check" ] && [ ! -e "$R19T/ran" ] \
-  && ok "R19c: the TUI update check runs the repo's own bootstrap.sh --check and nothing else" || no "R19c: TUI update (rc=$R19RC, boot=$(cat "$R19T/boot" 2>/dev/null)): $R19O"
+[ "$R19RC" -eq 1 ] && [ "$(cat "$R19T/boot" 2>/dev/null)" = "--check|$REPO_REAL" ] && [ ! -e "$R19T/repo-boot" ] && [ ! -e "$R19T/ran" ] \
+  && ok "R19c: the TUI update check runs the plugin's own bootstrap.sh --check in the repo, never the repo's copy" || no "R19c: TUI update (rc=$R19RC, boot=$(cat "$R19T/boot" 2>/dev/null), repo copy ran=$([ -e "$R19T/repo-boot" ] && echo yes)): $R19O"
 R19O="$(r19 '{}' open 'status;id')"; R19RC=$?
 [ "$R19RC" -eq 64 ] && ok "R19: the TUI script opens only the manifest's panes" || no "R19: TUI open accepted an unknown pane (rc=$R19RC)"
 rm -rf "$R19T"

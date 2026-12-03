@@ -7,12 +7,16 @@
 #   sak open <pane-id>   (an action) open one of the manifest's panes
 #   sak run fast|all|ui  (a pane) run scan.sh <cmd> in the repo, then wait for a key
 #   sak status           (a pane) print the repo's last scan record, then wait for a key
-#   sak update           (a pane) the repo's own bootstrap.sh --check: versions, upgrade notes and
+#   sak update           (a pane) this plugin's bootstrap.sh --check on the repo: versions, notes and
 #                        the exact pinned update command; it never updates anything
 #   sak root             print the repo root (for tests)
 set -u
 
 KIT_REL="tools/security-audit-kit/scan.sh"
+KIT_DIR_REL="tools/security-audit-kit"
+# This plugin's own checkout (herdr clones the repo at the `stable` ref): its integrity.sh and
+# bootstrap.sh are not files of the repo being scanned, so a branch there cannot change them (F60).
+OWN="$(cd -P "$(dirname -- "${BASH_SOURCE[0]:-$0}")/../.." 2>/dev/null && pwd -P)"   # -P: a linked plugin is not the tree
 RECORD_REL="docs/security/scan-findings/summary.json"
 
 say(){ printf '%s\n' "$*"; }
@@ -82,6 +86,34 @@ print("Triage stays in your agent: /sec-triage.")
 PY
 }
 
+# The repo's kit is a file of its checked-out tree, so a branch can change it. Before the plugin runs
+# it, the kit is held to the manifest recorded at install (kit_anchor) with a check that is not the
+# tree's: the copy install.sh left in the git dir, else this plugin's own (F60, Mythos review).
+kit_verified(){   # <repo root>
+  local root="$1" gd anchor ic="" c out
+  gd="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$root" rev-parse --git-common-dir 2>/dev/null)" || return 1
+  case "$gd" in /*) ;; *) gd="$root/$gd" ;; esac
+  anchor="$(sed -n 's/^kit_anchor=//p' "$gd/security-audit-install.state" 2>/dev/null | tail -1)"
+  for c in "$gd/security-audit-integrity.sh" "$gd/security-audit-hooks/integrity.sh" \
+           "$gd/security-audit-agent/integrity.sh" "$OWN/lib/integrity.sh"; do
+    [ -f "$c" ] && { ic="$c"; break; }
+  done
+  if [ -z "$anchor" ] || [ -z "$ic" ]; then
+    say "security-audit-kit: this clone has no install record for the vendored kit that the plugin can"
+    say "  check against (a kit older than 1.22, or an install from before the git-dir copy), so it was"
+    say "  NOT run. An agent stops here and tells the user; updating the pinned kit is theirs to do."
+    return 1
+  fi
+  if ! out="$(env -u GIT_DIR -u GIT_WORK_TREE bash "$ic" "$root/$KIT_DIR_REL" "$anchor" 2>&1)"; then
+    say "security-audit-kit: STOP. The vendored kit ($KIT_DIR_REL) is not the one installed in this"
+    say "clone, so it was NOT run:"
+    printf '%s\n' "$out" | sed 's/^/  /'
+    say "An agent stops here and tells the user; what to do about it is the user's decision."
+    say "Do not run install.sh or bootstrap.sh from this tree to make it pass."
+    return 1
+  fi
+}
+
 notify(){ # best effort: a scan's end as a herdr notification
   [ -n "${HERDR_BIN_PATH:-}" ] || return 0
   "$HERDR_BIN_PATH" notification show "Security scan finished" --body "$1" >/dev/null 2>&1 || true
@@ -99,9 +131,14 @@ main(){
       need_kit "$root" || { rc=$?; hold; return "$rc"; }
       cd "$root" || return 2
       if [ "$2" = ui ] && [ ! -f "tools/security-audit-kit/lib/ui_server.py" ]; then
-        # A kit older than 1.23 has no live view: open its newest HTML report instead.
+        # A kit older than 1.23 has no live view: open its newest HTML report instead. A kit with an
+        # install record is checked first (a deleted ui_server.py is MISSING, not "old"), and only a
+        # regular file opens: a report-*.html link could point `open` at something executable (Fable).
+        if [ -n "$(gd="$(git rev-parse --git-common-dir 2>/dev/null)"; sed -n 's/^kit_anchor=//p' "$gd/security-audit-install.state" 2>/dev/null)" ]; then
+          kit_verified "$root" || { hold; return 4; }
+        fi
         rep=""   # report-YYYY-MM-DD.html: the glob sorts by date, so the last one is the newest
-        for f in docs/security/scan-findings/report-*.html; do [ -f "$f" ] && rep="$f"; done
+        for f in docs/security/scan-findings/report-*.html; do [ -f "$f" ] && [ ! -L "$f" ] && rep="$f"; done
         if [ -n "$rep" ]; then
           say "This repo's kit is older than 1.23 (no live view); opening $rep"
           if command -v xdg-open >/dev/null 2>&1; then xdg-open "$rep" >/dev/null 2>&1; else open "$rep" >/dev/null 2>&1; fi
@@ -111,6 +148,7 @@ main(){
         say "Scan all writes one; see what is newer: bash tools/security-audit-kit/bootstrap.sh --check"
         hold; return 3
       fi
+      kit_verified "$root" || { hold; return 4; }
       # SARIF=1 REPORT=html only add output (the evidence file and one HTML report); the gate is the same.
       if [ "$2" = ui ]; then bash "$KIT_REL" ui; else SARIF=1 REPORT=html bash "$KIT_REL" "$2"; fi; rc=$?
       if [ "$2" != ui ]; then notify "$(status "$root" | head -1)"; status "$root"; fi
@@ -123,7 +161,10 @@ main(){
       root="$(repo_root)" || { rc=$?; say "$root"; hold; return "$rc"; }
       need_kit "$root" || { rc=$?; hold; return "$rc"; }
       cd "$root" || return 2
-      bash tools/security-audit-kit/bootstrap.sh --check; rc=$?
+      # This plugin's bootstrap.sh, not the repo's: --check reads the repo's .kit-version and the
+      # remote tags, and runs no file of the checked-out tree (F60).
+      if [ -f "$OWN/bootstrap.sh" ]; then bash "$OWN/bootstrap.sh" --check; rc=$?
+      else kit_verified "$root" || { hold; return 4; }; bash "$KIT_DIR_REL/bootstrap.sh" --check; rc=$?; fi
       hold; return "$rc" ;;
     root)
       repo_root ;;

@@ -109,10 +109,23 @@ reproduction in tests/trust-gate.sh):
   line, such a name split into two listed paths and hid (Mythos review).
 - **`bootstrap.sh`** refuses a destination that is, or contains, a symbolic link: its removals and
   `rsync --delete` would otherwise act on the link's target.
-- **Open (F60, Mythos review):** the Homebrew launcher (`security-audit-kit scan`/`check`) and the
-  herdr TUI plugin (`sak run`) run the tree's `scan.sh`/`bootstrap.sh` without the anchored
-  integrity check the git hooks and `scan.sh ui` use. On a checked-out PR branch, a "trusted"
-  command runs the branch's kit.
+- **Entry points outside the tree (F60, Mythos review; verified, tests/trust-gate.sh).** The
+  Homebrew launcher, the herdr TUI plugin and the herdr panel ran the tree's `scan.sh` and
+  `bootstrap.sh` directly; the panel's daily update check did so with no click. On a checked-out PR
+  branch, a "trusted" command ran the branch's kit. Now each one first holds the kit to the
+  install record with an `integrity.sh` that is not the tree's (the copy `install.sh` leaves at
+  `.git/security-audit-integrity.sh`, else the package's or plugin's own), and runs nothing on a
+  mismatch or without a record (exit 4). `security-audit-kit check` and `sak update` run their
+  own `bootstrap.sh --check`, never the repo's. `scan.sh ui`'s own check on `/run` still exists,
+  but it is the tree's code: starting `ui` from outside goes through the entry point's check. An
+  old kit's HTML report is opened only as a regular `report-*.html` file, never a link, and after
+  the check when the kit has an install record. Between the check and the run, a concurrent
+  checkout can still swap files (scan.sh loads `lib/` as it goes); that window is not closed.
+- **Links in the kit (Fable review of F60; verified, tests/trust-gate.sh).** The integrity check
+  read a listed file through a symbolic link, so a file swapped for a link to identical bytes
+  passed, and python put the link target's directory on `sys.path`: a `json.py` planted beside it
+  ran. Present in every release since the check (1.22), for the git hooks too. Any link under the
+  kit dir is now `LINK`, listed or not.
 - **Open (F61, Mythos review):** a few committed config values reach outside the repo:
   `TRIVY_CACHE` (a host directory created and mounted writable into trivy), path settings such as
   `SAST_PATHS=../..` (semgrep reads outside the repo, and findings with code go to the record and
