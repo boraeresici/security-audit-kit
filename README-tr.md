@@ -124,7 +124,8 @@ flowchart LR
 taramayi kosar; bir bulgu `/sec-triage`'a gider ve gercek ile FP'yi ayirir; bir fix ya da onaylanmis,
 suresi olan bir bastirma, o boyut yeniden kosularak kanitlanir. Guncellemeler aciktir:
 `bootstrap.sh --check` raporlar, `bootstrap.sh <tag>` yeniden vendor'lar. Diyagram ve metin olarak
-tam akis: **[docs/lifecycle.md](docs/lifecycle.md)** (Ingilizce).
+tam akis: **[docs/lifecycle.md](docs/lifecycle.md)** (Ingilizce). Sirada ne var:
+**[docs/roadmap.md](docs/roadmap.md)** (Ingilizce; yon, soz degil).
 
 ## Kurulum (onerilen): bu repo'dan pinli bootstrap
 

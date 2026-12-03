@@ -80,6 +80,7 @@
 # : "${PIP_AUDIT_VER:=2.10.1}"
 # : "${GUARDDOG_VER:=3.0.2}"   # optional 'scan.sh guarddog' (malicious/typosquat deps; needs network)
 # : "${ZIZMOR_VER:=1.26.1}"    # optional 'scan.sh zizmor' (GitHub Actions security; offline)
+# : "${TOOLS_PY_VER:=3.12}"     # the Python the uvx tools run on (uv downloads it if missing)
 # : "${ZIZMOR_ARGS:=}"         # e.g. "--min-severity medium" or "--persona pedantic". From this file only
 #                               --min-severity, --min-confidence and --persona are accepted; any other
 #                               flag (e.g. --no-exit-codes) works from the environment only. Raising
