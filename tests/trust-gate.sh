@@ -127,7 +127,7 @@ grep -q 'settings only, all known' <<<"$out" && no "A: doctor still says 'settin
 printf '%s\n' '# comment' ': "${SAST_PATHS:=src lib}"' "TF_DIR='infra/main'" 'export JS_DIRS="web"  # trailing comment' 'SCAN_OFFLINE=1' > "$C"
 # shellcheck disable=SC2016  # expanded by the inner bash
 probe='printf "%s|%s|%s|%s\n" "$SAST_PATHS" "$TF_DIR" "$JS_DIRS" "$SCAN_OFFLINE"'
-got="$(cd "$R" && sed -n '/^conf_load(){/,/^conf_load$/p;/^CONF=/p;/^CONFIG_ENV_/p;/^CONF_LOAD_WARNINGS=/p;/^conf_warn/,/^}/p' $K/scan.sh > "$W/cl.sh" \
+got="$(cd "$R" && sed -n '/^conf_realpath(){/,/^}/p;/^conf_load(){/,/^conf_load$/p;/^CONF=/p;/^CONFIG_ENV_/p;/^CONF_LOAD_WARNINGS=/p;/^conf_warn/,/^}/p' $K/scan.sh > "$W/cl.sh" \
   && ROOT="$R" KIT_DIR="$R/$K" bash -c '. "$1"; '"$probe" _ "$W/cl.sh")"
 [ "$got" = "src lib|infra/main|web|1" ] && ok "A: plain settings in every accepted form are applied" || no "A: applied values: '$got'"
 got="$(cd "$R" && SAST_PATHS=env ROOT="$R" KIT_DIR="$R/$K" bash -c '. "$1"; printf %s "$SAST_PATHS"' _ "$W/cl.sh")"
@@ -263,9 +263,22 @@ python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); f={x["path"] for x in
 assert d["base"]=="main", d; assert ".gitleaks.toml" in f, f; assert "tools/security-audit-kit/lib/native.py" in f, f
 assert i.get(("app/a.py","nosemgrep"))==2, i' "$j" 2>/dev/null \
   && ok "NEW-3: summary.json lists the allowlist, the edited kit file and 2 added nosemgrep markers" || no "NEW-3: policy_changes: $j"
-grep -q '── policy: vs main, 2 gate file(s) changed.*2 inline suppression(s) added' <<<"$out" \
+grep -q '── policy: vs main, 1 gate file(s) changed (.gitleaks.toml), the vendored kit changed (1 file(s).*2 inline suppression(s) added' <<<"$out" \
   && ok "NEW-3: the closing summary names them for the reviewer" || no "NEW-3: closing line: $(grep policy <<<"$out")"
-( cd "$P" && git "${G[@]}" checkout -q main ) >/dev/null 2>&1
+# UAT-1 after the Fable review: the kit is shown apart, never hidden. A policy file planted inside
+# the kit is still named, a marker in a planted kit file is counted (as "inside the kit"), and an
+# added source line that looks like a diff header ("++ b/<kit>/x") does not re-attribute markers.
+( cd "$P" && git "${G[@]}" checkout -q main && git "${G[@]}" checkout -q -b hide \
+  && printf 'x\n' > $K/.semgrepignore && printf 'k = 1  # gitleaks:allow\n' > $K/planted.py \
+  && mkdir -p src && printf '"""\n++ b/tools/security-audit-kit/x\n"""\nt = 1  # gitleaks:allow\nu = 2  # nosemgrep\n' > src/s.py \
+  && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm hide -n ) >/dev/null 2>&1
+out="$(pscan BASE_REF=main)"; line="$(grep '── policy:' <<<"$out")"
+grep -q 'tools/security-audit-kit/.semgrepignore' <<<"$line" && grep -q 'inline suppression(s) added (+1 inside the vendored kit' <<<"$line" \
+  && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1]))["policy_changes"]; i={(x["path"],x["marker"]) for x in d["inline_suppressions"]}
+assert ("src/s.py","gitleaks:allow") in i and ("src/s.py","nosemgrep") in i and ("tools/security-audit-kit/planted.py","gitleaks:allow") in i, i' "$P/docs/security/scan-findings/summary.json" 2>/dev/null \
+  && ok "UAT-1: a policy file and a marker planted in the kit are shown, and a fake diff header hides nothing" \
+  || no "UAT-1: hidden by the kit summary: $line"
+( cd "$P" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
 out="$(pscan BASE_REF=main)"; ! grep -q '── policy:' <<<"$out" && ok "NEW-3: no gate change -> no policy line" || no "NEW-3: spurious policy line"
 
 echo "-- x-check residuals (1.22): worktrees, PY_VENV, pins, flag injection, marker case --"
@@ -281,6 +294,49 @@ printf 'requests==2.0.0\n' > "$H/requirements.txt"; printf 'PY_VENV=ci-env\n' > 
 : > "$LOG"; out="$(cd "$H" && env PATH="$SPATH" bash $K/scan.sh deps 2>&1)"
 ! grep -q "pyloc=.*ci-env" "$LOG" && grep -q 'tracked by git' <<<"$out" && ok "x: PY_VENV pointing at a committed venv: its python is not run" || no "x: PY_VENV tracked: $(cat "$LOG")"
 ( cd "$H" && git rm -rq ci-env requirements.txt .security-audit.conf && SKIP_SECURITY=1 git "${G[@]}" commit -qm rm -n ) >/dev/null 2>&1
+# F61 (Mythos review): a path from the committed config must stay in the repo.
+mkdir -p "$W/outside/venv/bin" "$W/outside/code"; : > "$W/outside/venv/pyvenv.cfg"
+printf '#!/bin/sh\ntouch "%s/f61-venv"\n' "$M" > "$W/outside/venv/bin/python"; chmod +x "$W/outside/venv/bin/python"
+printf 'x = 1\n' > "$W/outside/code/a.py"; printf 'requests==2.0.0\n' > "$H/requirements.txt"
+OUTREL="$(python3 -I -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$W/outside" "$H")"
+printf 'PY_VENV=%s/venv\n' "$OUTREL" > "$H/.security-audit.conf"
+( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm f61 -n ) >/dev/null 2>&1
+: > "$LOG"; out="$(hscan deps)"
+! grep -q "pyloc=.*outside" "$LOG" && [ ! -e "$M/f61-venv" ] && grep -q 'config: 1 warning' <<<"$out" \
+  && grep -q 'PY_VENV=.*is not a plain path inside the repo' <(hscan doctor) \
+  && ok "F61: PY_VENV=../… from the config is not applied; that python is not run" || no "F61: PY_VENV outside: $(cat "$LOG") $out"
+ln -s "$W/outside/code" "$H/codelink"; printf 'SAST_PATHS=codelink\n' > "$H/.security-audit.conf"
+( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm f61b -n ) >/dev/null 2>&1
+: > "$LOG"; out="$(hscan sast)"
+! grep -q "codelink\|outside" "$LOG" && grep -q 'config: 1 warning' <<<"$out" \
+  && grep -q 'SAST_PATHS=codelink is not a plain path inside the repo' <(hscan doctor) \
+  && ok "F61: SAST_PATHS through a committed link out of the repo is not applied; semgrep is not pointed there" \
+  || no "F61: SAST_PATHS link: $(cat "$LOG") $out"
+printf 'TRIVY_CACHE=%s/tcache\n' "$W" > "$H/.security-audit.conf"
+( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm f61c -n ) >/dev/null 2>&1
+out="$(hscan doctor)"
+grep -q 'docker volume named security-audit-' <<<"$out" && ! grep -q "$W/tcache" <<<"$out" \
+  && ok "F61: TRIVY_CACHE=/path from the config is not applied (a volume name only)" || no "F61: TRIVY_CACHE path: $out"
+out="$(cd "$H" && env PATH="$SPATH" PY_VENV="$W/outside/venv" bash $K/scan.sh deps 2>&1)"
+grep -q "pyloc=.*outside/venv" "$LOG" || grep -q 'PY_VENV' <<<"$out"
+! grep -q 'not a plain path inside the repo' <<<"$out" && ok "F61: the same PY_VENV from the environment is still yours to set" || no "F61: env PY_VENV refused: $out"
+# Fable review of F61: what is checked must be what the scanner gets. A link whose name holds a
+# space, a glob that expands again where the value is used, a --config path, another project's volume.
+ln -s "$W/outside/venv" "$H/my venv"; mkdir -p "$H/[l]ink"; ln -s "$W/outside/code" "$H/link"
+( cd "$H" && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm f61d -n ) >/dev/null 2>&1
+f61d(){ printf '%s\n' "$1" > "$H/.security-audit.conf"; hscan doctor | grep -c "$2"; }
+[ "$(f61d 'PY_VENV="my venv"' 'one path with no spaces')" = 1 ] \
+  && [ "$(f61d 'SAST_PATHS=?l?ink' 'not a plain path inside the repo')" = 1 ] \
+  && [ "$(f61d 'SEMGREP_CONFIGS="--config /etc/hosts"' 'not a plain path inside the repo')" = 1 ] \
+  && [ "$(f61d 'SEMGREP_CONFIGS="--config https://example.invalid/r.yml"' 'not a plain path inside the repo')" = 1 ] \
+  && [ "$(f61d 'TRIVY_CACHE=other_project_pgdata' 'volume named security-audit-')" = 1 ] \
+  && [ "$(f61d 'SEMGREP_CONFIGS="--config p/python --config r/x.y"' 'line 1:')" = 0 ] \
+  && ok "F61: a spaced link name, a re-expanding glob, a --config path or URL and another volume are refused; registry packs pass" \
+  || no "F61: Fable cases: $(hscan doctor | grep 'line 1:')"
+printf 'SAST_PATHS=?l?ink\n' > "$H/.security-audit.conf"; : > "$LOG"; hscan sast >/dev/null
+! grep -q '\[link\]' "$LOG" && ok "F61: SAST_PATHS=?l?ink does not reach semgrep as a link out" || no "F61: glob reached semgrep: $(cat "$LOG")"
+rm -rf "$H/my venv" "$H/[l]ink" "$H/link"
+( cd "$H" && git rm -rq codelink requirements.txt .security-audit.conf && SKIP_SECURITY=1 git "${G[@]}" commit -qm f61rm -n ) >/dev/null 2>&1
 # Pins and the build-script opt-in are environment-only; list values cannot smuggle scanner flags.
 printf '%s\n' 'GITLEAKS_DIGEST=sha256:0000000000000000000000000000000000000000000000000000000000000000' 'SEMGREP_VER=0.1' \
   'OSV_ALLOW_BUILD_SCRIPTS=1' 'SEMGREP_CONFIGS="--config /dev/null --output=/tmp/x"' 'SAST_PATHS="src --exclude=*"' \
@@ -372,6 +428,15 @@ printf '{"tool_input":{"command":"bash tools/security-audit-kit/install.sh"}}' |
 printf '{"cwd":"/tmp/uv-pip","tool_input":{"command":"git diff -- tools/security-audit-kit"}}' | agent "$PRE" >/dev/null; rc=$?
 [ "$rc" -eq 0 ] && ok "F54b: reviewing the change (git diff of the kit) is not blocked; only the command text counts" \
   || no "F54b: git diff of the kit blocked (rc=$rc): $(cat "$W/agent.err")"
+printf '{"tool_input":{"command":"ls -la && cat package.json .npmrc; echo uvloop"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 0 ] && ok "UAT-8: a read-only command that only mentions .npmrc or a word with uv in it is not blocked" \
+  || no "UAT-8: read-only command blocked (rc=$rc): $(cat "$W/agent.err")"
+# shellcheck disable=SC2016  # a literal $VENV, as the agent would write it
+printf '{"tool_input":{"command":"\\"$VENV/bin/pip\\" install x && \\"npm\\" i y"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && ok "UAT-8: a quoted installer (\"\$VENV/bin/pip\" install) is still checked" || no "UAT-8: quoted installer not checked (rc=$rc)"
+printf '{"tool_input":{"command":"cd web && /usr/local/bin/npm i left-pad"}}' | agent "$PRE" >/dev/null; rc=$?
+[ "$rc" -eq 2 ] && ok "UAT-8: an installer after && or by its full path is still checked (blocked while the kit differs)" \
+  || no "UAT-8: chained or full-path install not checked (rc=$rc)"
 echo 'x = 1' > "$A/e.py"
 printf '{"tool_input":{"file_path":"%s/e.py"},"session_id":"t"}' "$A" | agent "$EDIT" >/dev/null; rc=$?
 [ "$rc" -eq 2 ] && [ ! -e "$M/f54b-scan" ] && ok "F54b: the edit check does not run an edited kit's scan.sh; the agent is told" \

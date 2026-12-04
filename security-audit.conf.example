@@ -52,8 +52,10 @@
 # VIRTUAL_ENV only if it is a real venv (pyvenv.cfg) INSIDE this repo, else the committed manifests
 # are read statically (or the dimension is INDETERMINATE). A venv outside the repo — another
 # project's, a pyenv global interpreter — is ignored with a warning. Set this to audit an env that
-# lives elsewhere on purpose; the run names it. A path without bin/python is an error.
-# : "${PY_VENV:=/opt/venvs/myapp}"
+# lives elsewhere on purpose; the run names it. A path without bin/python is an error. From this
+# file a path must stay inside the repo (no absolute path, no "..", no link out: F61); a venv
+# outside the repo is set in the environment: PY_VENV=/opt/venvs/myapp bash .../scan.sh deps
+# : "${PY_VENV:=.venv-ci}"
 
 # --- IaC (checkov) ---
 # Terraform directory. If left empty, it is auto-detected from the first *.tf.
@@ -63,7 +65,9 @@
 # Build-output dirs trivy should skip (noise + memory + speed). Comma-separated globs.
 # : "${TRIVY_SKIP_DIRS:=**/.next,**/dist,**/build,**/.nuxt,**/.svelte-kit,**/.turbo}"
 # Where trivy keeps its vulnerability DB between runs: a docker volume name, or an absolute path to
-# bind-mount (cache that directory in CI). ~1.7 GB once unpacked; never inside the repo.
+# bind-mount (cache that directory in CI). ~1.7 GB once unpacked; never inside the repo. From this
+# file a volume named security-audit-… only; a path or another volume is set in the environment
+# (F61: a path is created on the host and mounted writable into trivy).
 # : "${TRIVY_CACHE:=security-audit-trivy}"
 # Refresh the DB when it is older than this many hours (upstream rebuilds it once a day).
 # : "${TRIVY_DB_MAX_AGE_H:=24}"

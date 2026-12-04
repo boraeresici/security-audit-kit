@@ -241,7 +241,9 @@ conversation. In the VS Code extension, run **Developer: Reload Window** from th
 repo's vendored scanner on that one file (`scan.sh edit`, semgrep) and adds new findings to the
 agent's context. It never blocks, and it writes no scan record. A clean file adds nothing. A file
 it could not check (no uvx, over its time budget, a scanner error, no vendored kit) is said to be
-**not checked**, never clean. Each finding and each reason is said once per session. The hook
+**not checked**, never clean. It finds what semgrep's rule packs know: a pattern they have no rule
+for (for example `os.system(input())`, which the community packs do not flag) passes unremarked, so
+a quiet edit check is not a review. Each finding and each reason is said once per session. The hook
 runs with your permissions, like the git hooks: it is a readable script,
 [`hooks/post-edit-check.sh`](hooks/post-edit-check.sh), wired into `.claude/settings.local.json` and run from
 a copy in `.git` after the kit's integrity check

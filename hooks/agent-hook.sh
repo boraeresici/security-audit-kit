@@ -77,7 +77,13 @@ case "$mode" in
       cmdline="$(printf '%s' "$payload" | python3 -I -c 'import json,sys
 try: print((json.load(sys.stdin).get("tool_input") or {}).get("command") or "")
 except Exception: print("?unreadable")' 2>/dev/null)" || cmdline="?unreadable"
-      [ "$cmdline" = "?unreadable" ] || kw "$cmdline" || exit 0
+      # In the command, an installer counts only as a command word (at the start, after a space, a
+      # separator or a path's "/"), so `cat .npmrc` or a word with "uv" in it does not make a
+      # read-only call pay the check, or get blocked while the kit differs (UAT-8, 2026-12-03).
+      inst_re='(^|[;&|(`[:space:]/"'"'"'])(npm|pnpm|yarn|bun|pip|pip3|pipx|poetry|uv)([[:space:]"'"'"';&|)]|$)'
+      if [ "$cmdline" != "?unreadable" ]; then
+        [[ "$cmdline" =~ $inst_re ]] || case "$cmdline" in *install.sh*|*bootstrap.sh*) ;; *) exit 0 ;; esac
+      fi
     fi
     [ -d "$kd" ] || exit 0                         # a worktree whose branch has no kit
     verified ", and this command is blocked"

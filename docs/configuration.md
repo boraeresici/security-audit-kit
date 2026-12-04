@@ -19,7 +19,7 @@ rules. `scan.sh doctor` prints the resolved set. For customization, one file per
    : "${SAST_PATHS:=backend frontend}"     # narrow source directories (a missing one is skipped, and said)
    : "${TF_DIR:=infra/terraform}"          # terraform directory
    # : "${JS_DIRS:=frontend}"              # js-deps: where the JS app is (see below)
-   # : "${PY_VENV:=/opt/venvs/myapp}"      # py-deps: audit a venv outside the repo (see below)
+   # : "${PY_VENV:=.venv-ci}"             # py-deps: a venv in the repo (outside it: the environment, below)
    # : "${SEMGREP_CONFIGS:=--config p/python --config p/react ...}"  # leave unset = stack-auto; set to override
    ```
 3. `scan.sh` reads it automatically, as data (see below).
@@ -36,7 +36,13 @@ search is bypassed entirely.
 repo, pip-audit audits it. An active `VIRTUAL_ENV` counts only if it is a real venv (it has a
 `pyvenv.cfg`) **inside this repo**; another project's venv or a pyenv global interpreter is ignored
 with a warning, because its result would say nothing about this repo. To audit a venv that lives
-elsewhere on purpose, set **`PY_VENV`**; the run names the env it audited and why. Without one — the normal shape for a project that
+elsewhere on purpose, set **`PY_VENV`** in the environment (`PY_VENV=/opt/venvs/myapp bash
+tools/security-audit-kit/scan.sh deps`); the run names the env it audited and why. From
+`.security-audit.conf` it must stay inside the repo: the committed config is the branch's, and a
+venv's python runs (F61). The same holds for the path settings `SAST_PATHS`, `JS_DIRS`, `TF_DIR`
+and `SEMGREP_LOCAL_RULES` (no absolute path, no `..`, no glob character, no link out of the repo;
+`PY_VENV` and `TF_DIR` take no spaces), `SEMGREP_CONFIGS` takes registry packs and in-repo rule
+paths, and `TRIVY_CACHE` from the config is a docker volume named `security-audit-…`. Without one — the normal shape for a project that
 runs in a container — auditing the ambient interpreter would mean auditing *nothing*, so the kit
 reads the committed manifests (`requirements*.txt`, `uv.lock`, `Pipfile.lock`, `poetry.lock`,
 `pdm.lock`) with **osv-scanner** instead: statically, nothing is built or installed. (`pip-audit -r`

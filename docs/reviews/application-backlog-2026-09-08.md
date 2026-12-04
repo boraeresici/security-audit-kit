@@ -1873,6 +1873,51 @@ Tests:
 - Path settings that do not resolve inside the repo are not applied, and the run says so.
 - Tests that fail before the fix.
 
+**Status — 2026-12-03:** done on `fix/f61-config-host-paths` (unreleased). From the config:
+- `PY_VENV`, `SAST_PATHS`, `JS_DIRS`, `TF_DIR` and `SEMGREP_LOCAL_RULES` reject an absolute path, a `..` step, and an existing path whose links resolve outside the repo (`conf_realpath`; a linked file goes through python's `realpath`, and an unknown answer fails closed);
+- `TRIVY_CACHE` must be a docker volume name.
+
+The environment is unchanged. `TRIVY_SKIP_DIRS` holds trivy skip globs, not paths to read, and is left alone. The config example and `docs/configuration.md` no longer suggest `PY_VENV=/opt/...` in the file.
+
+Tests: 4 in `tests/trust-gate.sh`; on `main`'s code 3 of them fail, and the environment case passes there too.
+
+**Review — 2026-12-03 (Fable, code; reproduced with the trust-gate shims):** the first version checked the glob-expanded, whitespace-split tokens, while the consumers use the value quoted (`PY_VENV`, `TF_DIR`) or expand it again (`SAST_PATHS`, `SEMGREP_LOCAL_RULES` through `SEMGREP_CONFIGS`). So:
+- a link named `my venv` or `[v]env` pointing outside ran that python;
+- `SAST_PATHS=?l?ink`, with a benign `[l]ink` dir beside a link `link`, sent semgrep out of the repo.
+
+It also found that `SEMGREP_CONFIGS` was not covered (`--config /etc/hosts` or a URL passed), that any docker volume name was accepted, and that a path that does not exist yet behind an outward link passed.
+
+The fix:
+- tokens are split with `read -a` and never globbed, and glob characters are refused;
+- `PY_VENV` and `TF_DIR` are one path with no spaces;
+- `SEMGREP_CONFIGS` arguments are `p/…`/`r/…` packs or in-repo paths;
+- `TRIVY_CACHE` from the config must be `security-audit-…` (empty still means the default);
+- `conf_realpath` resolves the deepest existing ancestor.
+
+Two more trust-gate cases.
+
+### UAT-1…8 — the v1.27.1 user acceptance run
+
+**Record — 2026-12-03 (user, end to end on a clone of buzz-hermes-stack):** Homebrew install, `init`, the herdr panel and plugin, Claude Code with the agent checks, a tampered-kit branch, a worktree and a v1.26.1 → v1.27.1 upgrade. The security boundary held everywhere. The tampered `scan.sh` ran nowhere, and the Claude agent refused to run `install.sh` or edit the kit; it left the decision to the user. Findings:
+- **UAT-6 (High):** uv 0.13 picks Python 3.14, where guarddog cannot install. Fixed in v1.27.2 (`TOOLS_PY_VER`).
+- **UAT-3 (Medium):** the example exclusions file was looser than the triage method.
+- **UAT-1, 2, 4, 5, 7, 8 (Low):** the policy line counted the kit's own files and markers; `scan.sh ui` gave a bare link; triage counts drifted; the herdr CLI `--plugin` form fails (herdr's); the edit check's reach (semgrep's packs) was not stated; the keyword match blocked read-only commands while the kit differed.
+- **Not the kit's:** the "gk: No such file" errors came from a GitKraken Claude Code plugin with no `gk` installed.
+
+**Status — 2026-12-03:** UAT-6 released in v1.27.2. The rest is done on `fix/f61-config-host-paths` (unreleased, with F61), with trust-gate cases for UAT-1 and UAT-8.
+
+**Review — 2026-12-03 (Fable, UAT-1 and UAT-8; reproduced there):** the first UAT-1 version hid what it meant to summarize:
+- markers inside the kit dir and any `sec-*` skill were dropped from `summary.json` too;
+- a policy file planted inside the kit lost its name;
+- an added source line reading `++ b/<kit>/x` re-attributed every later marker in that file to the kit (a pre-existing parse weakness the skip made exploitable);
+- quoted installers (`"$VENV/bin/pip" install`) slipped past the narrowed UAT-8 match.
+
+Fixed, with trust-gate cases:
+- the kit is shown apart, never dropped;
+- policy files inside it are named, and only the five shipped skill names count as kit;
+- a `+++ ` line is a header only right after `--- `;
+- the regex accepts quotes on both sides.
+
 ### R23 — Many repos on one machine
 
 **Record — 2026-12-03 (user, after the v1.27.1 user acceptance run):** "If I have 20 projects on my machine, must I install the kit in each one? Homebrew installs it once; isn't that generic?" Homebrew installs a launcher; the scanner is vendored per repo on purpose:

@@ -809,7 +809,8 @@ if [ -f "$T2/tools/security-audit-kit/.kit-version" ]; then
   # a consumer whose scan crashes a scanner must FAIL the dogfood (v1.20.0's SAST_PATHS bug shape)
   if have uvx || have pipx; then
     # shellcheck disable=SC2016  # a literal config line; scan.sh expands it
-    printf ': "${SEMGREP_CONFIGS:=--config /nonexistent-dogfood-rules.yml}"\n' >> "$T2/.security-audit.conf"
+    # (an in-repo path that does not exist: an absolute one is refused from the config since F61)
+    printf ': "${SEMGREP_CONFIGS:=--config nonexistent-dogfood-rules.yml}"\n' >> "$T2/.security-audit.conf"
     ( cd "$T2" && git -c user.email=e2e@test -c user.name=e2e commit -qam broken >/dev/null 2>&1 )
     DFRC=0; DFOUT="$(KIT_REPO="$KITREPO" bash "$KIT_SRC/scripts/dogfood.sh" v99.0.0-rc.99 "$T2" --no-fresh 2>&1)" || DFRC=$?
     [ "$DFRC" -eq 1 ] && grep -q 'error:sast' <<<"$DFOUT" && grep -q 'do not promote' <<<"$DFOUT" \

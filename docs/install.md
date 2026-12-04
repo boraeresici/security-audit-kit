@@ -186,6 +186,11 @@ It adds five actions: *Security: scan fast* and *scan all* (a split pane), *last
 commands before it installs. `--ref stable` follows releases only, and `herdr plugin update`
 fetches the next one. Listed at [herdr.dev/tui/plugins](https://herdr.dev/tui/plugins/).
 
+From a terminal, an action runs by its qualified id, for example
+`herdr plugin action invoke security-audit-kit.scan-fast`. In herdr 0.9.5 the
+`--plugin security-audit-kit scan-fast` form documented by herdr fails with "unknown option";
+the qualified id works (checked 2026-12-03).
+
 ## Homebrew (macOS, Linux)
 
 From 1.26 the kit also comes as a Homebrew formula. It installs one command, `security-audit-kit`,
@@ -200,6 +205,10 @@ security-audit-kit init        # vendors this release into tools/security-audit-
 security-audit-kit check       # is this repo's pinned kit behind? (read-only)
 security-audit-kit scan all    # the repo's own tools/security-audit-kit/scan.sh all
 ```
+
+Homebrew's tap trust: installing by the full name (`boraeresici/tap/security-audit-kit`) trusts
+that one formula. If you `brew tap` first and install by the short name, Homebrew may ask you to
+trust it: `brew trust --formula boraeresici/tap/security-audit-kit`.
 
 `init <tag>` vendors another release. The secret, container and sbom scans need Docker, which
 Homebrew does not install for you; without it they are skipped and say so. `brew upgrade` updates the

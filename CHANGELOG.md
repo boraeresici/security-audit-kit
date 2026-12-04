@@ -6,6 +6,42 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- **A path in `.security-audit.conf` must stay inside the repo** (F61): `PY_VENV`, `SAST_PATHS`,
+  `JS_DIRS`, `TF_DIR`, `SEMGREP_LOCAL_RULES`. An absolute path, a `..` step or a link out of the repo
+  is not applied, and `scan.sh doctor` names the line; so is a glob character, and `PY_VENV`/`TF_DIR`
+  take no spaces. `SEMGREP_CONFIGS` from the config takes registry packs (`p/…`, `r/…`) and in-repo
+  rule paths, not URLs. `TRIVY_CACHE` from the config must be a docker volume named
+  `security-audit-…`. If you set any of these to something outside the repo there, move it to the
+  environment (CI: the job's `env:`).
+
+### Changed
+From the v1.27.1 user acceptance run (2026-12-03):
+- **The policy line no longer drowns the files to review (UAT-1).** The vendored kit's plain files
+  count as one item ("the vendored kit changed (N file(s): a kit update or an edit, review it like
+  one)"); a policy file inside the kit is still named. Suppression markers inside the kit and the
+  skills it ships are shown apart ("+N inside the vendored kit"), never dropped. `summary.json` still
+  lists everything. A diff line that only looks like a file header no longer re-attributes markers.
+- **`scan.sh ui` says how to open its link (UAT-2)** when it is not started with `--open` (the herdr
+  panel and plugin): Cmd-click (Ctrl-click) the link. The panel's recipe no longer claims it opens
+  the browser.
+- **The example `.security-exclusions.md` matches the triage method (UAT-3).** A `tests/` or `docs/`
+  path is not evidence by itself, and secrets are never excluded by path.
+- **`/sec-triage` states each count once, with its unit (UAT-4):** hits, lines and findings are
+  different numbers.
+- **The agent hook checks a command only when an installer is a command word (UAT-8).** `cat .npmrc`
+  or a word with "uv" in it no longer pays the integrity check, or gets blocked while the kit differs.
+  Installs after `&&`, by full path, quoted or under `sudo` are still checked.
+- Docs: the edit check finds what semgrep's rule packs know (UAT-7); herdr actions run from a
+  terminal by their qualified id (UAT-5); Homebrew's tap trust.
+
+### Security
+- **Committed config values no longer reach outside the repo (F61, Mythos review).** A branch's
+  `.security-audit.conf` could point `SAST_PATHS` at `../..` (semgrep then read, and put code from,
+  files outside the repo into the record and AI triage), point `PY_VENV` at a python outside the
+  repo, hand semgrep a host file or a URL as rules (`SEMGREP_CONFIGS`), or make the kit create and
+  mount a host directory, or another project's volume, for trivy (`TRIVY_CACHE`).
+
 ## [1.27.2] - 2026-12-03
 
 ### Upgrade notes

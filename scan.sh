@@ -82,6 +82,26 @@ CONF_LOAD_WARNINGS=""
 CONF_BASE_REF=0   # set by conf_load when BASE_REF came from the committed config (F52)
 conf_warn(){ CONF_LOAD_WARNINGS="${CONF_LOAD_WARNINGS:+$CONF_LOAD_WARNINGS
 }$1"; }
+# conf_realpath <path>: the physical path, links resolved. A directory through cd -P; a file through
+# its directory, and a file that is itself a link through python's realpath. Prints nothing when it
+# cannot tell, which the caller reads as "outside" (fail closed).
+conf_realpath(){
+  local p="$1" d rest="" r
+  # A path that does not exist yet resolves through its deepest existing ancestor: "d/l/new", with
+  # d/l a link out of the repo, is outside although nothing is there yet (Fable review).
+  while [ ! -e "$p" ] && [ ! -L "$p" ]; do
+    rest="/$(basename -- "$p")$rest"; p="$(dirname -- "$p")"
+    [ "$p" = / ] || [ "$p" = . ] && break
+  done
+  if [ -n "$rest" ]; then r="$(conf_realpath "$p")" && [ -n "$r" ] && printf '%s%s\n' "${r%/}" "$rest"; return; fi
+  if [ -d "$p" ]; then (cd -P -- "$p" 2>/dev/null && pwd -P); return; fi
+  if [ -L "$p" ]; then
+    command -v python3 >/dev/null 2>&1 && python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$p" 2>/dev/null
+    return
+  fi
+  d="$(cd -P -- "$(dirname -- "$p")" 2>/dev/null && pwd -P)" || return
+  printf '%s/%s\n' "$d" "$(basename -- "$p")"
+}
 conf_load(){
   [ -f "$CONF" ] || return 0
   local known raw line n=0 name val vq bare word
@@ -170,6 +190,49 @@ conf_load(){
         for t in $val; do case "$t" in -*) bad=1 ;; esac; done
         [ "$bad" = 0 ] || { conf_warn "line $n: $name has a value starting with \"-\" (it would be a scanner flag) — not applied"; continue; } ;;
     esac
+    # F61 (Mythos review): the committed config is the branch's, so a path it names must stay in the
+    # repo. An absolute path, a ".." step, a glob character, or a path whose links resolve outside
+    # the repo is not applied from the config (the environment still can, for one run): semgrep
+    # would read outside the repo and send code to the record, a PY_VENV python outside would run.
+    # Tokens are split with read -a, never globbed: what is checked is what the scanner gets. A
+    # glob would be expanded again where the value is used, and PY_VENV/TF_DIR are used as one
+    # quoted path, so they take no spaces (Fable review: both reached outside).
+    local f61_paths="" f61_bad="" t rr real
+    local -a f61_toks=()
+    case "$name" in
+      PY_VENV|TF_DIR)
+        case "$val" in *[[:space:]]*) conf_warn "line $n: $name from the config is one path with no spaces — not applied; set it in the environment for one run"; continue ;; esac
+        f61_paths="$val" ;;
+      SAST_PATHS|JS_DIRS) f61_paths="$val" ;;
+      SEMGREP_LOCAL_RULES) [ "$val" = off ] || f61_paths="$val" ;;
+      SEMGREP_CONFIGS)
+        # A registry pack (p/…, r/…) is a name; any other --config argument is a path or a URL and
+        # takes the path rule (a URL has "//", which is refused below as it is not a repo path).
+        read -r -a f61_toks <<<"$val"
+        for t in "${f61_toks[@]}"; do
+          [ "$t" = --config ] && continue
+          case "$t" in [pr]/*) case "$t" in *[!A-Za-z0-9._/-]*) ;; *) continue ;; esac ;; esac
+          f61_paths="$f61_paths $t"
+        done ;;
+    esac
+    if [ -n "$f61_paths" ]; then
+      rr="$(cd -P -- "$ROOT" 2>/dev/null && pwd -P)"
+      read -r -a f61_toks <<<"$f61_paths"
+      for t in "${f61_toks[@]}"; do
+        case "$t" in *[\*\?\[]*) f61_bad="$t (glob characters)"; break ;; esac
+        case "$t" in /*|*://*) f61_bad="$t"; break ;; esac
+        case "/$t/" in */../*) f61_bad="$t"; break ;; esac
+        real="$(conf_realpath "$ROOT/$t")"
+        case "$real/" in "$rr"/*) ;; *) f61_bad="$t"; break ;; esac
+      done
+      [ -z "$f61_bad" ] || { conf_warn "line $n: $name=$f61_bad is not a plain path inside the repo — not applied from the config; set it in the environment for one run"; continue; }
+    fi
+    if [ "$name" = TRIVY_CACHE ] && [ -n "$val" ]; then
+      # From the config, the kit's own docker volume only: a path is created on the host and
+      # mounted writable into trivy, and any other volume name could be another project's data.
+      case "$val" in security-audit-*) case "$val" in *[!A-Za-z0-9_.-]*) val="/" ;; esac ;; *) val="/" ;; esac
+      [ "$val" = / ] && { conf_warn "line $n: TRIVY_CACHE from the config must be a docker volume named security-audit-… — not applied; set a path or another volume in the environment"; continue; }
+    fi
     case "$known" in *" $name "*) ;; *)
       conf_warn "line $n: unknown setting $name (a typo? scan.sh does not read it) — not applied"; continue ;;
     esac
@@ -2112,7 +2175,7 @@ git_freshness_line(){   # <freshness> [doctor] -> the warning, or nothing when n
 # branch's merge-base. No base -> not computed, and summary.json says so.
 POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|zizmor\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|\.gitmodules)$|^(semgrep-rules|\.semgrep)/'
 POLICY_MARKERS_RE='nosem(grep)?|gitleaks:allow|checkov:skip|zizmor: *ignore|trivy:ignore|tfsec:ignore'   # F52: semgrep also honours bare `nosem`; trivy honours legacy `tfsec:ignore`
-POLICY_BASE=""; POLICY_FILES=""; POLICY_INLINE=""
+POLICY_BASE=""; POLICY_FILES=""; POLICY_INLINE=""; POLICY_KIT_REL=""
 policy_drift(){
   local ref base kit_rel
   # F52: a BASE_REF from the committed config is ignored here. A branch could set BASE_REF=HEAD and
@@ -2125,16 +2188,21 @@ policy_drift(){
   base="$(git merge-base HEAD "$ref" 2>/dev/null)" || return 0
   [ -n "$base" ] || return 0
   POLICY_BASE="$ref"
-  kit_rel="$(real_dir "$KIT_DIR")"; kit_rel="${kit_rel#"$(real_dir "$ROOT")"/}"
+  kit_rel="$(real_dir "$KIT_DIR")"; kit_rel="${kit_rel#"$(real_dir "$ROOT")"/}"; POLICY_KIT_REL="$kit_rel"
   # Files: policy files anywhere, and the vendored kit (unless the kit IS this repo).
   POLICY_FILES="$( { git diff --name-status "$base" HEAD 2>/dev/null; git diff --cached --name-status 2>/dev/null; } \
     | PD_RE="$POLICY_FILES_RE" awk -F'\t' -v kit="$kit_rel/" 'BEGIN { re = ENVIRON["PD_RE"] }
         { p=$NF; st=substr($1,1,1) }
         p ~ re || (kit != "/" && index(p, kit) == 1) { if (!(p in seen)) { seen[p]=1; print st "\t" p } }' )"
-  # Inline suppression markers on ADDED lines, per file.
+  # Inline suppression markers on ADDED lines, per file. Everything is counted and kept in summary.json;
+  # the closing line shows the ones inside the vendored kit (and the skills it ships) apart (UAT-1).
+  # A "+++ " line is a file header only right after a "--- " line: an added source line that reads
+  # "++ b/<kit>/x" must not re-attribute the markers after it (Fable review).
   POLICY_INLINE="$( { git diff -U0 "$base" HEAD 2>/dev/null; git diff --cached -U0 2>/dev/null; } \
     | PD_RE="$POLICY_MARKERS_RE" awk 'BEGIN { re = ENVIRON["PD_RE"] }
-        /^\+\+\+ / { f=substr($0,7); next }
+        /^--- / && !hdr { hdr=1; next }
+        hdr && /^\+\+\+ / { f=substr($0,7); hdr=0; next }
+        { hdr=0 }
         /^\+/ && !/^\+\+\+/ && match(tolower($0), re) { m=substr(tolower($0),RSTART,RLENGTH); k=f "\t" m; n[k]++ }
         END { for (k in n) print k "\t" n[k] }' | LC_ALL=C sort )"
   return 0
@@ -2157,11 +2225,22 @@ policy_drift_json(){
 policy_drift_line(){
   [ -n "$POLICY_BASE" ] || return 0
   local nf ni list
-  nf="$(grep -c . <<<"$POLICY_FILES")"; ni="$(awk -F'\t' 'NF==3{s+=$3} END{print s+0}' <<<"$POLICY_INLINE")"
-  [ "$nf" -gt 0 ] || [ "$ni" -gt 0 ] || return 0
-  list="$(awk -F'\t' 'NF==2{printf "%s%s", (n++?", ":""), $2}' <<<"$POLICY_FILES" | cut -c1-160)"
-  printf 'policy: vs %s, %s gate file(s) changed%s and %s inline suppression(s) added — review them like code (summary.json: policy_changes)' \
-    "$POLICY_BASE" "$nf" "${list:+ ($list)}" "$ni"
+  local nk nik kit="$POLICY_KIT_REL/" kitre
+  # The vendored kit is shown apart, never hidden (UAT-1, then the Fable review): its plain files count
+  # as one item, while a policy file inside it is still named; suppression markers in the kit and the
+  # skills it ships are counted separately. summary.json lists everything.
+  # shellcheck disable=SC2016  # awk program
+  kitre='(kit != "/" && index(p, kit) == 1) || p ~ /^\.claude\/skills\/(sec-triage|sec-sast-deep|sec-ai-review|sec-threat-model|sec-audit)\/SKILL\.md$/'
+  nk="$(PD_RE="$POLICY_FILES_RE" awk -F'\t' -v kit="$kit" 'BEGIN { re = ENVIRON["PD_RE"] } NF==2 {p=$2; if ('"$kitre"') { if (p !~ re) n++ } } END{print n+0}' <<<"$POLICY_FILES")"
+  nf="$(PD_RE="$POLICY_FILES_RE" awk -F'\t' -v kit="$kit" 'BEGIN { re = ENVIRON["PD_RE"] } NF==2 {p=$2; if (!('"$kitre"') || p ~ re) n++} END{print n+0}' <<<"$POLICY_FILES")"
+  list="$(PD_RE="$POLICY_FILES_RE" awk -F'\t' -v kit="$kit" 'BEGIN { re = ENVIRON["PD_RE"] } NF==2 {p=$2; if (!('"$kitre"') || p ~ re) printf "%s%s", (n++?", ":""), p}' <<<"$POLICY_FILES" | cut -c1-160)"
+  ni="$(awk -F'\t' -v kit="$kit" 'NF==3 {p=$1; if (!('"$kitre"')) s+=$3} END{print s+0}' <<<"$POLICY_INLINE")"
+  nik="$(awk -F'\t' -v kit="$kit" 'NF==3 {p=$1; if ('"$kitre"') s+=$3} END{print s+0}' <<<"$POLICY_INLINE")"
+  [ "$nf" -gt 0 ] || [ "$ni" -gt 0 ] || [ "$nk" -gt 0 ] || [ "$nik" -gt 0 ] || return 0
+  printf 'policy: vs %s, %s gate file(s) changed%s%s and %s inline suppression(s) added%s — review them like code (summary.json: policy_changes)' \
+    "$POLICY_BASE" "$nf" "${list:+ ($list)}" \
+    "$([ "$nk" -gt 0 ] && printf ', the vendored kit changed (%s file(s): a kit update or an edit, review it like one)' "$nk")" \
+    "$ni" "$([ "$nik" -gt 0 ] && printf ' (+%s inside the vendored kit and its skills)' "$nik")"
 }
 
 # ---- config check (F24) ----------------------------------------------------------------------

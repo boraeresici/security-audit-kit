@@ -984,6 +984,11 @@ def main(argv=None) -> int:
     print(f"[scan:ui] open: {ui.url()}")
     print("[scan:ui] read-only; the link works once and sets a session cookie. Ctrl-C to stop "
           f"(stops by itself after {a.idle_sec // 60} min without a request).", flush=True)
+    if not a.open:
+        # UAT-2: a launcher (the herdr panel, the plugin) runs this without --open, so the link is not
+        # in another process's arguments; say how to open it rather than leave a bare URL.
+        print("[scan:ui] Cmd-click (Ctrl-click) the link above to open it; `scan.sh ui --open` opens "
+              "the browser itself.", flush=True)
     if a.open:
         import webbrowser
         webbrowser.open(ui.url())

@@ -44,8 +44,9 @@ a terminal tab you can see. Triage stays with your agent (`/sec-triage`).
   in that visible terminal, with the person's environment, as if they typed it. `SARIF=1 REPORT=html`
   only add output (`evidence.json` and `report-<date>.html`); the gate is the same.
 - **Results:** with kit 1.23 or later, `tab.new` with `argv: ["bash",
-  "tools/security-audit-kit/scan.sh", "ui"]`: the kit serves the record on 127.0.0.1 and opens the
-  browser itself. With an older kit the button reads **Report** and opens the newest
+  "tools/security-audit-kit/scan.sh", "ui"]`: the kit serves the record on 127.0.0.1 and prints a
+  one-time link; Cmd-click (Ctrl-click) it in the tab to open it. The panel does not pass `--open`,
+  which would put the link in a process's arguments. With an older kit the button reads **Report** and opens the newest
   `report-<date>.html` with `open` (macOS) or `xdg-open` (Linux); with no report yet it is dimmed and
   says that Scan all writes one.
 - **Triage (R19b):** when the verdict is not clean, a primary button. With an agent in the shown

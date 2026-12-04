@@ -5,6 +5,23 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-03 — User acceptance of v1.27.1; v1.27.2 released (UAT-6)
+
+- **UAT:** the user ran v1.27.1 end to end as a user (`~/uat/`, guided step by step). Results are on the UAT card. The boundary held. In particular, on a tampered-kit branch the Claude agent stopped and left the decision to the user.
+- **v1.27.2** (patch, `857e609` after rc.1) pins the uvx tools' Python (`TOOLS_PY_VER=3.12`). uv 0.13's default 3.14 had disabled the package pre-install check and the guarddog dimension. Checked live on the RC: guarddog `pass` on `requests`, pkgcheck notes and allows. It also shipped the public roadmap page `docs/roadmap.md` and the R23 card.
+  - Dogfood: all `ok`.
+  - Homebrew formula: `f365713`, checked with `brew install`, `brew test` and `brew audit --strict`.
+
+## 2026-12-03 — v1.27.1 released (F60, links in the kit); F61 built
+
+- **v1.27.1** is a security patch, cut on `96f7baa` after `v1.27.1-rc.1`. `stable` moved to it; `release` stays at v1.22.1. It carries:
+  - F60: the Homebrew launcher, the herdr plugin and the herdr panel check the kit against the install record before running it;
+  - the Fable review's High finding: the integrity check passed a kit file swapped for a link to identical bytes, and a planted python module then ran. Present since 1.22, for every hook; any link is now `LINK`.
+- **Dogfood:** `tms`, `tms-security-audit-kit` (from v1.20.0), `buzz-hermes-stack` and a fresh install. All `ok`.
+- **Homebrew:** the formula is at v1.27.1 (`ca2bbe9`), checked with `brew install`, `brew test` and `brew audit --strict`. F60 was also checked through the installed command: after `init` a clean `scan` runs; an edited `scan.sh` is refused and not run.
+- **Process note:** PR #92 (docs) was merged while a non-required macOS job was still queued. That job was later cancelled with no runner (not a test failure). Merges wait for every check from now on.
+- **F61** built on `fix/f61-config-host-paths` (see the card).
+
 ## 2026-12-02 — v1.27.0 released (F44, F54b, F58, F59)
 
 - **v1.27.0** was cut on `677773c` after `v1.27.0-rc.1`. It is a minor release because the agent hooks move to `.claude/settings.local.json`. `stable` moved to it; `release` stays at v1.22.1.
