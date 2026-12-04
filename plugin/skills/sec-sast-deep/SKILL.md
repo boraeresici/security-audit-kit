@@ -246,6 +246,8 @@ Put what the gates dropped under its own `### Suppressed` heading (same table, `
 row; rows without a parseable location are dropped. Spec: `docs/schema/evidence.md`.
 
 ## Boundaries (HARD)
+- NEVER run an exploit, a DAST scan or any request against a running or deployed target. The
+  evidence is the source and the scan output; a live test is an external, authorised activity.
 - Produces **internal evidence**; does NOT replace an external ASV scan or a pentest.
 - AI-assisted scanning is not deterministic: a clean result is NOT proof of "no flaws", only
   "nothing found this round". A cutover gate still needs a pentest.

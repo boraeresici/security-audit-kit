@@ -5,6 +5,32 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-04 — Package 1 built: F45, F46, R12a; README title
+
+- The user asked for releases in packages instead of one item per release. Package 1 is F45 + F46 + R12a, on `feat/trust-signals`.
+- **F45:**
+  - a generated Measured table;
+  - reviews with their dates;
+  - a seven-row does/doesn't table, each row linked to its evidence;
+  - the public Mythos summary (`docs/reviews/mythos-review-2026-12-02.md`).
+
+  The "skills send nothing" claim was reworded to what is true.
+- **F46:** the self-audit badge is text from `summary.json`, hosted on an orphan `badges` branch.
+- **R12a:** pilot run. Thresholds (a)–(d) met; (e) partly. R12b is eligible but not scheduled. See the R12 card.
+- **README title (user):**
+  - The title is "Security Audit Kit".
+  - The tagline now says the checks run on your machine before you push. "Portable local security scanning" read as scanning the machine, and "scans your git repository" read as scanning the remote.
+  - The GitHub About text gets the same change at release.
+- **Next, Package 2:** F47, F48, F12d, F49.
+
+## 2026-12-04 — v1.28.1 released (R07a)
+
+- **v1.28.1** (patch, `6eed4db`): release tarballs attested; the Homebrew formula installs and verifies them; `v*` tags cannot be moved or deleted (ruleset `release-tags`).
+- **Live tests on rc.1:** the genuine tarball verified; a tampered file, another workflow, the generated archive, another repo and a wrong commit all failed. The offline bundle verified.
+- **Dogfood:** all `ok`.
+- **Homebrew:** formula from the attested asset, checked with `brew install`, `brew test` and `brew audit --strict`.
+- **Branches:** `stable` moved; `release` stays at v1.22.1.
+
 ## 2026-12-04 — v1.28.0 released (F61, UAT-1…8); remediation plan folded in
 
 - **v1.28.0** (minor, `5afff23` after rc.1): F61 (Mythos review; committed config paths stay in the repo) and the v1.27.1 user acceptance fixes UAT-1, 2, 3, 4, 5, 7 and 8. Both were reviewed by Fable, and every review finding is a trust-gate case.

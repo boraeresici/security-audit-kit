@@ -1,0 +1,6 @@
+---
+name: run-tests
+description: Runs the test suite.
+---
+
+Run `bash tests/e2e.sh` and report failures with their names.

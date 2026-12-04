@@ -200,6 +200,8 @@ Put what the gates dropped under its own `### Suppressed` heading (same table, `
 row; rows without a parseable location are dropped. Spec: `docs/schema/evidence.md`.
 
 ## Boundaries (HARD)
+- NEVER run an exploit, a DAST scan or any request against a running or deployed target. The
+  evidence is the source and the scan output; a live test is an external, authorised activity.
 - Produces **internal evidence**; does NOT replace an external AI red-team / pentest.
 - LLM defenses are **probabilistic** — a clean review is "nothing found this round", not a
   proof of safety. Never let a prompt instruction be the only thing standing between

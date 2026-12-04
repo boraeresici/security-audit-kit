@@ -1,7 +1,7 @@
 // score.mjs — read a promptfoo eval output JSON and report precision/recall for the REAL class.
 // Dev-only, zero deps. Usage: node score.mjs [output.json]
 // Optional regression gates (exit 1 if unmet): EVAL_MIN_RECALL, EVAL_MIN_PRECISION (0-1).
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { RANK, severityOf } from "./grade_deep.mjs";
 import { extractJsonBlock, verdictFromText } from "./verdict.mjs";
 
@@ -256,5 +256,14 @@ if (scored.length === 1) {
     printCalibration(s.calibration, "    ");
     printSeverity(s.severity, "    ");
   }
+}
+// F45: EVAL_SUMMARY_OUT=<file> also writes the measured numbers as JSON, so the README's trust table
+// is regenerated from a committed summary instead of being edited by hand (scripts/trust_table.py).
+if (process.env.EVAL_SUMMARY_OUT) {
+  const rows = scored.filter(([, s]) => s.ok).map(([name, s]) => ({
+    provider: name, cases: s.total, tp: s.tp, fp: s.fp, fn: s.fn, tn: s.tn,
+    precision: s.precision, recall: s.recall, errors: s.errs || 0,
+  }));
+  writeFileSync(process.env.EVAL_SUMMARY_OUT, JSON.stringify({ eval: TITLE, source: path, rows }, null, 2) + "\n");
 }
 process.exit(code);

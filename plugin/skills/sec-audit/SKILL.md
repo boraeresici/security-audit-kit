@@ -183,6 +183,8 @@ written; the idea of anchoring severity to the demonstrated impact is inspired b
   orchestrator exists to avoid.
 
 ## Boundaries (HARD)
+- NEVER run an exploit, a DAST scan or any request against a running or deployed target. The
+  evidence is the source and the scan output; a live test is an external, authorised activity.
 - Produces **internal evidence**; does NOT replace an external ASV scan or a pentest.
 - It orchestrates the other skills' judgment — it does not lower their bars (confidence gate,
   reachability, exclusions all still apply).

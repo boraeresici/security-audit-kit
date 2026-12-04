@@ -806,6 +806,95 @@ grep -q -- "-R boraeresici/security-audit-kit --signer-workflow boraeresici/secu
   && ok "R07a: verification is bound to release-assets.yml, the tag and its commit (not only the repo)" \
   || no "R07a: gh attestation args: $(cat "$R22F/gh.args" 2>/dev/null)"
 rm -rf "$R22F"
+# F46: the self-audit badge is text from summary.json, never a score. A skipped or uninspected
+# dimension is never counted as passed (it shows as "not inspected", yellow); a failed run, a run
+# that inspected nothing, or a summary that is missing or not from `all` never reads "pass".
+python3 -I - "$KIT_SRC/scripts/badge_json.py" <<'PY' && ok "F46: badge text: pass only when an all run inspected something and exited 0; skipped/error/unknown never counted as passed" || no "F46: badge text wrong"
+import importlib.util, json, os, subprocess, sys, tempfile
+spec = importlib.util.spec_from_file_location("b", sys.argv[1]); b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
+def write(doc):
+    f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False); json.dump(doc, f); f.close(); return f.name
+def doc(dims, blocked=(), rc=0, command="all"):
+    return {"command": command, "exit_code": rc, "gate": {"exit_code": rc, "blocked_by": list(blocked)},
+            "dimensions": [d if not isinstance(d, tuple) else {"name": d[0], "status": d[1]} for d in dims]}
+def run(*a, **k):
+    path = write(doc(*a, **k))
+    try: return b.badge(path)
+    finally: os.unlink(path)
+m = lambda *a, **k: run(*a, **k)["message"]
+assert run([("secret","pass"),("sast","pass"),("iac","not_applicable")]) == {"schemaVersion":1,"label":"self-audit","message":"pass · 2/2 inspected","color":"brightgreen"}
+for st in ("skipped", "indeterminate", "error", "weird"):
+    r = run([("secret","pass"),("sast",st)]); assert r["message"] == "pass · 1/2 inspected (1 not inspected)" and r["color"] == "yellow", (st, r)
+r = run([("secret","pass"),("container","findings")]); assert "1 with findings, not blocking" in r["message"] and r["color"] == "yellow", r
+r = run([("secret","findings"),("sast","pass")], ["secret"]); assert r["message"] == "blocked · secret" and r["color"] == "red", r
+r = run([("secret","findings")], ["secret"], rc=0); assert r["color"] == "red", r
+assert m([("secret","pass")], rc=2) == "incomplete · exit 2"
+assert m([]) == "nothing inspected" and m([("iac","not_applicable")]) == "nothing inspected"
+assert m([("secret","skipped"),("sast","error")]) == "nothing inspected"
+assert m([("secret","pass")], command="secret") == "not run"
+assert m(["not-a-dict"]) == "not run"
+d = doc([("secret","pass")]); del d["exit_code"]; del d["gate"]["exit_code"]; path = write(d)
+assert b.badge(path)["message"] == "not run", "a summary without an exit code must not pass"
+assert b.badge("/nonexistent")["message"] == "not run"
+out = subprocess.run([sys.executable, sys.argv[1], write(doc([("secret","pass")]))], capture_output=True, text=True).stdout
+assert out.count("\n") == 1 and json.loads(out)["message"] == "pass · 1/1 inspected", out
+PY
+# F46: the badge job's shape: main only, never a pull request; the only job that can write; the
+# inline Python that rebuilds the JSON actually runs (empty -> "not run", good JSON kept, bad JSON
+# refused); the token is masked; a run behind main, or one that cannot read main, writes nothing.
+python3 -I - "$KIT_SRC/.github/workflows/self-audit.yml" <<'PY' && ok "F46: badge job: main only, sole write, rebuilt JSON runs, masked token, stale run writes nothing" || no "F46: badge job shape wrong"
+import json, os, re, subprocess, sys, tempfile, textwrap
+w = open(sys.argv[1]).read()
+on = w[w.index("\non:"):w.index("\npermissions:")]
+assert "pull_request_target" not in on and "workflow_run" not in on, "a privileged trigger"
+assert "write-all" not in w
+assert len(re.findall(r"^\s*contents:\s*write\b", w, re.M)) == 1, "contents: write outside the badge job"
+assert "persist-credentials: false" in w
+badge = w[w.index("\n  badge:"):]
+assert re.search(r"^    if: always\(\) && github\.ref == 'refs/heads/main' && github\.event_name != 'pull_request'$", badge, re.M), "badge if"
+assert "actions/checkout" not in badge
+run = badge[badge.index("run: |"):]
+assert "${{" not in run, "expression expanded inside run"
+assert "::add-mask::" in run
+assert re.search(r'\[ -n "\$head" \] \|\| \{[^}]*exit 1; \}', run), "an unreadable main head must fail"
+assert re.search(r'if \[ "\$head" != "\$GITHUB_SHA" \]; then\n\s+echo [^\n]*; exit 0\n\s+fi', run), "stale run must stop"
+assert "> self-audit.json" not in run, "raw badge written"
+body = textwrap.dedent(run[run.index("python3 -c '") + len("python3 -c '"):run.index("\n          ' ||")])
+def py(inp):
+    d = tempfile.mkdtemp()
+    r = subprocess.run([sys.executable, "-c", body], input=inp, text=True, cwd=d, capture_output=True)
+    f = os.path.join(d, "self-audit.json")
+    return r.returncode, (json.load(open(f)) if os.path.exists(f) else None)
+assert py("") == (0, {"schemaVersion": 1, "label": "self-audit", "message": "not run", "color": "lightgrey"})
+good = {"schemaVersion": 1, "label": "self-audit", "message": "pass · 4/4 inspected", "color": "brightgreen"}
+assert py(json.dumps(good)) == (0, good)
+for bad in ({**good, "color": "javascript"}, {**good, "message": "x" * 81}, {**good, "extra": 1}, {**good, "label": "other"}):
+    rc, out = py(json.dumps(bad)); assert rc != 0 and out is None, bad
+assert py("not json")[0] != 0
+PY
+# F45: the trust section. The measured table is generated from the committed eval summary (never
+# edited by hand), and every link in the section points at a file that exists.
+if why="$(cd "$KIT_SRC" && python3 scripts/trust_table.py --check 2>&1)"; then
+  ok "F45: the README and landing accuracy tables match tests/eval/results/triage.json, which names the RUNS runs and adds up"
+else
+  no "F45: trust table: ${why//$'\n'/ }"
+fi
+python3 -I - "$KIT_SRC" <<'PY' && ok "F45: every link in the trust section (README en + tr) points at an existing file and heading" || no "F45: a trust-section link is broken"
+import os, re, sys
+root = sys.argv[1]
+for name, start, end in (("README.md", "### Trust:", "### Documentation"), ("README-tr.md", "### Guven:", "## Mimari")):
+    s = open(os.path.join(root, name), encoding="utf-8").read()
+    sec = s[s.index(start):s.index(end, s.index(start))]
+    links = re.findall(r"\]\(([^)#\s]*)(?:#([^)\s]*))?\)", sec)
+    assert len([f for f, _ in links if f]) >= 8, (name, links)
+    for f, anchor in links:
+        target = os.path.join(root, f or name)
+        assert os.path.exists(target), (name, f)
+        if anchor and target.endswith(".md"):
+            heads = re.findall(r"^#{1,6} (.+)$", open(target, encoding="utf-8").read(), re.M)
+            slugs = {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in heads}
+            assert anchor in slugs, (name, f, anchor)
+PY
 # R07a: the release-assets workflow. CI cannot publish a release, so its shape is checked here: write
 # and OIDC permissions on its one job only, every action pinned by commit SHA, no expression expanded
 # inside a run block, and the attested tarball, its sha256, CHECKSUMS and the bundle uploaded.

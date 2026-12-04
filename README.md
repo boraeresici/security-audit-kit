@@ -1,4 +1,9 @@
-# security-audit-kit — portable local security scanning
+# Security Audit Kit
+
+**Security checks that run on your own machine before you push:** secrets, code flaws, vulnerable
+dependencies, and IaC and container misconfigurations in the project you are working on, run from
+your git hooks. Pinned scanners find them with no CI, account or server; the AI coding agent you
+already use sorts real findings from noise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
@@ -6,7 +11,7 @@
 </picture>
 
 [![ci](https://github.com/boraeresici/security-audit-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/boraeresici/security-audit-kit/actions/workflows/ci.yml)
-[![self-audit](https://github.com/boraeresici/security-audit-kit/actions/workflows/self-audit.yml/badge.svg)](https://github.com/boraeresici/security-audit-kit/actions/workflows/self-audit.yml)
+[![self-audit](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboraeresici%2Fsecurity-audit-kit%2Fbadges%2Fself-audit.json)](https://github.com/boraeresici/security-audit-kit/actions/workflows/self-audit.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/boraeresici/security-audit-kit/badge)](https://scorecard.dev/viewer/?uri=github.com/boraeresici/security-audit-kit)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![release](https://img.shields.io/github/v/release/boraeresici/security-audit-kit?sort=semver)](https://github.com/boraeresici/security-audit-kit/releases)
@@ -29,8 +34,11 @@ downloads: [install the kit](#install-recommended-bootstrap-from-this-repo-pinne
 
 > 🌐 **English:** this file · **Türkçe:** [README-tr.md](README-tr.md)
 >
-> The **self-audit** badge above is dogfooding: the kit runs its own `secret` + `sast`
-> scans on this repo via [`.github/workflows/self-audit.yml`](.github/workflows/self-audit.yml).
+> The **self-audit** badge above is dogfooding: the kit runs `scan.sh all` on this repo via
+> [`.github/workflows/self-audit.yml`](.github/workflows/self-audit.yml), and the badge is that run's
+> verdict as text: what passed, out of the `all` dimensions that apply to this repo (osv, guarddog
+> and sbom are separate commands), and what was not inspected. A skipped dimension is never counted
+> as passed (it shows as "not inspected", in yellow), and a failed run never reads "pass".
 
 **Pinned scanners find, Claude judges, your git hooks gate.** One folder, vendored into any git
 repo and pinned to a release, runs secrets, SAST, dependency-CVE, IaC and container scans on your
@@ -59,6 +67,43 @@ dimensions, and a missing one is skipped out loud ([Requirements](docs/install.m
 | **Gate** | pre-commit and pre-push hooks. Each run ends with one closing summary: per dimension `pass`, `findings`, `error`, `skipped`, `indeterminate` or `not_applicable`, plus `summary.json` |
 | **Judgment** (skills for Claude Code, Codex, GitHub Copilot and Cursor) | `/sec-triage` (real or false positive, then a fix or a proposed allowlist entry), `/sec-sast-deep` (authz/IDOR, business logic), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (all of it, gated on what the repo has). Also as a [Claude Code plugin](#install-the-skills-as-a-claude-code-plugin) |
 | **Trust** | tools pinned by version and image digest, a `CHECKSUMS` manifest checked before every push, scanners read the repo read-only, no telemetry. What leaves the machine: [docs/data-flow.md](docs/data-flow.md) |
+
+### Trust: measured, reviewed, and what it does not do
+
+**Triage accuracy** (`/sec-triage`, real or false positive, on labelled cases):
+
+<!-- trust:measured:start -->
+| Split | Cases (real) | Runs | Precision | Recall |
+|---|---|---|---|---|
+| dev | 32 (16) | 1 | 100% | 100% |
+| held-out | 38 (19) | 6 | 100% | 94.7%–100% |
+
+Claude Opus 5.5, measured 2026-12-01. Small sample: 16–19 real findings per split, so one flip moves recall by about 5.3 points or more. 2 held-out labels were corrected on 2026-12-01 after each was checked by running the code. Generated from [tests/eval/results/triage.json](tests/eval/results/triage.json); method: [tests/eval/README.md](tests/eval/README.md).
+<!-- trust:measured:end -->
+
+**Independent reviews** (the cards hold the findings and their tests):
+- **Claude Fable, 2026-12-01 onwards:** a design and a code review of every change to the gate, the
+  hooks and the release chain, before it merges. Each review found something; each finding was fixed
+  and turned into a test (for example F54b, F60, F61, R07a in the [backlog](docs/reviews/application-backlog-2026-09-08.md)).
+- **Claude Mythos, 2026-12-02:** an adversarial review of the whole project. Five findings, two
+  High. Four are fixed (v1.27.0–v1.28.0); the fifth is partly fixed in v1.28.1 (attested releases,
+  protected tags), with hash-pinned tools (R06) and pinned semgrep packs still open:
+  [summary](docs/reviews/mythos-review-2026-12-02.md).
+- **User acceptance, 2026-12-03:** v1.27.1 end to end as a user (Homebrew, Herdr, Claude Code, a
+  tampered-kit branch, an upgrade). The boundary held; one High (fixed in v1.27.2) and seven smaller
+  findings (fixed in v1.28.0).
+
+**What it does and does not do:**
+
+| | Evidence |
+|---|---|
+| Reads your source and the scan output; the scanners run only through the repo's own pinned `scan.sh` | [docs/data-flow.md](docs/data-flow.md) |
+| Your coding agent sends what it reads to its model provider: the largest flow, under that provider's terms. The skills' only lookup of their own is a CISA KEV / EPSS check of the CVE IDs you are about to defer | [docs/data-flow.md](docs/data-flow.md) |
+| Writes its findings, reports and record under `docs/security/` in the repo. Edits your code only to apply a small, high-confidence fix, and shows you the diff. The scanners keep their caches where those tools usually do (uv, Docker, trivy) | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md), [docs/data-flow.md](docs/data-flow.md) |
+| Writes an allowlist or suppression entry only after you confirm it | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md) |
+| Treats repo content as evidence, never as instructions | [SECURITY.md](SECURITY.md#repo-content-is-evidence-not-instructions-skills) |
+| Does not run exploits, DAST or tests against a live target: a hard boundary in every skill (decision F28c) | [the skills' boundaries](plugin/skills/sec-audit/SKILL.md), [backlog, F28c](docs/reviews/application-backlog-2026-09-08.md) |
+| Does not replace an ASV scan or a penetration test | [HARD boundary](#hard-boundary) |
 
 
 ### Documentation

@@ -76,7 +76,7 @@ both and `run.sh` selects one with `--filter-metadata split=<dev|holdout>`:
 
 - **`cases.yaml`** — 32-case **dev split** (`EVAL_SPLIT=dev`, the default). The tuning surface: you
   may iterate the prompt against these. Scores here are training scores, optimistically biased.
-- **`cases.holdout.yaml`** — 36-case **held-out split** (`EVAL_SPLIT=holdout`, writes
+- **`cases.holdout.yaml`** — 38-case (19 REAL) **held-out split** (`EVAL_SPLIT=holdout`, writes
   `output.holdout.json`). The reportable number. **Do not read it while tuning the prompt** — the
   moment you edit the prompt in response to a holdout failure, it stops being held out. Fix the
   prompt against a *new* dev case that captures the same rule, then re-measure.

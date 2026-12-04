@@ -1,4 +1,9 @@
-# security-audit-kit — tasinabilir yerel guvenlik tarama
+# Security Audit Kit
+
+**Push etmeden once, kendi makinenizde calisan guvenlik kontrolleri:** uzerinde calistiginiz
+projedeki sirlar, kod aciklari, acikli bagimliliklar, IaC ve container yapilandirma hatalari; git
+hook'larinizdan calisir. Sabitlenmis tarayicilar CI, hesap ya da sunucu olmadan bulur; zaten
+kullandiginiz AI kodlama ajani gercek bulguyu gurultuden ayirir.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
@@ -6,7 +11,7 @@
 </picture>
 
 [![ci](https://github.com/boraeresici/security-audit-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/boraeresici/security-audit-kit/actions/workflows/ci.yml)
-[![self-audit](https://github.com/boraeresici/security-audit-kit/actions/workflows/self-audit.yml/badge.svg)](https://github.com/boraeresici/security-audit-kit/actions/workflows/self-audit.yml)
+[![self-audit](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fboraeresici%2Fsecurity-audit-kit%2Fbadges%2Fself-audit.json)](https://github.com/boraeresici/security-audit-kit/actions/workflows/self-audit.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/boraeresici/security-audit-kit/badge)](https://scorecard.dev/viewer/?uri=github.com/boraeresici/security-audit-kit)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![release](https://img.shields.io/github/v/release/boraeresici/security-audit-kit?sort=semver)](https://github.com/boraeresici/security-audit-kit/releases)
@@ -29,8 +34,11 @@ indirmez: [kiti kur](#kurulum-onerilen-bu-repodan-pinli-bootstrap).
 
 > 🌐 **English:** [README.md](README.md) · **Türkçe:** bu dosya
 >
-> Yukaridaki **self-audit** badge'i dogfooding: kit kendi `secret` + `sast` taramasini bu
-> repo uzerinde [`.github/workflows/self-audit.yml`](.github/workflows/self-audit.yml) ile kosar.
+> Yukaridaki **self-audit** badge'i dogfooding: kit bu repo uzerinde `scan.sh all` kosar
+> ([`.github/workflows/self-audit.yml`](.github/workflows/self-audit.yml)); badge o kosunun sonucunu
+> metin olarak gosterir: `all` boyutlarindan bu repoya uygulananlarin kaci gecti (osv, guarddog ve sbom
+> ayri komutlar) ve neyin incelenmedigi. Atlanan bir boyut asla gecmis sayilmaz ("not inspected"
+> olarak sarida gorunur); basarisiz bir kosu asla "pass" yazmaz.
 
 **Sabitlenmis tarayicilar bulur, Claude degerlendirir, git hook'lariniz engeller.** Herhangi bir git
 reposuna vendor edilip bir surume pinlenen tek bir klasor; secret, SAST, bagimlilik CVE, IaC ve
@@ -60,6 +68,43 @@ eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-
 | **Kapi** | pre-commit ve pre-push hook'lari. Her kosu tek bir kapanis ozetiyle biter: boyut basina `pass`, `findings`, `error`, `skipped`, `indeterminate` ya da `not_applicable`, ayrica `summary.json` |
 | **Yargi** (Claude Code, Codex, GitHub Copilot ve Cursor icin skill'ler) | `/sec-triage` (gercek mi FP mi, sonra bir fix ya da onerilen bir allowlist girdisi), `/sec-sast-deep` (authz/IDOR, is mantigi), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (hepsi, reponun sahip olduguna gore). [Claude Code plugin'i](#skillleri-claude-code-plugini-olarak-kur) olarak da |
 | **Guven** | araclar surum ve imaj digest'iyle pinli, her push'tan once kontrol edilen bir `CHECKSUMS` manifest'i, tarayicilar repoyu salt-okunur okur, telemetri yok. Makineden ne cikar: [docs/data-flow.md](docs/data-flow.md) |
+
+### Guven: olculmus, incelenmis ve ne yapmadigi
+
+**Triage dogrulugu** (`/sec-triage`, gercek mi FP mi, etiketli vakalarda):
+
+<!-- trust:measured:start -->
+| Bolum | Vaka (gercek) | Kosu | Precision | Recall |
+|---|---|---|---|---|
+| dev | 32 (16) | 1 | 100% | 100% |
+| held-out | 38 (19) | 6 | 100% | 94.7%–100% |
+
+Claude Opus 5.5, olcum 2026-12-01. Kucuk orneklem: bolum basina 16–19 gercek bulgu; tek bir degisim recall'u en az yaklasik 5.3 puan oynatir. 2 held-out etiketi 2026-12-01 tarihinde, her biri kod calistirilarak dogrulandiktan sonra duzeltildi. Sayilar [tests/eval/results/triage.json](tests/eval/results/triage.json) dosyasindan uretilir; yontem: [tests/eval/README.md](tests/eval/README.md).
+<!-- trust:measured:end -->
+
+**Bagimsiz incelemeler** (bulgular ve testleri kartlarda):
+- **Claude Fable, 2026-12-01'den beri:** kapiya, hook'lara ve surum zincirine dokunan her degisiklige,
+  birlestirmeden once tasarim ve kod incelemesi. Her inceleme bir sey buldu; her bulgu duzeltildi ve
+  teste donustu (ornegin [backlog](docs/reviews/application-backlog-2026-09-08.md)'da F54b, F60, F61, R07a).
+- **Claude Mythos, 2026-12-02:** projenin tamamina dusmanca inceleme. Bes bulgu, ikisi yuksek. Dordu
+  duzeltildi (v1.27.0–v1.28.0); besincisi v1.28.1'de kismen duzeltildi (dogrulanabilir surumler, korunan
+  tag'ler), hash ile sabitlenmis araclar (R06) ve sabitlenmis semgrep paketleri acik:
+  [ozet](docs/reviews/mythos-review-2026-12-02.md) (Ingilizce).
+- **Kullanici kabul testi, 2026-12-03:** v1.27.1, bir kullanici gibi uctan uca (Homebrew, Herdr,
+  Claude Code, kurcalanmis kit dali, yukseltme). Sinir saglam kaldi; bir yuksek (v1.27.2'de duzeltildi)
+  ve yedi kucuk bulgu (v1.28.0'da duzeltildi).
+
+**Ne yapar, ne yapmaz:**
+
+| | Kanit |
+|---|---|
+| Kaynak kodunu ve tarama ciktisini okur; tarayicilar yalnizca reponun kendi pinli `scan.sh`'i uzerinden calisir | [docs/data-flow.md](docs/data-flow.md) |
+| Kodlama ajanin okudugunu kendi model saglayicisina gonderir: en buyuk akis, o saglayicinin kosullariyla. Skill'lerin kendi yaptigi tek sorgu, ertelemek uzere oldugun CVE kimliklerinin CISA KEV / EPSS kontroludur | [docs/data-flow.md](docs/data-flow.md) |
+| Bulgularini, raporlarini ve kaydini repoda `docs/security/` altina yazar. Kodunu yalnizca kucuk, yuksek guvenli bir duzeltmeyi uygulamak icin degistirir ve diff'i gosterir. Tarayicilar onbelleklerini o araclarin her zamanki yerinde tutar (uv, Docker, trivy) | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md), [docs/data-flow.md](docs/data-flow.md) |
+| Bir allowlist ya da suppression girdisini yalnizca sen onayladiktan sonra yazar | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md) |
+| Repo icerigini kanit sayar, asla talimat saymaz | [SECURITY.md](SECURITY.md#repo-content-is-evidence-not-instructions-skills) |
+| Exploit, DAST ya da canli hedefe test calistirmaz: her skill'de bir HARD sinir (karar F28c) | [skill sinirlari](plugin/skills/sec-audit/SKILL.md), [backlog, F28c](docs/reviews/application-backlog-2026-09-08.md) |
+| ASV taramasinin ya da sizma testinin yerini tutmaz | [HARD sinir](#hard-sinir) |
 
 ## Mimari
 

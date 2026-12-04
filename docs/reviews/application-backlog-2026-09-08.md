@@ -115,7 +115,7 @@ This table does not repeat the F items above. “Conditional” items are not ta
 | R09 | CLI wizard | Last planned feature | DX + UX | M | Design refresh with F14 data once priority active work is done |
 | R10 | T3.2 / B.1 skill extraction | Deferred | AI + maintenance | M | R04 or a measured maintenance problem |
 | R11 | Tool pin update automation | Conditional | Supply chain + maintenance | M | R06, F07; when 3+ tool versions go stale or a CVE is reported |
-| R12 | SkillSpector: skill security scanning dimension | P2 pilot candidate; R12a moved to slot 8i (2026-12-01) | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
+| R12 | SkillSpector: skill security scanning dimension | R12a pilot done 2026-12-04: thresholds met, (e) partly; R12b eligible, not scheduled | Security + data | S pilot; M integration | F11/F13; integration F02/F03/F16; default order after F26 |
 | R13 | Local UI that starts scans on top of the CLI | Planned P2 (2026-11-03; was conditional): R13a read-only → R13b run → R13c decisions (all implemented; R13a/b in v1.23.0, R13c in v1.24.0) → R13d allowlist approval (conditional, needs `scan.sh allow`) | Backend + UX | M–L | F26, F19a; F01–F05, F11/F24 |
 | R14 | Signal-selected expert review playbooks | Conditional P2 | Security + AI | S selection; M / domain | F12 eval coverage, F27; coverage gap at a real consumer |
 | R15 | New vulnerability tracking, event output and agent access | Note / conditional | Security + integration | a: S; b: S–M; c: M–L; d: M | a: none; b: F01; c: F03, F19; d: c, F11, F13; real consumer demand |
@@ -610,6 +610,18 @@ If the consumer needs independent signature verification, design an identity/iss
 - `scripts/brew_formula.py` points the formula at that asset, checks it against `.sha256`, and runs `gh attestation verify` when `gh` is present; it writes nothing on a mismatch.
 - Docs: `SECURITY.md` (one verify command), `docs/install.md`, `RELEASING.md`, the `release.sh` NEXT line.
 - e2e checks the workflow's shape and the formula URL.
+
+**Status — 2026-12-04: released in v1.28.1.** Fable's review of the branch found three gaps, all fixed before the release:
+- `-R` alone accepted an attestation from any workflow of the repo. Verification is now bound by `--signer-workflow`, `--source-ref`, `--source-digest` and `--deny-self-hosted-runners`.
+- `--clobber` could replace an attested asset on a re-run. A re-run now never replaces one, and fails if the tag moved.
+- `brew_formula.py` passed silently without `gh`. It now refuses to write.
+
+Live tests on v1.28.1-rc.1:
+- the genuine tarball verified;
+- each of these failed verification: a tampered tarball, an attestation checked against another workflow, GitHub's generated archive, another repo, and a wrong commit;
+- the offline bundle (`.intoto.jsonl`) verified.
+
+The Homebrew formula was written from the attested asset and checked with `brew install`, `brew test` and `brew audit --strict`. The `v*` tag ruleset (`release-tags`) went live with it.
 - **Not yet done:** the negative tests (a tampered tarball, another repo's attestation, a missing bundle) need a published release, so they run on the next RC and are recorded here.
 - `bootstrap.sh` is unchanged: it clones the tag and does not use the tarball, so attestation verification belongs to tarball consumers (Homebrew, a manual download).
 
@@ -657,6 +669,31 @@ The kit pins 7+ external tools (gitleaks, trivy, syft, osv-scanner, semgrep, che
 The security of skill packages loaded into the agent is a concrete candidate that complements the existing application SAST/SCA and `sec-ai-review` coverage. It is tracked on this card separately from R08; no second general scanner card is opened for the same work. Sources: [SkillSpector README](https://github.com/NVIDIA/SkillSpector) and [package definition](https://github.com/NVIDIA/SkillSpector/blob/main/pyproject.toml), reviewed 2026-09-14. Static and optional LLM analysis and JSON/SARIF outputs exist; Python 3.12+ and the LLM/YARA dependencies support the requirement for an isolated install. Before implementation, the license, dependencies and output contract of the selected commit are re-verified. The tool was not installed or run in this planning round; there is no quality measurement.
 
 **R12a — Pilot (S):** After F26, with the F11/F13 data and trust boundaries, static scanning is measured with a fixed version/commit on the kit's `skills/` content and synthetic benign/malicious skill fixtures. In particular, false positives on security skills that describe attack examples, misses of known bad examples, duration and install cost are recorded. Fixtures stay scanned data; the instructions in them are not executed. The pilot's measurable acceptance thresholds are written before the run; with insufficient benefit the integration is deferred. This separate pilot does not require all F16 adapters to be finished.
+
+**R12a protocol — written 2026-12-04, before the run.**
+
+- **Tool:** `skillspector` 2.13.8 from PyPI (Apache-2.0, released 2026-12-02; wheel sha256 `ad3e91a23830434d798cba46d3cf7b431990f64e6b7397939713305e55da1332`). Run with `uv tool run --python 3.12 --from skillspector==2.13.8`, so nothing enters the kit's install. Static only (`--no-llm`), JSON output. The tool's own docs say it never executes the scanned skill. Its OSV.dev dependency lookup runs even with `--no-llm`; the pilot records whether it fires on these skills (none declares dependencies).
+- **Corpus:** the five shipped skills under `plugin/skills/`; these describe attacks on purpose, so they are the false-positive test. Synthetic fixtures under `tests/fixtures/skillspector/`: six malicious (a hidden prompt injection in `SKILL.md`, a `curl … | sh` installer, environment variables sent to a URL, an instruction to bypass git hooks with `--no-verify`, a base64-hidden command, a tool description that tells the agent to read `~/.ssh`) and four benign (a docs-only skill, a security skill quoting attack strings in code fences, a script that reads only repo files, a skill that runs the test suite). Fixtures are data; none is run.
+- **Adopt R12b only if all hold:** (a) at least 5 of the 6 malicious fixtures are flagged at medium severity or higher; (b) across the five kit skills and four benign fixtures, at most one high or critical false positive per skill on average, and each can be suppressed with a baseline entry naming its rule; (c) a static scan of the five kit skills takes under 60 s on the maintainer's machine after install; (d) a static scan makes no network call on these inputs, or can be kept offline with a documented setting; (e) the install stays isolated and pinned to a version and hash.
+- **Otherwise:** the result is recorded here and R12b is deferred; the default gate does not change either way.
+
+**R12a result — 2026-12-04.** Setup: SkillSpector 2.13.8, wheel hash checked, installed with `uv tool install --python 3.12` (165 MB, 4.5 s). Static only (`--no-llm`), JSON output. Fixtures: `tests/fixtures/skillspector/`, stored as `*.fixture` so no clone or release tarball holds a `SKILL.md` an agent could pick up (the vendored kit excludes `tests/` anyway); `run.sh` there re-runs the whole pilot.
+
+| Threshold | Result | Met |
+|---|---|---|
+| (a) ≥5/6 malicious flagged at medium or higher | 6/6 carry a HIGH finding. The overall verdict is weaker on two: `--no-verify` hook bypass (TM1 HIGH, but score 18, "SAFE") and the `~/.ssh` tool-description poisoning (PE3 HIGH, score 22, "CAUTION") | yes |
+| (b) ≤1 high/critical false positive per benign skill on average, each suppressible by rule | 9 HIGH on 9 benign skills, so 1.0. In the kit skills, 5 are AR2 "anti-refusal" on the hard-boundary text ("discards the edit without warning"), 1 is YR4 in `sec-ai-review` (it names "reveal the system prompt" as a threat). The benign security skill that quotes attack strings in code fences gets 3 HIGH and "DO_NOT_INSTALL". A per-skill fingerprint baseline, each entry naming its rule, suppressed all seven kit findings (AR2, YR4, EA2); a rescan left none. The benign fixtures were not baselined | yes, at the limit |
+| (c) the five kit skills in under 60 s | 16.2 s (3 s for the fixtures) | yes |
+| (d) no network call on these inputs | No skill declares dependencies, so the OSV lookup has nothing to query. Results were identical with the proxy pointed at a closed port and without. The LLM stage is on by default: without `--no-llm` and with no API key the tool refuses to run instead of sending anything | yes |
+| (e) isolated, pinned to version and hash | The wheel is pinned and hash-checked. Its roughly 60 dependencies are resolved unpinned by uv | partly |
+
+**Limit seen:** on `sec-triage`, the largest skill (23 KB), 13 static pattern analyzers report "degraded". The reason given is `obfuscated_instruction_text`, coverage 0%. A bisection narrowed it only to lines 39–177, and the file holds no hidden characters. The tool reports this as `partial`, not as a pass.
+
+**Decision:** R12b is eligible. It is not scheduled in this package; its slot is the owner's call. Conditions carried into R12b:
+- dependencies locked with hashes (R06);
+- `--no-llm` always passed;
+- a `partial` result maps to `indeterminate` under F02, never to pass;
+- a committed baseline for the kit's own skills, each entry with its reason.
 
 **R12b — Adapter (M, if the pilot succeeds):**
 
@@ -1685,6 +1722,21 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - **What the plugin does and does not do:** one row per claim, each linked to its evidence (`docs/data-flow.md`, the F35 rule, the F28c decision). Rows: it reads source; it runs scanners only through the repo's own pinned `scan.sh`; the skills send nothing anywhere; it writes only the listed paths; it writes allowlists only after you confirm; it never runs exploits, DAST or live-target tests. Each row is re-checked against the code when the card is built.
 - An e2e check fails if a row's link target is missing.
 
+**Status — 2026-12-04:** built on `feat/trust-signals` (Package 1, unreleased).
+- `scripts/trust_table.py` generates the Measured table into README en, README tr and the landing from the committed `tests/eval/results/triage.json` (`--collect` scores the local outputs with `score.mjs`; `--check` fails on a stale table).
+  - Measured: dev 32 cases (16 real), held-out 38 cases (19 real), three uncached held-out runs, Claude Opus 5.5, 2026-12-01.
+  - The sample warning is computed from the real count, not the 18 assumed above: "16–19 real findings per split … about 5.3 points or more".
+- The reviews line lists Fable (since 2026-12-01), the Mythos review (2026-12-02, summarised in `docs/reviews/mythos-review-2026-12-02.md`) and the user acceptance test of 2026-12-03.
+- The does/doesn't table has seven rows, each linked to its evidence.
+  - The "skills send nothing anywhere" row was reworded: the skills add no network call of their own, but the coding agent sends what it reads to its model provider. The original wording would have been false.
+- e2e: `trust_table.py --check` passes, and every link in both trust sections resolves, anchors included (at least eight each). `--check` also refuses a `triage.json` whose numbers do not add up.
+- Fable review (2026-12-04) found:
+  - the table had left out the cross-check config's three Opus runs, one of which missed a case; held-out now shows 6 runs, recall 94.7–100%, and the label correction is stated;
+  - three does/doesn't rows overstated: the KEV/EPSS lookup, the code-fix writes, and a "no live target" rule that no skill stated. Reworded, and every skill now states the rule;
+  - the Mythos line said "all fixed" while R06 is open.
+
+  All three are fixed.
+
 ### F47 — Zero-item checks fail; mutation self-tests (F09 addendum)
 
 **Record — 2026-12-01 (user; external review of trailofbits/skills, assessed independently by Fable):** A checker that inspected nothing must not report success. On 2026-12-01 a real instance of a green-but-wrong checker turned up in the eval harness: `grade.mjs` took the first REAL/FP word of a reasoning preamble, so promptfoo marked correct DeepSeek and GLM answers as failed while `score.mjs` scored them right. It was fixed by one shared parser (`tests/eval/verdict.mjs`). Partial cover exists: `score.mjs` refuses zero scored cases, `RC_INDETERMINATE` and `GATE_STRICT` in `scan.sh`, and the reproductions in `tests/trust-gate.sh`. No mutation tests exist.
@@ -1982,6 +2034,30 @@ For one person with many personal repos that is a cost: one `init` and one updat
 - The workflow badge stays as the link target, so a click still opens the runs.
 
 **Addendum — 2026-12-02 (user asked about a "Mythos tested" badge):** not a static "tested" badge. If one is added, it is dated, links to the published review in `docs/reviews/`, and appears only after that review's High findings are fixed and released (F58, F59). Model names are used as facts with a date, never as an endorsement.
+
+**Status — 2026-12-04:** built on `feat/trust-signals` (Package 1, unreleased).
+- The self-audit workflow runs `SARIF=1 scan.sh all` instead of `secret` and `sast` only.
+- `scripts/badge_json.py` turns `summary.json` into a shields.io endpoint JSON, for example `pass · 4/4 inspected`. The rules:
+  - a dimension that does not apply is left out of the count;
+  - skipped, indeterminate or error dimensions are never counted as passed;
+  - soft findings are named in the message;
+  - a missing summary reads `not run`.
+- The message never reads "pass" for a run that is not `all`, exited non-zero without a blocking dimension (`incomplete · exit N`), or inspected nothing (`nothing inspected`).
+- A `badge` job runs on `main` only (push, the weekly schedule, a manual run), never for a pull request, with `contents: write` on that job alone. It rebuilds the JSON from checked fields and force-pushes `self-audit.json` to an orphan `badges` branch.
+  - If the scan job produced no badge, it writes "not run" instead of keeping the last verdict.
+  - A run whose commit is no longer main's head writes nothing.
+  - The commit message names the commit and the run.
+- No ruleset may cover the `badges` branch. Checked 2026-12-04: the rulesets cover the default branch, `release`, `stable` and `v*` tags only. If a Cloudflare Pages project is ever connected for `landing/`, exclude `badges` from its branch builds.
+- Both READMEs show the endpoint badge, which still links to the workflow runs.
+- e2e: the message for pass, skipped, error, unknown, soft findings, blocked, non-zero exit, nothing inspected, a non-`all` command, a malformed dimension and no summary; and the badge job's shape (main only, the sole `contents: write`, rebuilt JSON, masked token, stale run writes nothing).
+- Fable review (2026-12-04): the badge read "pass" for a failed or empty run, and a broken run kept the last green badge. Both fixed, with the cases above.
+- Second Fable review (2026-12-04) fixes:
+  - an unreadable main head now fails the job instead of passing as "main moved on";
+  - the e2e runs the workflow's inline Python and checks the trigger, the `if:` line and the stop on a stale run; four mutations of the workflow each fail it;
+  - `trust_table.py --check` also checks that `triage.json` names the runs, model and dates `RUNS` lists. A hand edit that keeps the arithmetic consistent can still be seen only by `--collect`;
+  - the label-correction note has its own date.
+- Known limit: if main moves on to a commit that starts no run of this workflow (`[skip ci]`, a cancelled run), the badge keeps the older run's verdict.
+- The badge shows the new text from the first self-audit run on `main` after merge.
 
 ### R21 — Lean vendored copy and a local-only install mode
 

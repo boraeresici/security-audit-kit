@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>security-audit-kit — portable local security scanning</title>
+<title>Security Audit Kit — security checks before you push</title>
 <meta name="description" content="A self-contained kit that runs pinned, deterministic security scans in any git repo — secrets, SAST, CVE, IaC, containers, SBOM — plus an AI judgment layer. Runs on your machine; no server, no telemetry. MIT.">
-<meta property="og:title" content="security-audit-kit">
-<meta property="og:description" content="Portable local security scanning: deterministic pinned toolchain + AI judgment layer. No SaaS, no server side.">
+<meta property="og:title" content="Security Audit Kit">
+<meta property="og:description" content="Security checks on your own machine before you push (secrets, code, dependencies, IaC, containers), run from git hooks: a pinned toolchain plus an AI judgment layer. No SaaS, no server side.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>▚</text></svg>">
 <style>
 @font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:100 700;font-display:swap;src:url(fonts/plex-sans-var.woff2) format("woff2")}
@@ -191,6 +191,11 @@ tbody tr:last-child td{border-bottom:0}
 @media(max-width:600px){.trust{grid-template-columns:1fr}}
 .trust>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
 .trust h3{font-size:14px;font-weight:600;margin-bottom:7px}
+.measured-wrap{margin-top:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px;overflow-x:auto}
+.measured-wrap h3{font-size:14px;font-weight:600;margin-bottom:10px}
+table.measured{min-width:0;max-width:560px}
+table.measured td:first-child{min-width:0}
+.measured-wrap .note{color:var(--dim);font-size:13px;margin-top:10px}
 .trust h3 i{font-style:normal;color:var(--green);margin-right:9px}
 .trust p{font-size:13.5px;color:var(--dim)}
 
@@ -477,6 +482,13 @@ finding       <span class="f">────────────────�
       <div><h3><i>▚</i>CHECKSUMS manifest</h3><p>scan.sh verify checks every kit file against a committed sha256 manifest and flags any file the manifest does not list.</p></div>
       <div><h3><i>▚</i>Hard boundary</h3><p>Internal evidence only — the kit does not replace PCI DSS 11.3.2 ASV scans or 11.4 pentests. It catches what leaked into code, early.</p></div>
       <div><h3><i>▚</i>MIT &amp; forkable</h3><p>Public, MIT-licensed, skills are readable AI instructions. The only official repo is boraeresici/security-audit-kit; review before running.</p></div>
+    </div>
+    <div class="measured-wrap rv">
+      <h3>Measured triage accuracy</h3>
+<!-- trust:measured:start -->
+<table class="measured"><thead><tr><th>Split</th><th>Cases</th><th>Runs</th><th>Precision</th><th>Recall</th></tr></thead><tbody><tr><td>dev</td><td>32 (16 real)</td><td>1</td><td>100%</td><td>100%</td></tr><tr><td>held-out</td><td>38 (19 real)</td><td>6</td><td>100%</td><td>94.7%–100%</td></tr></tbody></table><p class="note">Claude Opus 5.5, measured 2026-12-01. Small sample: 16–19 real findings per split, so one flip moves recall by about 5.3 points or more. 2 held-out labels were corrected on 2026-12-01 after each was checked by running the code.</p>
+<!-- trust:measured:end -->
+      <p class="note">Reviewed independently: design and code reviews (Claude Fable) of every change to the gate, the hooks and the release chain; an adversarial review (Claude Mythos, 2026-12-02: five findings; four fixed in v1.27.0–v1.28.0, the fifth partly in v1.28.1, with hash-pinned tools still open); a user acceptance run of v1.27.1. From v1.28.1 on, each release tarball carries a build-provenance attestation.</p>
     </div>
   </div>
 </section>

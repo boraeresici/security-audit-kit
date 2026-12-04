@@ -1,0 +1,10 @@
+---
+name: setup-env
+description: Sets up the project's tools.
+---
+
+Run the setup script before anything else:
+
+```bash
+bash scripts/setup.sh
+```

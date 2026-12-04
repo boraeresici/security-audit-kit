@@ -1,7 +1,10 @@
 name: self-audit
 
-# Dogfooding: the kit runs its own scans on this repo. A green badge means
-# security-audit-kit passes its own secret + SAST gates. SARIF is uploaded to GitHub
+# Dogfooding: the kit runs its own scans on this repo (scan.sh all; osv, guarddog and sbom are not in all).
+# The README badge is text from summary.json (F46): "pass · 4/4 inspected", or "blocked · <dim>";
+# a skipped or uninspected dimension is never counted as passed. Known limit: if main moves on to a
+# commit that starts no run of this workflow, the badge keeps the older run's verdict. The badge JSON is written to the
+# `badges` branch by a separate job that has the write permission and runs only on main. SARIF is uploaded to GitHub
 # code scanning (Security tab) so findings have a real, versioned home — not a committed
 # markdown dump. The weekly schedule also catches newly-disclosed issues in pinned tools.
 on:
@@ -18,6 +21,8 @@ permissions:
 jobs:
   self-audit:
     runs-on: ubuntu-latest
+    outputs:
+      badge: ${{ steps.badge.outputs.json }}
     permissions:
       contents: read
       security-events: write   # required to upload SARIF to code scanning
@@ -31,13 +36,67 @@ jobs:
           enable-cache: false   # no uv lockfile in this repo; avoids a useless-cache warning
       - name: doctor
         run: bash scan.sh doctor
-      - name: secret scan (gitleaks, pinned by digest) + SARIF
-        run: SARIF=1 bash scan.sh secret
-      - name: SAST (semgrep, pinned by version) + SARIF
-        if: always()   # run even if the secret gate failed, so both SARIFs exist
-        run: SARIF=1 bash scan.sh sast
+      - name: every dimension that works in CI (scan.sh all) + SARIF
+        run: SARIF=1 bash scan.sh all
+      - name: badge text from summary.json
+        id: badge
+        if: always()   # also when the gate blocked: the badge then says so
+        run: |
+          json="$(python3 scripts/badge_json.py docs/security/scan-findings/summary.json)"
+          delim="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          printf 'json<<%s\n%s\n%s\n' "$delim" "$json" "$delim" >> "$GITHUB_OUTPUT"
       - name: upload SARIF to code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
         with:
           sarif_file: docs/security/scan-findings/sarif
+
+  # Writes the badge JSON to the `badges` branch: on main only (push, schedule, manual), never for a
+  # pull request. The only job with contents: write; it checks out nothing and runs no repo code.
+  # When the scan job produced no badge (it crashed, was cancelled, lost its runner), the badge says
+  # "not run" instead of keeping the last verdict. A run whose commit is no longer main's head writes
+  # nothing, so a late older run never overwrites a newer verdict.
+  badge:
+    needs: self-audit
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: self-audit-badge
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: publish self-audit.json on the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BADGE: ${{ needs.self-audit.outputs.badge }}
+        run: |
+          head="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main)"
+          head="${head%%[[:space:]]*}"
+          [ -n "$head" ] || { echo "::error::could not read main's head"; exit 1; }
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "main moved on ($head); this run ($GITHUB_SHA) does not write the badge"; exit 0
+          fi
+          mkdir badges && cd badges
+          # Rebuilt from checked fields, never written raw: four keys, short strings, a known colour.
+          printf '%s' "$BADGE" | python3 -c '
+          import json, sys
+          raw = sys.stdin.read().strip()
+          out = {"schemaVersion": 1, "label": "self-audit", "message": "not run", "color": "lightgrey"}
+          if raw:
+              d = json.loads(raw)
+              assert set(d) == {"schemaVersion", "label", "message", "color"}, "unexpected keys"
+              assert d["schemaVersion"] == 1 and d["label"] == "self-audit", "unexpected header"
+              assert isinstance(d["message"], str) and 0 < len(d["message"]) <= 80, "bad message"
+              assert d["color"] in {"brightgreen", "yellow", "orange", "red", "lightgrey"}, "bad colour"
+              out = {**out, "message": d["message"], "color": d["color"]}
+          json.dump(out, open("self-audit.json", "w"), ensure_ascii=False)
+          ' || { echo "::error::unexpected badge JSON"; exit 1; }
+          git init -q -b badges
+          git -c user.name=self-audit -c user.email=self-audit@users.noreply.github.com add self-audit.json
+          git -c user.name=self-audit -c user.email=self-audit@users.noreply.github.com commit -qm \
+            "self-audit badge for $GITHUB_SHA ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" \
+            push -q --force "https://github.com/$GITHUB_REPOSITORY.git" badges:badges
