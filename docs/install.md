@@ -206,6 +206,11 @@ security-audit-kit check       # is this repo's pinned kit behind? (read-only)
 security-audit-kit scan all    # the repo's own tools/security-audit-kit/scan.sh all
 ```
 
+The formula installs the release's own tarball, which carries a build-provenance attestation from the
+release workflow. To check it yourself:
+`gh attestation verify security-audit-kit-X.Y.Z.tar.gz -R boraeresici/security-audit-kit --signer-workflow boraeresici/security-audit-kit/.github/workflows/release-assets.yml`
+(the file is on the release page; see [SECURITY.md](../SECURITY.md#release-provenance-from-1281)).
+
 Homebrew's tap trust: installing by the full name (`boraeresici/tap/security-audit-kit`) trusts
 that one formula. If you `brew tap` first and install by the short name, Homebrew may ask you to
 trust it: `brew trust --formula boraeresici/tap/security-audit-kit`.

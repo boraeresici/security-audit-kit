@@ -80,8 +80,24 @@ the gate accepts — including the realistic case of a well-meaning AI assistant
 while triaging findings. The vendored kit is read-only: fix bugs upstream and bump the pin.
 `install.sh` also runs it (advisory). Maintainers regenerate it with `scan.sh checksums`, and CI fails if it is
 stale. **Note:** the manifest lives in the same repo, so it proves *integrity vs. upstream*, not
-that upstream itself is honest — pair it with pinning a reviewed SHA. Transparency-logged signed
-releases (cosign) may follow if adoption warrants.
+that upstream itself is honest — pair it with pinning a reviewed SHA.
+
+### Release provenance (from 1.28.1)
+Each release carries `security-audit-kit-X.Y.Z.tar.gz`, built from the tag by this repository's
+release workflow, with a build-provenance attestation (keyless, through GitHub's OIDC, logged in
+Sigstore's transparency log). The Homebrew formula installs that file. Check a download with one
+command:
+
+```sh
+gh attestation verify security-audit-kit-X.Y.Z.tar.gz -R boraeresici/security-audit-kit \
+  --signer-workflow boraeresici/security-audit-kit/.github/workflows/release-assets.yml
+```
+
+It fails for a changed file, for a file attested by another repository or by any other workflow of
+this one, and when there is no attestation. Add `--source-ref refs/tags/vX.Y.Z` to bind it to the tag
+as well; the formula script also binds the tag's commit. It proves where the file was built, not that
+the code is safe. `bootstrap.sh` does not
+use the tarball: it clones the tag and keeps its `--expect=<commit>` and `CHECKSUMS` checks.
 
 ## Reporting a vulnerability
 Please report security issues **privately**, not in a public issue:

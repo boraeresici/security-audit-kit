@@ -198,7 +198,13 @@ gh api repos/OWNER/REPO/rulesets/$ID \
   | gh api -X PUT repos/OWNER/REPO/rulesets/$ID --input -
 ```
 If you drop a job instead, also drop it from `release.sh`'s gate: `RELEASE_REQUIRED_CHECKS`.
-Tags are not protected by default; only maintainers should push `v*` tags.
+Release tags are protected by [`.github/rulesets/release-tags.json`](.github/rulesets/release-tags.json)
+(R07a, 2026-12-04): a `v*` tag can be created but not moved or deleted, except by a repo admin. A
+moved tag would make the attested tarball of its release disagree with the tag, and the
+release-assets workflow refuses to run then. Apply it once:
+```sh
+gh api -X POST repos/OWNER/REPO/rulesets --input .github/rulesets/release-tags.json
+```
 
 For the `release` and `stable` branches, [`.github/rulesets/release.json`](.github/rulesets/release.json): no
 deletion, fast-forward only, and only repo admins may update them (the admin bypass is how
@@ -253,15 +259,20 @@ Dependabot does not regenerate the manifest. Before merging one:
 
 ## Homebrew formula (R22)
 
-After the final tag exists (its tarball and sha256 exist only then), write the formula into a checkout
-of the tap repository and push it:
+After the final release is published, `.github/workflows/release-assets.yml` builds
+`security-audit-kit-X.Y.Z.tar.gz` from the tag, attests it (R07a) and uploads it to the release with
+its `.sha256`, `CHECKSUMS` and the `.intoto.jsonl` bundle. Wait for that run (`gh run list
+--workflow release-assets.yml`), then write the formula into a checkout of the tap repository and push
+it. The script downloads the asset, checks it against the `.sha256` asset and, with `gh` present, runs
+`gh attestation verify`; it writes nothing when either fails:
 
 ```sh
 python3 scripts/brew_formula.py vX.Y.Z --out ../homebrew-tap/Formula/security-audit-kit.rb
 cd ../homebrew-tap && git commit -am "security-audit-kit X.Y.Z" && git push
 ```
 
-The formula pins the tarball's sha256 and records the tag's commit, which `security-audit-kit init`
+The formula pins the attested tarball's sha256 (not GitHub's generated archive, whose bytes are not
+guaranteed stable) and records the tag's commit, which `security-audit-kit init`
 passes as `--expect`. It installs a launcher and `uv`; it never brings scanners of its own.
 `release.sh final` prints this step.
 

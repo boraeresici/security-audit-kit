@@ -779,14 +779,49 @@ printf '#!/usr/bin/env bash\nprintf "boot %%s\\n" "$*" > "%s/r22b"\n' "$T5" > "$
 rm -rf "$T5"
 # The formula: pinned tarball sha256 and the tag's commit; a non-release tag is refused.
 R22F="$(mktemp -d)"; ( cd "$KIT_SRC" && git archive --format=tar.gz -o "$R22F/t.tgz" HEAD ) 2>/dev/null
-if python3 "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/f.rb" 2>/dev/null \
+if python3 "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --skip-attestation --out "$R22F/f.rb" 2>/dev/null \
    && grep -q "sha256 \"$(shasum -a 256 "$R22F/t.tgz" 2>/dev/null | awk '{print $1}' || sha256sum "$R22F/t.tgz" | awk '{print $1}')\"" "$R22F/f.rb" \
    && grep -q "SAK_COMMIT:  \"$GOOD\"" "$R22F/f.rb" && grep -q 'depends_on "uv"' "$R22F/f.rb" \
    && { ! have ruby || ruby -c "$R22F/f.rb" >/dev/null 2>&1; } \
    && ! python3 "$KIT_SRC/scripts/brew_formula.py" 9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" >/dev/null 2>&1; then
   ok "R22: the formula pins the tarball's sha256 and the tag's commit, depends on uv only, and is valid Ruby"
 else no "R22: formula generation"; fi
+grep -q 'url "https://github.com/boraeresici/security-audit-kit/releases/download/v9.9.9/security-audit-kit-9.9.9.tar.gz"' "$R22F/f.rb" \
+  && ! grep -q 'archive/refs/tags' "$R22F/f.rb" \
+  && ok "R07a: the formula points at the release's attested tarball asset, not GitHub's generated archive" \
+  || no "R07a: formula url: $(grep 'url ' "$R22F/f.rb")"
+# R07a negative paths, offline with a stand-in gh: a failed verification and a missing gh both write
+# nothing; a passing one is asked for this repo's release workflow, the tag and its commit.
+R22B="$R22F/bin"; mkdir -p "$R22B"; R22PY="$(python3 -c 'import sys; print(sys.executable)')"   # the interpreter itself, not a shim
+# shellcheck disable=SC2016  # the stub expands $* when it runs
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "%s/gh.args"\nexit "${R22_GH_RC:-0}"\n' "$R22F" > "$R22B/gh"; chmod +x "$R22B/gh"
+rm -f "$R22F/g.rb"; R22O="$(PATH="$R22B:/usr/bin:/bin" R22_GH_RC=1 "$R22PY" "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/g.rb" 2>&1)"; R22A=$?
+mkdir -p "$R22F/nogh"; ln -s "$R22PY" "$R22F/nogh/python3"   # a PATH with no gh at all (runners ship one in /usr/bin)
+R22N="$(PATH="$R22F/nogh" "$R22PY" "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/g.rb" 2>&1)"; R22C=$?
+[ "$R22A" -ne 0 ] && [ "$R22C" -ne 0 ] && [ ! -e "$R22F/g.rb" ] && grep -q 'did not verify' <<<"$R22O" && grep -q 'gh not found' <<<"$R22N" \
+  && ok "R07a: a failed attestation and a missing gh both leave the formula unwritten" \
+  || no "R07a: formula written without a verified attestation (rc=$R22A/$R22C): $R22O / $R22N"
+PATH="$R22B:/usr/bin:/bin" R22_GH_RC=0 "$R22PY" "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/g.rb" >/dev/null 2>&1
+grep -q -- "-R boraeresici/security-audit-kit --signer-workflow boraeresici/security-audit-kit/.github/workflows/release-assets.yml --source-ref refs/tags/v9.9.9 --source-digest $GOOD --deny-self-hosted-runners" "$R22F/gh.args" 2>/dev/null && [ -f "$R22F/g.rb" ] \
+  && ok "R07a: verification is bound to release-assets.yml, the tag and its commit (not only the repo)" \
+  || no "R07a: gh attestation args: $(cat "$R22F/gh.args" 2>/dev/null)"
 rm -rf "$R22F"
+# R07a: the release-assets workflow. CI cannot publish a release, so its shape is checked here: write
+# and OIDC permissions on its one job only, every action pinned by commit SHA, no expression expanded
+# inside a run block, and the attested tarball, its sha256, CHECKSUMS and the bundle uploaded.
+python3 -I - "$KIT_SRC/.github/workflows/release-assets.yml" <<'PY' && ok "R07a: release-assets: job-scoped write/OIDC permissions, SHA-pinned actions, no expression in run, four assets uploaded" || no "R07a: release-assets workflow shape"
+import re, sys
+y = open(sys.argv[1], encoding="utf-8").read()
+assert re.search(r"^permissions: \{\}$", y, re.M), "top-level permissions not empty"
+assert y.count("id-token: write") == 1 and y.count("attestations: write") == 1 and y.count("contents: write") == 1
+for u in re.findall(r"uses: (\S+)", y):
+    assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u), u
+blocks = re.findall(r"run: \|\n((?:\s{10}.*\n?)+)", y)
+assert blocks and all("${{" not in b for b in blocks), "expression inside run"
+assert "actions/attest-build-provenance@" in y and "subject-path:" in y
+for a in ('"$NAME.tar.gz"', '"$NAME.tar.gz.sha256"', '"$NAME.CHECKSUMS"', '"$NAME.tar.gz.intoto.jsonl"'):
+    assert a in y, a
+PY
 T3="$(mktemp -d)"; ( cd "$T3" && git init -q )
 ( cd "$T3" && KIT_REPO="$KITREPO" bash "$KIT_SRC/bootstrap.sh" v99.0.0-rc.99 --expect="$GOOD" --no-skills ) >/dev/null 2>&1
 [ -f "$T3/tools/security-audit-kit/.kit-version" ] && [ ! -d "$T3/.claude/skills" ] \
