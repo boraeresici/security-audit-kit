@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-04
+
+### Upgrade notes
+- Nothing to do in a consuming repo. The skills gain one hard boundary (no exploits, DAST or
+  live-target requests); `bootstrap.sh v1.29.0` brings them in.
+
 ### Added
 - **A trust section in the README (F45).** It has three parts:
   - The measured triage accuracy, generated from the committed eval results with its case counts and a small-sample warning (`scripts/trust_table.py`).

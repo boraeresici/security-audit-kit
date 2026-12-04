@@ -19,8 +19,8 @@ Security fixes are listed here only after the release that carries them.
   download and run a package in one step; the agent's pre-install check does not see them yet.
 - **A CI template for consuming repos (F48).** One workflow that runs `scan.sh verify` and
   `GATE_STRICT=1 scan.sh all` on pull requests, so the gate does not depend on every clone's hooks.
-- **A trust section in the README (F45).** Measured triage accuracy, what the kit does and does not
-  do, and the independent reviews it has had, each with its date and outcome.
+- **Checks that inspect nothing fail (F47).** A checker that looked at zero items must not report
+  success; mutation tests show that each check fails when what it guards breaks.
 
 ## How this list changes
 
