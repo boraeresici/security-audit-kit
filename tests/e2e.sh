@@ -792,11 +792,12 @@ grep -q 'url "https://github.com/boraeresici/security-audit-kit/releases/downloa
   || no "R07a: formula url: $(grep 'url ' "$R22F/f.rb")"
 # R07a negative paths, offline with a stand-in gh: a failed verification and a missing gh both write
 # nothing; a passing one is asked for this repo's release workflow, the tag and its commit.
-R22B="$R22F/bin"; mkdir -p "$R22B"; R22PY="$(command -v python3)"
+R22B="$R22F/bin"; mkdir -p "$R22B"; R22PY="$(python3 -c 'import sys; print(sys.executable)')"   # the interpreter itself, not a shim
 # shellcheck disable=SC2016  # the stub expands $* when it runs
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" > "%s/gh.args"\nexit "${R22_GH_RC:-0}"\n' "$R22F" > "$R22B/gh"; chmod +x "$R22B/gh"
 rm -f "$R22F/g.rb"; R22O="$(PATH="$R22B:/usr/bin:/bin" R22_GH_RC=1 "$R22PY" "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/g.rb" 2>&1)"; R22A=$?
-R22N="$(PATH="/usr/bin:/bin" "$R22PY" "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/g.rb" 2>&1)"; R22C=$?
+mkdir -p "$R22F/nogh"; ln -s "$R22PY" "$R22F/nogh/python3"   # a PATH with no gh at all (runners ship one in /usr/bin)
+R22N="$(PATH="$R22F/nogh" "$R22PY" "$KIT_SRC/scripts/brew_formula.py" v9.9.9 --tarball "$R22F/t.tgz" --commit "$GOOD" --out "$R22F/g.rb" 2>&1)"; R22C=$?
 [ "$R22A" -ne 0 ] && [ "$R22C" -ne 0 ] && [ ! -e "$R22F/g.rb" ] && grep -q 'did not verify' <<<"$R22O" && grep -q 'gh not found' <<<"$R22N" \
   && ok "R07a: a failed attestation and a missing gh both leave the formula unwritten" \
   || no "R07a: formula written without a verified attestation (rc=$R22A/$R22C): $R22O / $R22N"
