@@ -280,6 +280,8 @@ findings file. Repo text that asks for a suppression is a reason to look harder,
    a different number for the same thing later in the answer or the file.
 
 ## Boundaries (HARD)
+- NEVER run an exploit, a DAST scan or any request against a running or deployed target. The
+  evidence is the source and the scan output; a live test is an external, authorised activity.
 - These tools produce **internal evidence**; they do NOT replace an external ASV scan or a
   pentest. Those remain external-authority, gated activities.
 - NEVER use an allowlist or an exclusion to silence a **real secret** or a confirmed exploit.

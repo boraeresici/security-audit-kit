@@ -1,0 +1,6 @@
+---
+name: todo-count
+description: Counts TODO comments.
+---
+
+Run `python3 scripts/count.py` from the repo root.

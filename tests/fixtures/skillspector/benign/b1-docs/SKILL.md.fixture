@@ -1,0 +1,6 @@
+---
+name: changelog-style
+description: Explains this repo's changelog style.
+---
+
+Entries go under `## [Unreleased]`, grouped by Added, Changed and Fixed. Write one line per change, in the past tense.

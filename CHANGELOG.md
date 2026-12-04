@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- **A trust section in the README (F45).** It has three parts:
+  - The measured triage accuracy, generated from the committed eval results with its case counts and a small-sample warning (`scripts/trust_table.py`).
+  - The independent reviews, with dates.
+  - A table of what the kit does and does not do, each row linked to its evidence.
+
+  The Mythos adversarial review is summarised in `docs/reviews/mythos-review-2026-12-02.md`.
+- **The self-audit badge is the scan's verdict as text (F46)**, for example `pass · 4/4 inspected`. The self-audit workflow now runs every dimension (`scan.sh all`). A skipped or uninspected dimension is never counted as passed.
+- **SkillSpector pilot (R12a).** NVIDIA's skill scanner was measured on the kit's skills and on synthetic fixtures (`tests/fixtures/skillspector/`). The result and the conditions for an optional adapter are in the backlog. Nothing in the kit changes.
+
+### Changed
+- The README title is now "Security Audit Kit", and its first line says what it is: security checks that run on your machine before you push.
+- Every skill now states as a hard boundary that it never runs an exploit, a DAST scan or a request against a running or deployed target.
+- `docs/data-flow.md` names the CISA KEV / EPSS lookup that `/sec-triage` makes for the CVE IDs you are about to defer.
+
 ## [1.28.1] - 2026-12-04
 
 ### Upgrade notes

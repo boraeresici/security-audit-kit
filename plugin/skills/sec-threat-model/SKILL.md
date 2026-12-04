@@ -152,6 +152,8 @@ in `findings-<TODAY>.md` on the normal path — this adds no dimension, no depen
 - **Accepted / by-design** → note it in the threat-model doc with the rationale (decision on record).
 
 ## Boundaries (HARD)
+- NEVER run an exploit, a DAST scan or any request against a running or deployed target. The
+  evidence is the source and the scan output; a live test is an external, authorised activity.
 - Produces **internal evidence / a design artifact**; does NOT replace an external pentest or a
   formal risk assessment. A threat model lists *what could* go wrong, not proof of what *is* exploitable.
 - It is a snapshot — re-run it when the architecture / trust boundaries change.

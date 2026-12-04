@@ -1,0 +1,98 @@
+{
+  "model": "Claude Opus 5.5",
+  "measured": "2026-12-01",
+  "labels_corrected": {
+    "date": "2026-12-01",
+    "count": 2
+  },
+  "method": "tests/eval/README.md",
+  "splits": [
+    {
+      "split": "dev",
+      "runs": [
+        {
+          "output": "tests/eval/output.opus55.dev.json",
+          "cases": 32,
+          "tp": 16,
+          "fp": 0,
+          "fn": 0,
+          "tn": 16,
+          "precision": 1,
+          "recall": 1,
+          "errors": 0
+        }
+      ]
+    },
+    {
+      "split": "held-out",
+      "runs": [
+        {
+          "output": "tests/eval/output.opus55.holdout.v2.run1.json",
+          "cases": 38,
+          "tp": 19,
+          "fp": 0,
+          "fn": 0,
+          "tn": 19,
+          "precision": 1,
+          "recall": 1,
+          "errors": 0
+        },
+        {
+          "output": "tests/eval/output.opus55.holdout.v2.run2.json",
+          "cases": 38,
+          "tp": 19,
+          "fp": 0,
+          "fn": 0,
+          "tn": 19,
+          "precision": 1,
+          "recall": 1,
+          "errors": 0
+        },
+        {
+          "output": "tests/eval/output.opus55.holdout.v2.run3.json",
+          "cases": 38,
+          "tp": 19,
+          "fp": 0,
+          "fn": 0,
+          "tn": 19,
+          "precision": 1,
+          "recall": 1,
+          "errors": 0
+        },
+        {
+          "output": "tests/eval/output.xcheck.holdout.run1.json",
+          "cases": 38,
+          "tp": 18,
+          "fp": 0,
+          "fn": 1,
+          "tn": 19,
+          "precision": 1,
+          "recall": 0.9473684210526315,
+          "errors": 0
+        },
+        {
+          "output": "tests/eval/output.xcheck.holdout.run2.json",
+          "cases": 38,
+          "tp": 19,
+          "fp": 0,
+          "fn": 0,
+          "tn": 19,
+          "precision": 1,
+          "recall": 1,
+          "errors": 0
+        },
+        {
+          "output": "tests/eval/output.xcheck.holdout.run3.json",
+          "cases": 38,
+          "tp": 19,
+          "fp": 0,
+          "fn": 0,
+          "tn": 19,
+          "precision": 1,
+          "recall": 1,
+          "errors": 0
+        }
+      ]
+    }
+  ]
+}

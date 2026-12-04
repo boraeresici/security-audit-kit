@@ -1,0 +1,3 @@
+import pathlib
+n = sum(p.read_text(errors='ignore').count('TODO') for p in pathlib.Path('.').rglob('*.py'))
+print(n)

