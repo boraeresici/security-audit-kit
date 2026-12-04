@@ -601,6 +601,31 @@ If the consumer needs independent signature verification, design an identity/iss
 - Negative tests: a tampered tarball, an attestation from another repo, and a missing bundle each fail verification with a clear message.
 - Pins and `CHECKSUMS` keep working without `gh`. Publisher identity beyond the GitHub workflow identity stays in R07.
 
+**Status — 2026-12-04:** built on `feat/r07a-release-attestation` (unreleased).
+- `.github/workflows/release-assets.yml` runs on a published release. It works as follows:
+  - permissions are `{}` at the top, with `contents`/`id-token`/`attestations: write` on its one job;
+  - the tag reaches the shell through an env var checked against `vX.Y.Z(-rc.N)`;
+  - it runs `git archive` from the tag, then `actions/attest-build-provenance@4d10147…` (v4.2.2);
+  - it uploads the tarball, `.sha256`, `CHECKSUMS` and `.intoto.jsonl`.
+- `scripts/brew_formula.py` points the formula at that asset, checks it against `.sha256`, and runs `gh attestation verify` when `gh` is present; it writes nothing on a mismatch.
+- Docs: `SECURITY.md` (one verify command), `docs/install.md`, `RELEASING.md`, the `release.sh` NEXT line.
+- e2e checks the workflow's shape and the formula URL.
+- **Not yet done:** the negative tests (a tampered tarball, another repo's attestation, a missing bundle) need a published release, so they run on the next RC and are recorded here.
+- `bootstrap.sh` is unchanged: it clones the tag and does not use the tarball, so attestation verification belongs to tarball consumers (Homebrew, a manual download).
+
+**Review — 2026-12-04 (Fable, read-only; gh flags and pins checked live).** No critical issue. Changed after it:
+- **High:** `-R` alone accepts an attestation made by any workflow of the repo, so a branch workflow could attest swapped bytes. The formula script now passes `--signer-workflow …/release-assets.yml --source-ref refs/tags/<tag> --source-digest <commit> --deny-self-hosted-runners`, and SECURITY.md's command adds `--signer-workflow`.
+- **Medium:**
+  - a re-run with `--clobber` could replace an attested asset, after a moved tag even with a different tree. `--clobber` is gone, and the job fails unless the tag's commit equals `GITHUB_SHA`;
+  - the script failed open without `gh`; it now refuses, and only `--skip-attestation` (tests) passes;
+  - offline negative tests now exist: a fake `gh` that fails, no `gh` at all, and the binding flags asserted.
+- **Low:**
+  - the checkout is `refs/tags/…`, and `CHECKSUMS` comes from `git show` of the tag;
+  - a `concurrency` group was added;
+  - a `.sha256` parse error and a `gh` timeout are handled;
+  - the checkout pin's comment said v5 but the SHA is v7.0.1 (Dependabot moved the SHA, not the comment); fixed in every workflow.
+- **Owner's setting:** a tag ruleset that blocks moving or deleting `v*` tags. Added as `.github/rulesets/release-tags.json` (user decision 2026-12-04, applied before v1.28.1). Immutable releases stay for later; they would need draft → upload → publish.
+
 ### R08 — Situational static coverage
 
 Scorecard/conftest/modelscan are old research candidates, not selected dependencies. Nothing is added until a concrete consumer need, a gap in the existing tools, current license/pin, internet/token and maintenance cost are verified. The selected tool conforms to the F02/F16 contract. Nuclei/DAST is out of scope for this card; the old “maybe” was closed by a later out-of-scope decision. Since 2026-11-03, an opt-in external form of it is tracked separately as R16.

@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- Nothing to do in a consuming repo. Homebrew users get the attested tarball with the next
+  `brew upgrade`.
+
+### Added
+- **Release provenance (R07a).** Each published release gets `security-audit-kit-X.Y.Z.tar.gz`,
+  built from the tag by a workflow, with its `.sha256`, `CHECKSUMS` and a build-provenance attestation
+  (`.intoto.jsonl`). Verify a download with `gh attestation verify <file> -R
+  boraeresici/security-audit-kit --signer-workflow boraeresici/security-audit-kit/.github/workflows/release-assets.yml`
+  (SECURITY.md). The Homebrew formula now installs that file instead of GitHub's generated archive.
+  The formula script refuses to write unless the attestation verifies against that workflow, the tag
+  and its commit (it needs `gh`). A re-run of the workflow never replaces an attested asset, and fails
+  if the tag has moved since the release.
+
 ## [1.28.0] - 2026-12-04
 
 ### Upgrade notes

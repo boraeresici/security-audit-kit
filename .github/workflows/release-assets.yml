@@ -1,0 +1,71 @@
+# R07a: every published release (and pre-release) gets a tarball built from its tag, its sha256,
+# the kit's CHECKSUMS, and a build-provenance attestation of the tarball, as Release assets.
+# The Homebrew formula points at this tarball, not at GitHub's generated archive.
+#
+# Verify a download:
+#   gh attestation verify security-audit-kit-X.Y.Z.tar.gz -R boraeresici/security-audit-kit
+#
+# The tag name reaches the shell only through an environment variable, checked against the release
+# pattern; no expression is expanded inside a run block. Write and OIDC permissions sit on this one
+# job only.
+name: release-assets
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+# One run per release; a re-run never races another.
+concurrency:
+  group: release-assets-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # upload the Release assets
+      id-token: write        # keyless signing (Sigstore through GitHub's OIDC)
+      attestations: write    # store the attestation
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check the tag
+        run: |
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' \
+            || { echo "::error::not a release tag: $TAG"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build the tarball from the tag
+        id: build
+        run: |
+          # The tag must still point where it pointed when the release was published: a re-run after a
+          # moved tag would attest a different tree under the old event (Fable review).
+          tagged="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          [ "$tagged" = "$GITHUB_SHA" ] || { echo "::error::$TAG is $tagged now, the release event was for $GITHUB_SHA"; exit 1; }
+          ver="${TAG#v}"
+          name="security-audit-kit-$ver"
+          git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" "refs/tags/$TAG"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+          git show "refs/tags/$TAG:CHECKSUMS" > "$name.CHECKSUMS"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          cat "$name.tar.gz.sha256"
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: ${{ steps.build.outputs.name }}.tar.gz
+      - name: Upload the assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.build.outputs.name }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "$NAME.tar.gz.intoto.jsonl"
+          # No --clobber: an attested asset is never replaced by a re-run; delete it by hand if you mean it.
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" \
+            "$NAME.tar.gz" "$NAME.tar.gz.sha256" "$NAME.CHECKSUMS" "$NAME.tar.gz.intoto.jsonl"
