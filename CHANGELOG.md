@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-04
+
 ### Upgrade notes
 - **A path in `.security-audit.conf` must stay inside the repo** (F61): `PY_VENV`, `SAST_PATHS`,
   `JS_DIRS`, `TF_DIR`, `SEMGREP_LOCAL_RULES`. An absolute path, a `..` step or a link out of the repo
