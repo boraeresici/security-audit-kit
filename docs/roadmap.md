@@ -10,9 +10,6 @@ Security fixes are listed here only after the release that carries them.
 
 ## Next
 
-- **Release attestation (R07a).** Each release tarball gets a build-provenance attestation from the
-  release run (keyless, through GitHub's OIDC), and the Homebrew formula points at that attested
-  file. Today a consumer's strongest check is `bootstrap.sh <tag> --expect=<sha>`.
 - **Many repos on one machine (R23).** Commands that check and update every repo under a folder in
   one go (`security-audit-kit check-all`, `update-all`). Under evaluation: an opt-in machine mode
   for solo work, where the Homebrew copy of the kit runs the scans and nothing is vendored. The

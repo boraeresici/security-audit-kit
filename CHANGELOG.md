@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.28.1] - 2026-12-04
+
 ### Upgrade notes
 - Nothing to do in a consuming repo. Homebrew users get the attested tarball with the next
   `brew upgrade`.
