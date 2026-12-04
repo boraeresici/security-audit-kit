@@ -5,6 +5,23 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-04 — v1.28.0 released (F61, UAT-1…8); remediation plan folded in
+
+- **v1.28.0** (minor, `5afff23` after rc.1): F61 (Mythos review; committed config paths stay in the repo) and the v1.27.1 user acceptance fixes UAT-1, 2, 3, 4, 5, 7 and 8. Both were reviewed by Fable, and every review finding is a trust-gate case.
+  - Dogfood: all `ok`, and no real project's config tripped F61.
+  - Homebrew: formula `853e7b8`, checked with `brew install`, `brew test` and `brew audit --strict`.
+  - `stable` moved; `release` stays at v1.22.1.
+- **The F62–F67 plan** (`cd06dec`, entry below) ships with the next development PR, as the user asked; no PR of its own.
+- **Checked against v1.28.0:** UAT-1 put the five shipped skill names in `scan.sh`'s policy line. F65's "lands with" list gains that list, and F67's skill-list check covers it.
+
+## 2026-12-04 — Post-triage remediation track planned (F62–F67)
+
+- **Trigger:** the user brought a draft fix-analysis skill and asked how triage compares with Trail of Bits, Snyk Fix and OWASP-style skills. Checked against `168cce1`: data flow across files, FPs on record and partial variant analysis exist; validation against the threat model, a provenance stamp, finding dates and a post-triage fix plan do not.
+- **Cards:** F62 (triage reads the base-branch threat model), F63 (provenance stamp), F64 (lifecycle ledger, written only by `scan.sh`), F65 (`sec-fix-plan` skill), F66 (contributor doc for a local plugin), F67 (the skill and records on every surface, including a Herdr *Plan* button).
+- **Decisions (user):** ledger written only by `scan.sh`; `sec-audit` offers the plan, never runs it unasked; implementer suggestion by size, concrete model only for the current host; slot 8k after 8j.
+- **Independent review (Fable, on the diff and the code):** 9 must-fix and 16 should-fix points, all worked into the cards. Main changes: F62 may only add scrutiny and reads the model from the merge-base; F63's stamp comes from a new `scan.sh stamp`, with no guessed version; F64 gets a stricter resolve rule, a judgment lifecycle and transition-only writes, and moves to slot 9b behind F19b and R15c; F65 lands with the skill lists and shared blocks so the tree stays green; F67's Herdr button reads `evidence.json`.
+- **Not taken:** a CodeQL engine or named-model assignment in the skill text. Design and skill draft: local note `REMEDIATION-DESIGN.local.md`. Plan change; nothing implemented.
+
 ## 2026-12-03 — User acceptance of v1.27.1; v1.27.2 released (UAT-6)
 
 - **UAT:** the user ran v1.27.1 end to end as a user (`~/uat/`, guided step by step). Results are on the UAT card. The boundary held. In particular, on a tampered-kit branch the Claude agent stopped and left the decision to the user.
