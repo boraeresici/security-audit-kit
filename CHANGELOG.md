@@ -9,8 +9,9 @@ All notable changes to this project are documented here. The format is based on
 ### Upgrade notes
 - A scan that inspected nothing no longer reads as a pass. Where it did before, the status is now:
   - `secret`: gitleaks scanned 0 commits → `indeterminate`.
-  - `sast`: semgrep saw 0 files → `not_applicable`; ran 0 rules → `indeterminate`.
-  - `iac`: checkov checked 0 resources → `not_applicable`.
+  - `sast`: semgrep saw 0 files → `not_applicable`; had no rule to run → `indeterminate`.
+  - `iac`: checkov could not parse a terraform file → `indeterminate`; checked 0 resources →
+    `not_applicable`.
 
   `indeterminate` blocks only under `GATE_STRICT=1`, as before. A repo whose scans inspect
   something sees no change.
@@ -18,10 +19,10 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 - **Checks that inspect nothing fail, and a test that breaks them on purpose (F47).**
   - `docs/checkers.md` lists every checker, what it counts as inspected, and what it reports at zero.
-  - `tests/mutants.py` breaks each check on purpose (12 named mutants: a skipped dimension read as
+  - `tests/mutants.py` breaks each check on purpose (14 named mutants: a skipped dimension read as
     pass, `verify` returning 0, a hook that exits early, a grader that always passes, the two eval
-    parsers disagreeing, each zero-inspected guard). The suite must go red for every one; CI runs
-    one job per mutant, plus a baseline on the unmutated copy.
+    parsers disagreeing, each zero-inspected guard). Each must be killed by the test meant for it.
+    CI runs a baseline on the unmutated copy first, then one job per mutant.
   - `tests/eval/check.mjs` tests the eval graders, which the offline e2e could not run.
   - Offline tests that the git hooks themselves block when their scan fails.
 

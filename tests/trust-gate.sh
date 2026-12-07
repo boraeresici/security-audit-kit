@@ -8,7 +8,7 @@ unset VIRTUAL_ENV SKIP_SECURITY
 KIT_SRC="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
-# E2E_FAIL_FAST=1 stops at the first failure: tests/mutants.sh needs only "did it go red" (F47).
+# E2E_FAIL_FAST=1 stops at the first failure: tests/mutants.py needs only "did it go red" (F47).
 no(){ FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; [ "${E2E_FAIL_FAST:-0}" = 1 ] && exit 1; return 0; }
 G=(-c user.email=t@t -c user.name=t -c init.defaultBranch=main)
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT

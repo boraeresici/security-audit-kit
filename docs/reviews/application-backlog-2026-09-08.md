@@ -1757,17 +1757,23 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 **Status — 2026-12-07 (`feat/package-2`, part 1 of 2):**
 - **Inventory:** `docs/checkers.md`, one row per checker: what counts as inspected, the status at zero, the test, the mutant.
 - **Zero inspected is never a pass:**
-  - semgrep's "Ran N rules on M files": 0 files → `not_applicable`, 0 rules → `indeterminate`;
+  - semgrep's "Ran N rules on M files": 0 files → `not_applicable`; no effective rule (semgrep then prints "with 0 Code rules" and "Nothing to scan.", not a "Ran" line) → `indeterminate`;
   - gitleaks' "N commits scanned": 0 → `indeterminate` (the worktree false-clean);
-  - checkov: passed + failed + skipped = 0 → `not_applicable`;
+  - checkov: a parsing error → `indeterminate` (GATE_STRICT blocks it); passed + failed + skipped = 0 with none → `not_applicable`;
   - `linkcheck.py`: no file or no link → exit 1 (it also exited 0 on a broken link);
   - `trust_table.py --check`: a run with no scored REAL case fails.
 
   Without a summary line from the tool, the exit code stands, so an unknown output format cannot block.
 - **"To verify" items, both confirmed and fixed:** the merge-time secret helper's exit status is checked, and its count must match gitleaks'; `json_str` escapes control characters (`raw_log` goes through it too).
-- **Mutants:** `tests/mutants.py`, 12 named mutants: the card's five (skip check, `verify` → 0, a grader that always passes, a hook that exits 0 early, both hooks; the two parsers disagreeing), plus one per zero-inspected guard and the merge helper. Each is applied to a copy with CHECKSUMS regenerated; an anchor that no longer matches exactly once fails. A `baseline` run on the unmutated copy must be green, so a suite that fails on the copy cannot "kill" every mutant. CI: one job per mutant after e2e; e2e checks the CI list equals `--list`.
+- **Mutants:** `tests/mutants.py`, 14 named mutants: the card's five (skip check, `verify` → 0, a grader that always passes, a hook that exits 0 early, both hooks; the two parsers disagreeing), plus one per zero-inspected guard and the merge helper. Each is applied to a copy with CHECKSUMS regenerated; an anchor that no longer matches exactly once fails. A mutant counts as killed only when the suite's first failure is the test named for it, so a flake or an unrelated break is not a kill. A `baseline` run on the unmutated copy must be green; in CI it is its own job, and the mutant jobs wait for it. e2e checks the CI list equals `--list`.
 - **Gaps found on the way:** the git hooks had no offline test (the docker-backed ones skip in CI), and the eval graders never ran in CI (no node on the offline PATH). Both are covered now: offline hook tests in e2e, and `node tests/eval/check.mjs` as a CI step.
 - **Known limits, written in `docs/checkers.md`:** the staged secret scan has no count to read; an empty project venv is audited as it is.
+- **Independent review (Fable, 2026-12-07), against real gitleaks 8.21.2, semgrep 1.166.0, checkov 3.3.1, bash 3.2 and 5.2:**
+  - High: semgrep with no effective rule prints no "Ran" line, so the 0-rule guard never fired. Fixed: it reads semgrep's real output; the e2e input was a line semgrep does not print.
+  - Medium: unparseable terraform became `not_applicable`, which GATE_STRICT never blocks. Fixed: `indeterminate`.
+  - Medium: a mutant counted as killed on any failure. Fixed: the first failure must be its own test; the baseline gates the mutant jobs.
+  - Low, fixed: no job timeout; a timeout left grandchildren running; an untracked nested repo broke the copy; `json_str` mangled a C1 control on bash 3.2 in a UTF-8 locale (now in the C locale).
+  - Low, kept and written down: checkov counts are summed across roots; the merge-helper mutant is equivalent for the gate (the count check also blocks), and its test names the cause.
 - **Open, part 2:** the real-scanner contract job (one job per pinned tool on a known-bad fixture, `SARIF=0` and `SARIF=1`).
 
 ### Addenda from the 2026-12-01 independent project review (Fable)

@@ -870,6 +870,12 @@ scan_sast(){
 semgrep_inspected(){   # <semgrep exit> <captured output>
   [ "$1" -eq 0 ] || return 0
   local line r f
+  # With no effective rule (every rule below the gated severity, or `rules: []`) semgrep prints no
+  # "Ran ..." line: it says "with 0 Code rules:" and "Nothing to scan." and exits 0 (semgrep 1.166.0).
+  if grep -Eq 'with 0 Code rules|^Nothing to scan\.' "$2" 2>/dev/null; then
+    warn sast "INDETERMINATE — semgrep had 0 rules to run; nothing was inspected"
+    dim_mark indeterminate "semgrep ran 0 rules"; return "$RC_INDETERMINATE"
+  fi
   line="$(grep -Eo 'Ran [0-9]+ rules? on [0-9]+ files?' "$2" 2>/dev/null | tail -1)"
   [ -n "$line" ] || return 0
   r="$(awk '{print $2}' <<<"$line")"; f="$(awk '{print $5}' <<<"$line")"
@@ -1104,11 +1110,20 @@ with open(sys.argv[1], "w", encoding="utf-8") as fh:
   # F47: checkov that checked no resource (a .tf with none it knows, a parse it gave up on) prints no
   # count, or zeros: nothing was inspected, which is not a pass. A skipped check (#checkov:skip) was
   # looked at and suppressed, so it counts.
-  if [ "$(awk -F'checks: ' '/Passed checks: /{split($2,a,","); split($3,b,","); split($4,c,","); n+=a[1]+b[1]+c[1]} END{print n+0}' <<<"$ckout")" -eq 0 ]; then
-    dim_na iac "checkov checked no resources in $tf -> nothing inspected"; return 0
-  fi
+  local checked perr
+  checked="$(awk -F'checks: ' '/Passed checks: /{split($2,a,","); split($3,b,","); split($4,c,","); n+=a[1]+b[1]+c[1]} END{print n+0}' <<<"$ckout")"
+  perr="$(awk -F'Parsing errors: ' 'NF>1{split($2,a,","); n+=a[1]} END{print n+0}' <<<"$ckout")"
   failed="$(awk -F'Failed checks: ' 'NF>1{split($2,a,","); n+=a[1]} END{print n+0}' <<<"$ckout")"
-  [ "$failed" -gt 0 ] && dim_mark findings "$failed failed check(s) (soft, not blocking)"
+  if [ "$failed" -gt 0 ]; then
+    dim_mark findings "$failed failed check(s) (soft, not blocking)${perr:+$([ "$perr" -gt 0 ] && printf ' · %s file(s) checkov could not parse' "$perr")}"
+    return 0
+  fi
+  # Terraform that checkov could not parse was not inspected: indeterminate, which GATE_STRICT blocks.
+  if [ "$perr" -gt 0 ]; then
+    warn iac "INDETERMINATE — checkov could not parse $perr terraform file(s); they were not inspected"
+    dim_mark indeterminate "checkov could not parse $perr file(s)"; return 0
+  fi
+  [ "$checked" -eq 0 ] && dim_na iac "checkov checked no resources in $tf -> nothing inspected"
   return 0
 }
 
@@ -2567,7 +2582,7 @@ fi
 
 # JSON string or null: free prose (a warn line, a path, a config string).
 json_str(){ [ -n "$1" ] || { printf 'null'; return; }
-  local v="${1//\\/\\\\}" c; v="${v//\"/\\\"}"
+  local LC_ALL=C v="${1//\\/\\\\}" c; v="${v//\"/\\\"}"
   # Control characters are escaped too (F47): a newline or tab in a path must not break the JSON.
   v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; v="${v//$'\t'/\\t}"
   while [[ "$v" =~ ([[:cntrl:]]) ]]; do

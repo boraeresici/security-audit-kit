@@ -22,7 +22,7 @@ unset RELEASE_BRANCH STABLE_BRANCH RELEASE_REQUIRED_CHECKS RELEASE_GH
 KIT_SRC="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
-# E2E_FAIL_FAST=1 stops at the first failure: tests/mutants.sh needs only "did it go red" (F47).
+# E2E_FAIL_FAST=1 stops at the first failure: tests/mutants.py needs only "did it go red" (F47).
 no(){ FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; [ "${E2E_FAIL_FAST:-0}" = 1 ] && exit 1; return 0; }
 skip(){ printf '  \033[33mSKIP\033[0m %s\n' "$1"; }
 have(){ command -v "$1" >/dev/null 2>&1; }
@@ -882,13 +882,14 @@ else
 fi
 # F47: CI runs every mutant tests/mutants.py names, and the baseline (a mutant left out of the CI
 # list would be a check nothing runs).
-python3 -I - "$KIT_SRC" <<'PY' && ok "F47: ci.yml's mutants matrix is baseline + every mutant in tests/mutants.py" || no "F47: ci.yml mutants matrix differs from tests/mutants.py --list"
+python3 -I - "$KIT_SRC" <<'PY' && ok "F47: ci.yml runs the mutants baseline first, then every mutant in tests/mutants.py" || no "F47: ci.yml mutants jobs differ from tests/mutants.py --list"
 import re, subprocess, sys
 root = sys.argv[1]
 names = [l.split()[0] for l in subprocess.run([sys.executable, "-I", root + "/tests/mutants.py", "--list"], capture_output=True, text=True, check=True).stdout.splitlines()]
 y = open(root + "/.github/workflows/ci.yml", encoding="utf-8").read()
 m = re.search(r"\n  mutants:\n(?:.*\n)*?        mutant:\n((?:          - \S+\n)+)", y)
-assert m and re.findall(r"- (\S+)", m.group(1)) == ["baseline", *names], (names,)
+assert m and re.findall(r"- (\S+)", m.group(1)) == names, (names,)
+assert re.search(r"\n  mutants:\n    needs: mutants-baseline\n", y) and "tests/mutants.py baseline" in y
 PY
 # F47: a run that scored nothing adds up (0 = 0) and must still fail the check.
 ( cd "$KIT_SRC" && python3 -I -c 'import copy, json, sys; sys.path.insert(0, "scripts"); import trust_table as t
@@ -2877,6 +2878,14 @@ if [ -x /usr/bin/python3 ]; then
   f02 iac
   [[ "$(f02dim iac)" == "not_applicable allow "*"checked no resources"* ]] && ok "F47: checkov with no summary line -> not_applicable, not pass" \
     || no "F47: checkov no output -> got '$(f02dim iac)'"
+  f02 iac F02_OUT="Passed checks: 0, Failed checks: 0, Skipped checks: 0, Parsing errors: 1"
+  [[ "$(f02dim iac)" == "indeterminate "*"could not parse 1"* ]] && ok "F47: checkov that could not parse the terraform -> indeterminate, not not_applicable" \
+    || no "F47: checkov parse error -> got '$(f02dim iac)'"
+  f02 iac F02_OUT="Passed checks: 0, Failed checks: 0, Skipped checks: 0, Parsing errors: 1" GATE_STRICT=1
+  [ "$F02RC" -ne 0 ] && ok "F47: under GATE_STRICT an unparsed terraform blocks" || no "F47: strict + checkov parse error allowed (rc=$F02RC)"
+  f02 iac F02_OUT="Passed checks: 1, Failed checks: 2, Skipped checks: 0, Parsing errors: 1"
+  [[ "$(f02dim iac)" == "findings allow "*"could not parse"* ]] && ok "F47: checkov findings plus a parse error -> findings, and the reason names the parse error" \
+    || no "F47: checkov findings + parse error -> got '$(f02dim iac)'"
   f02 iac F02_OUT="Passed checks: 0, Failed checks: 0, Skipped checks: 2"
   [[ "$(f02dim iac)" == "pass allow"* ]] && ok "F47: checkov with only skipped checks -> pass (inspected, suppressed)" \
     || no "F47: checkov only skipped -> got '$(f02dim iac)'"
@@ -3403,6 +3412,9 @@ f47s(){ (cd "$F47/repo" && env PATH="$F47/shims:$F33SYS" F47_OUT="$1" "$BASH" to
   F47ST="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([x["status"] for x in d["dimensions"] if x["name"]=="sast"][0])' "$F47/repo/docs/security/scan-findings/summary.json" 2>/dev/null)"; }
 f47s "Ran 119 rules on 0 files: 0 findings."
 [ "$F47ST" = not_applicable ] && ok "F47: semgrep on 0 files -> not_applicable, not pass" || no "F47: semgrep on 0 files -> $F47ST (rc=$F47RC)"
+f47s "$(printf 'Scanning 1 file tracked by git with 0 Code rules:\nNothing to scan.')"
+[ "$F47ST" = indeterminate ] && ok "F47: semgrep with no effective rule (its real output: \"with 0 Code rules\", \"Nothing to scan.\") -> indeterminate" \
+  || no "F47: semgrep with 0 Code rules -> $F47ST (rc=$F47RC)"
 f47s "Ran 0 rules on 12 files: 0 findings."
 [ "$F47ST" = indeterminate ] && ok "F47: semgrep with 0 rules -> indeterminate (blocks only under GATE_STRICT, as everywhere)" || no "F47: semgrep with 0 rules -> $F47ST (rc=$F47RC)"
 f47s "Ran 1 rule on 1 file: 0 findings."

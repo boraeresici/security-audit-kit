@@ -17,19 +17,21 @@ ever counted as a pass.
 | Any dimension whose tool is missing | the tool ran | `skipped`, never `pass` | e2e F02 · `skip-reads-as-pass` |
 | `secret`, full history (gitleaks `detect`) | gitleaks' "N commits scanned" | `indeterminate` (0 commits: an empty history, or the worktree mount gitleaks cannot see through). A shallow clone is named in the reason | e2e F47 · `secret-zero-commits` |
 | `secret`, staged (gitleaks `protect --staged`) | the staged diff | gitleaks prints no count here; git refuses an empty commit unless asked (`--allow-empty`) | e2e pre-commit (docker) and F47 (offline) |
-| `secret`, during a merge | every finding gitleaks reported, each classified as incoming or yours | `error` when the classifier fails or classifies a different number of findings | e2e F47 · `merge-helper-unchecked` |
-| `sast`, `changed` (semgrep) | semgrep's "Ran N rules on M files" | 0 files → `not_applicable`; 0 rules → `indeterminate`. No summary line: the exit code stands | e2e F47 · `sast-zero-inspected` |
+| `secret`, during a merge | every finding gitleaks reported, each classified as incoming or yours | `error` when the classifier fails or classifies a different number of findings (two checks: either alone blocks) | e2e F47 · `merge-helper-unchecked` |
+| `sast`, `changed` (semgrep) | semgrep's "Ran N rules on M files", or its "with 0 Code rules" / "Nothing to scan." when no rule applies | 0 files → `not_applicable`; no effective rule → `indeterminate`. No summary line: the exit code stands | e2e F47 · `sast-zero-files`, `sast-zero-rules` |
 | `py-deps` | a project venv, or committed manifests read by osv-scanner | no Python manifest → `not_applicable`; no venv and no readable manifest, or none parsed → `indeterminate` | e2e F02 and py-deps fixtures |
 | `js-deps` | each JS project directory with a lockfile | none auditable → `skipped`; no JS project → `not_applicable` | e2e F02 |
-| `iac` (checkov) | passed + failed + skipped checks over every terraform root | no `.tf` → `not_applicable`; 0 checks → `not_applicable` ("checked no resources") | e2e F02, F47 · `iac-zero-checks` |
+| `iac` (checkov) | passed + failed + skipped checks over every terraform root, and its "Parsing errors" | no `.tf` → `not_applicable`; a file it could not parse → `indeterminate` (named next to findings, if any); 0 checks and no parse error → `not_applicable` | e2e F02, F47 · `iac-zero-checks`, `iac-parse-errors` |
 | `container` (trivy fs) | the repo as a filesystem target | an `fs` scan always has a target; a failed run is `error` | e2e F02 |
 | `osv` | lockfiles across ecosystems | none found (exit 128) → `not_applicable` | e2e F02 |
 | `guarddog` | each package the manifests ask for | no manifest → `not_applicable`; with `SARIF=1`, a package it could not fetch is named as not checked | e2e F16b |
 | `zizmor` | the workflows under `.github/workflows` | none → `not_applicable`; an unreadable SARIF → `error` | e2e F51 |
 | `sbom` (syft) | an inventory, not a gate | a failed run → `error` | e2e |
 
-**Known limits.** A project venv that holds no packages is audited as it is: pip-audit reports what
-it found there. `edit` (the per-file check after an agent edit) says "not checked", never clean,
+**Known limits.**
+- A project venv that holds no packages is audited as it is: pip-audit reports what it found there.
+- checkov's counts are summed over every terraform root, so a root with no resource next to one
+  with resources is not named on its own. `edit` (the per-file check after an agent edit) says "not checked", never clean,
 when it could not run.
 
 ## The gate around the scans
@@ -54,7 +56,11 @@ when it could not run.
 
 ```bash
 python3 -I tests/mutants.py --list      # the named mutants
-python3 -I tests/mutants.py NAME...     # some of them; with no name, all (slow: one e2e run each)
+python3 -I tests/mutants.py baseline    # both suites green on the unmutated copy
+python3 -I tests/mutants.py NAME...     # some of them; with no name, baseline and all (slow)
 ```
 
-CI runs one mutant per job. A new check gets a row here, a test that fails without it, and a mutant.
+A mutant counts as killed only when the suite's first failure is the test meant for it; a kill by
+another test (a flake, an unrelated break) fails the run. In CI the baseline is a job of its own,
+and one job per mutant waits for it. A new check gets a row here, a test that fails without it, and
+a mutant.

@@ -13,7 +13,7 @@ The current implementation order and acceptance criteria are in the [unified wor
   - the two "to verify" items from Fable's review (merge helper fail-open, `json_str`), confirmed and fixed;
   - offline tests for the git hooks;
   - `tests/eval/check.mjs`;
-  - `tests/mutants.py` with 12 mutants and a baseline, one CI job each;
+  - `tests/mutants.py` with 14 mutants, each killed by its own test, after a baseline job;
   - the inventory in `docs/checkers.md`.
 - **Part 2 still open:** the real-scanner contract job.
 - Package 2 continues with F48, F12d, F49.
