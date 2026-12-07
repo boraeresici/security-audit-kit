@@ -125,7 +125,7 @@ Dates, findings and fixes: [docs/trust.md](docs/trust.md).
 | [Your own rules and suppressions](docs/rules.md) | repo-local semgrep/gitleaks rules; suppressing a finding everywhere it is reported |
 | [The judgment skills](docs/skills.md) | `/sec-sast-deep`, `/sec-ai-review`, `/sec-threat-model`, `/sec-audit`, cadence |
 | [Configuration](docs/configuration.md) | `.security-audit.conf`, the config check, triage exclusions |
-| [How it was reviewed](docs/trust.md) · [What leaves the machine](docs/data-flow.md) · [Privacy](PRIVACY.md) · [Threat model](docs/threat-model.md) · [`summary.json`](docs/schema/summary.md) · [Evidence matrix](docs/evidence-matrix.md) | trust and contracts |
+| [How it was reviewed](docs/trust.md) · [Checks that inspect nothing](docs/checkers.md) · [What leaves the machine](docs/data-flow.md) · [Privacy](PRIVACY.md) · [Threat model](docs/threat-model.md) · [`summary.json`](docs/schema/summary.md) · [Evidence matrix](docs/evidence-matrix.md) | trust and contracts |
 | [Roadmap](docs/roadmap.md) | what is planned next (a direction, not a promise) |
 
 ## Architecture

@@ -741,9 +741,18 @@ scan_secret(){
   if [ -n "$sh" ]; then say secret "gitleaks detect (fetched history only) — $sh"; dim_mark "" "$sh"
   else say secret "gitleaks detect (full history)"; fi
   git_mounts
+  local go="$RUN_DIR/gitleaks.out" rc
   # shellcheck disable=SC2086
   docker run --rm -v "$ROOT:/repo:ro" "${GITM[@]+"${GITM[@]}"}" "${OUTM[@]+"${OUTM[@]}"}" -w /repo "$(img ghcr.io/gitleaks/gitleaks "$GITLEAKS_VER" "$GITLEAKS_DIGEST")" \
-    detect --source /repo $cfg $rep --redact --exit-code 1 --verbose
+    detect --source /repo $cfg $rep --redact --exit-code 1 --verbose 2>&1 | tee "$go"
+  rc=${PIPESTATUS[0]}
+  # F47: "no leaks found" after 0 commits is the worktree false-clean (see git_mounts) or an empty
+  # history: nothing was inspected. Read gitleaks' own "N commits scanned"; without one, the exit stands.
+  if [ "$rc" -eq 0 ] && [ "$(grep -Eo '[0-9]+ commits? scanned' "$go" 2>/dev/null | tail -1 | awk '{print $1}')" = 0 ]; then
+    warn secret "INDETERMINATE — gitleaks scanned 0 commits; nothing was inspected"
+    dim_mark indeterminate "gitleaks scanned 0 commits"; return "$RC_INDETERMINATE"
+  fi
+  return "$rc"
 }
 
 # ---- secret, staged changes only (gitleaks protect --staged) — sub-second ----
@@ -780,6 +789,8 @@ scan_secret_merge(){
   rc=$?
   [ "$rc" -eq 0 ] && [ -f "$od/staged.json" ] || { rm -rf "$od"; dim_error secret "gitleaks exit $rc (staged scan of a merge failed)"; return 1; }
   local lines own=0 inc=0
+  # A helper that fails must not read as "no findings" (F47): its exit status is checked, and it
+  # must print one line per finding gitleaks reported.
   lines="$(python3 -I - "$od/staged.json" <<'PY'
 import json, subprocess, sys
 def lines(spec):
@@ -797,7 +808,11 @@ for f in json.load(open(sys.argv[1])) or []:
     kind = "in" if line is not None and line in theirs else "own"
     print(f"{kind}\t{path}:{n}\t{f.get('RuleID')}")
 PY
-)"
+)" || { rm -rf "$od"; dim_error secret "could not tell incoming lines from yours in the merge scan (helper failed)"; return 1; }
+  local want; want="$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1])) or []))' "$od/staged.json" 2>/dev/null)"
+  if [ "$want" != "$(grep -c . <<<"$lines" || true)" ]; then
+    rm -rf "$od"; dim_error secret "merge scan: gitleaks reported ${want:-?} finding(s), the helper classified a different number"; return 1
+  fi
   rm -rf "$od"
   own="$(grep -c '^own' <<<"$lines" || true)"; inc="$(grep -c '^in' <<<"$lines" || true)"
   if [ "$inc" -gt 0 ]; then
@@ -841,9 +856,35 @@ scan_sast(){
   local out=(); [ "$SARIF" = "1" ] && out=(--sarif --output "$SARIF_DIR/semgrep.sarif")
   say sast "semgrep ($paths, ==$SEMGREP_VER) [$SEMGREP_CONFIGS]"
   # SEMGREP_CONFIGS and SAST_PATHS are space-separated by contract (no spaces inside a path).
+  local so="$RUN_DIR/semgrep.out" rc
   # shellcheck disable=SC2086
-  pyrun semgrep "$SEMGREP_VER" semgrep scan $SEMGREP_CONFIGS --metrics off --error --severity ERROR --exclude "$(record_rel)" ${out[@]+"${out[@]}"} $paths
-  semgrep_rc $?
+  pyrun semgrep "$SEMGREP_VER" semgrep scan $SEMGREP_CONFIGS --metrics off --error --severity ERROR --exclude "$(record_rel)" ${out[@]+"${out[@]}"} $paths 2>&1 | tee "$so"
+  rc=${PIPESTATUS[0]}
+  semgrep_inspected "$rc" "$so" || return $?
+  semgrep_rc "$rc"
+}
+
+# F47: a semgrep run that saw no files or ran no rules inspected nothing; that is never a pass.
+# Reads semgrep's own summary line ("Ran N rules on M files"); without one, the status is left alone.
+# Returns 0 to go on to semgrep_rc, else the dimension's final code.
+semgrep_inspected(){   # <semgrep exit> <captured output>
+  [ "$1" -eq 0 ] || return 0
+  local line r f
+  # With no effective rule (every rule below the gated severity, or `rules: []`) semgrep prints no
+  # "Ran ..." line: it says "with 0 Code rules:" and "Nothing to scan." and exits 0 (semgrep 1.166.0).
+  if grep -Eq 'with 0 Code rules|^Nothing to scan\.' "$2" 2>/dev/null; then
+    warn sast "INDETERMINATE — semgrep had 0 rules to run; nothing was inspected"
+    dim_mark indeterminate "semgrep ran 0 rules"; return "$RC_INDETERMINATE"
+  fi
+  line="$(grep -Eo 'Ran [0-9]+ rules? on [0-9]+ files?' "$2" 2>/dev/null | tail -1)"
+  [ -n "$line" ] || return 0
+  r="$(awk '{print $2}' <<<"$line")"; f="$(awk '{print $5}' <<<"$line")"
+  if [ "$f" -eq 0 ]; then dim_na sast "semgrep found no files to scan -> nothing inspected"; return 0; fi
+  if [ "$r" -eq 0 ]; then
+    warn sast "INDETERMINATE — semgrep ran 0 rules on $f files; nothing was inspected"
+    dim_mark indeterminate "semgrep ran 0 rules"; return "$RC_INDETERMINATE"
+  fi
+  return 0
 }
 
 # semgrep --error: 1 = findings at the gated severity; 2+ = the scan itself failed (bad config,
@@ -894,9 +935,12 @@ scan_sast_changed(){
   [ "${#files[@]}" -eq 0 ] && { dim_na sast "no changed files $vs -> semgrep skipped"; return 0; }
   local out=(); [ "$SARIF" = "1" ] && out=(--sarif --output "$SARIF_DIR/semgrep.sarif")
   say sast "semgrep (changed files $vs, ==$SEMGREP_VER) [$SEMGREP_CONFIGS]"
+  local so="$RUN_DIR/semgrep.out" rc
   # shellcheck disable=SC2086  # SEMGREP_CONFIGS only: flags, space-separated by contract
-  pyrun semgrep "$SEMGREP_VER" semgrep scan $SEMGREP_CONFIGS --metrics off --error --severity ERROR --exclude "$(record_rel)" ${out[@]+"${out[@]}"} "${files[@]}"
-  semgrep_rc $?
+  pyrun semgrep "$SEMGREP_VER" semgrep scan $SEMGREP_CONFIGS --metrics off --error --severity ERROR --exclude "$(record_rel)" ${out[@]+"${out[@]}"} "${files[@]}" 2>&1 | tee "$so"
+  rc=${PIPESTATUS[0]}
+  semgrep_inspected "$rc" "$so" || return $?
+  semgrep_rc "$rc"
 }
 
 # ---- edit: one file the agent just edited, advisory (F33b) ----
@@ -1063,8 +1107,23 @@ with open(sys.argv[1], "w", encoding="utf-8") as fh:
     127) dim_skip iac "no uvx/pipx -> checkov skipped"; return 0 ;;
     *) dim_error iac "checkov exit $rc (scan error, not a finding)"; return 0 ;;
   esac
+  # F47: checkov that checked no resource (a .tf with none it knows, a parse it gave up on) prints no
+  # count, or zeros: nothing was inspected, which is not a pass. A skipped check (#checkov:skip) was
+  # looked at and suppressed, so it counts.
+  local checked perr
+  checked="$(awk -F'checks: ' '/Passed checks: /{split($2,a,","); split($3,b,","); split($4,c,","); n+=a[1]+b[1]+c[1]} END{print n+0}' <<<"$ckout")"
+  perr="$(awk -F'Parsing errors: ' 'NF>1{split($2,a,","); n+=a[1]} END{print n+0}' <<<"$ckout")"
   failed="$(awk -F'Failed checks: ' 'NF>1{split($2,a,","); n+=a[1]} END{print n+0}' <<<"$ckout")"
-  [ "$failed" -gt 0 ] && dim_mark findings "$failed failed check(s) (soft, not blocking)"
+  if [ "$failed" -gt 0 ]; then
+    dim_mark findings "$failed failed check(s) (soft, not blocking)${perr:+$([ "$perr" -gt 0 ] && printf ' · %s file(s) checkov could not parse' "$perr")}"
+    return 0
+  fi
+  # Terraform that checkov could not parse was not inspected: indeterminate, which GATE_STRICT blocks.
+  if [ "$perr" -gt 0 ]; then
+    warn iac "INDETERMINATE — checkov could not parse $perr terraform file(s); they were not inspected"
+    dim_mark indeterminate "checkov could not parse $perr file(s)"; return 0
+  fi
+  [ "$checked" -eq 0 ] && dim_na iac "checkov checked no resources in $tf -> nothing inspected"
   return 0
 }
 
@@ -2523,7 +2582,13 @@ fi
 
 # JSON string or null: free prose (a warn line, a path, a config string).
 json_str(){ [ -n "$1" ] || { printf 'null'; return; }
-  local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; printf '"%s"' "$v"; }
+  local LC_ALL=C v="${1//\\/\\\\}" c; v="${v//\"/\\\"}"
+  # Control characters are escaped too (F47): a newline or tab in a path must not break the JSON.
+  v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; v="${v//$'\t'/\\t}"
+  while [[ "$v" =~ ([[:cntrl:]]) ]]; do
+    c="${BASH_REMATCH[1]}"; v="${v//"$c"/$(printf '\\u%04x' "'$c")}"
+  done
+  printf '"%s"' "$v"; }
 
 # ---- provenance (F03): what this run looked at, with what — taken BEFORE any scan, because some
 # dimensions write into the tree (sbom) and would make every run look dirty. Content identity only:
@@ -2616,7 +2681,7 @@ fi
   printf '  "command": "%s",\n' "$CMD"
   printf '  "exit_code": %s,\n' "$rc"
   printf '  "seconds": %s,\n' "$RUN_SECONDS"
-  printf '  "raw_log": "%s",\n' "${LOG#"$ROOT"/}"
+  printf '  "raw_log": %s,\n' "$(json_str "${LOG#"$ROOT"/}")"
   printf '  "sarif": %s,\n' "$([ "$SARIF" = "1" ] && echo true || echo false)"
   printf '  "gate": {"exit_code": %s, "blocked_by": [%s]},\n' "$rc" "$blocked"
   printf '  "provenance": %s,\n' "$PROVENANCE"

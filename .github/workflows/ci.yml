@@ -47,6 +47,60 @@ jobs:
         run: PATH=/usr/bin:/bin:/usr/sbin:/sbin bash tests/e2e.sh
       - name: trust-the-gate (a branch cannot run code through the kit or switch it off)
         run: PATH=/usr/bin:/bin:/usr/sbin:/sbin bash tests/trust-gate.sh
+      - name: eval graders (F47; the offline e2e has no node)
+        run: node tests/eval/check.mjs
+
+  # F47: each check broken on purpose (tests/mutants.py) must turn its suite red, and by the test
+  # meant for it. The baseline (both suites green on the same unmutated copy) runs first; a red
+  # baseline would make every kill meaningless, so the mutant jobs wait for it. One job per mutant;
+  # not required checks. e2e checks this list against `tests/mutants.py --list`.
+  mutants-baseline:
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: both suites green on the unmutated copy
+        run: python3 -I tests/mutants.py baseline
+
+  mutants:
+    needs: mutants-baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mutant:
+          - skip-reads-as-pass
+          - verify-returns-0
+          - pre-commit-exits-early
+          - pre-push-exits-early
+          - sast-zero-files
+          - sast-zero-rules
+          - secret-zero-commits
+          - iac-zero-checks
+          - iac-parse-errors
+          - merge-helper-unchecked
+          - linkcheck-zero-links
+          - trust-table-zero
+          - grader-always-passes
+          - parsers-disagree
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: the suite must kill this mutant, by its own test
+        env:
+          MUTANT: ${{ matrix.mutant }}
+        run: python3 -I tests/mutants.py "$MUTANT"
 
   # Platform coverage (F18). Separate jobs, not a matrix on `pytest`/`e2e`: a matrix renames those
   # checks, and branch protection requires them by name.
