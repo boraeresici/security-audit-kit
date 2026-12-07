@@ -3549,7 +3549,7 @@ if [ -x /usr/bin/python3 ]; then
   [ "$F48RC" -eq 2 ] && ok "F48: a base that is not a commit here is a usage error, not a pass" || no "F48: unknown base -> rc=$F48RC"
   # A committed symlink where the scan writes would point its writes (and the stale-summary delete)
   # anywhere, the judging kit included.
-  ( cd "$F48/repo" && git checkout -q -b links main && mkdir -p docs/security && printf 'keep\n' > "$F48/target/summary.json" \
+  ( cd "$F48/repo" && git checkout -q -b links "$F48B" && mkdir -p docs/security && printf 'keep\n' > "$F48/target/summary.json" \
       && ln -s "$F48/target" docs/security/scan-findings && git add -A && git "${F48G[@]}" commit -qm links ) >/dev/null 2>&1
   f48 BASE_SHA="$F48B" BASE_BRANCH=main DEFAULT_BRANCH=main bash "$F48/run.sh"
   [ "$F48RC" -eq 1 ] && grep -q 'Blocked: symlinks under' "$F48SUM" && [ "$(cat "$F48/target/summary.json")" = keep ] \
