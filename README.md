@@ -80,7 +80,7 @@ dimensions, and a missing one is skipped out loud ([Requirements](docs/install.m
 | | |
 |---|---|
 | **Scans** (`scan.sh`) | secrets (gitleaks), SAST (semgrep, stack-aware), dependency CVE (pip-audit, npm/pnpm/yarn), IaC (checkov), container/fs (trivy), SBOM (syft). Optional: multi-ecosystem CVE (`osv`), malicious/typosquat packages (`guarddog`), GitHub Actions (`zizmor`), and a pre-install package check (`pkgcheck`, also as an agent hook) |
-| **Gate** | pre-commit and pre-push hooks. Each run ends with one closing summary: per dimension `pass`, `findings`, `error`, `skipped`, `indeterminate` or `not_applicable`, plus `summary.json` |
+| **Gate** | pre-commit and pre-push hooks, and a [CI template](docs/ci.md) for pull requests. Each run ends with one closing summary: per dimension `pass`, `findings`, `error`, `skipped`, `indeterminate` or `not_applicable`, plus `summary.json` |
 | **Judgment** (skills for Claude Code, Codex, GitHub Copilot and Cursor) | `/sec-triage` (real or false positive, then a fix or a proposed allowlist entry), `/sec-sast-deep` (authz/IDOR, business logic), `/sec-ai-review` (OWASP LLM Top 10), `/sec-threat-model` (STRIDE), `/sec-audit` (all of it, gated on what the repo has). Also as a [Claude Code plugin](#install-the-skills-as-a-claude-code-plugin) |
 | **Trust** | tools pinned by version and image digest, a `CHECKSUMS` manifest checked before every push, scanners read the repo read-only, no telemetry. What leaves the machine: [docs/data-flow.md](docs/data-flow.md) |
 
@@ -121,6 +121,7 @@ Dates, findings and fixes: [docs/trust.md](docs/trust.md).
 |---|---|
 | [Lifecycle](docs/lifecycle.md) | install → update → scan → judge, as a diagram and as text |
 | [Install, update, platforms](docs/install.md) | other install paths, the pre-commit framework, updates, WSL2, requirements |
+| [The gate in CI](docs/ci.md) | the team control: a GitHub Actions template (and any other CI) that runs the gate on every pull request |
 | [Usage](docs/usage.md) | every `scan.sh` command, `summary.json`, reports, `pkgcheck` and the agent hook |
 | [Your own rules and suppressions](docs/rules.md) | repo-local semgrep/gitleaks rules; suppressing a finding everywhere it is reported |
 | [The judgment skills](docs/skills.md) | `/sec-sast-deep`, `/sec-ai-review`, `/sec-threat-model`, `/sec-audit`, cadence |

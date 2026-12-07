@@ -172,7 +172,7 @@ in your own hands (it never comes with a branch) or named by every run:
 
 | Way around | Who can use it | What shows it |
 |---|---|---|
-| `git commit --no-verify`, `git push --no-verify` | Anyone at their own keyboard | Nothing client-side. A team control is a CI job that runs `scan.sh verify` and `GATE_STRICT=1 scan.sh all` on the pull request |
+| `git commit --no-verify`, `git push --no-verify` | Anyone at their own keyboard | Nothing client-side. The team control is the CI template ([docs/ci.md](ci.md)): `scan.sh verify` and `GATE_STRICT=1 scan.sh all` on every pull request, judged by the base branch's copy of the kit |
 | `SKIP_SECURITY=1` in the environment | Anyone, for one command | The hook prints it. It is **not** read from the config any more (1.22) |
 | An allowlist entry, an exclusions rule, an inline `nosemgrep` / `gitleaks:allow` / `checkov:skip` | A branch author | `policy_changes` in summary.json and the `── policy:` line, for the range under review (NEW-3) |
 | A setting that narrows a scan (`SAST_PATHS`, `SEMGREP_CONFIGS`, `JS_SKIP_RE`, `TRIVY_SKIP_DIRS`, `TF_DIR`) | A branch author, through the config | The config change is in `policy_changes`; the value is in `provenance.scope` |

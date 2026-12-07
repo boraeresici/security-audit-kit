@@ -1788,6 +1788,33 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 
 ### F48 — Consumer CI template
 
+**Status — 2026-12-07 (`feat/f48-ci-template`):** built.
+
+- `ci/github-actions.yml` is the template:
+  - `pull_request` and `push` only, `contents: read`;
+  - actions pinned by SHA, checkout without kept credentials, full history.
+- `ci/gate.sh` runs `verify` and `GATE_STRICT=1 scan.sh all`.
+- `lib/ci_summary.py` writes the job summary: dimensions, `policy_changes`, and the kit and workflow files the change touched. All repo text is escaped.
+- `docs/ci.md` covers the required check, CODEOWNERS and other CI systems. install.md, the threat model and the README link to it.
+- **Beyond the card:** on a pull request, the base branch's kit judges the change. The template extracts it with `git archive`, so a change that edits the kit and its CHECKSUMS together does not change what judges it. With no kit on the base, the change's own kit runs and the summary says so.
+- **e2e:** the template's shape, plus a fixture in which a change replaces `scan.sh` with `exit 0`; the base kit still blocks. Also covered: escaped file names, a judging kit that fails verify, and an unknown base.
+- **The e2e fixture found a bug, now fixed:** when verify failed, a `summary.json` left from an earlier run was rendered as "Nothing blocks".
+
+**Record — 2026-12-07 (Fable's independent review of the F48 code):** the core held: the base kit via `git archive`, `verify`, the exit codes, no expression injection, and SHAs matching their tags. Fixed:
+
+- **(high, reproduced with the pinned gitleaks)** A `.gitattributes` `*.py -diff` made `git log -p` print "Binary files differ": "1 commits scanned, no leaks found". The same attribute hid added `nosemgrep` markers from `policy_changes`. Now gitleaks gets `--log-opts="--text --full-history --all"`, policy_drift uses `git diff --text`, and `.gitattributes` is a policy file. Tests: a real-gitleaks e2e and the policy fixtures. Mutants: `secret-binary-diff`, `policy-binary-diff`.
+- **(high, not tried live)** A green check from a pull request into a branch with no kit could be carried to `main` by changing the base. Now the job also runs on `edited`, and a kitless base other than the default branch fails closed. Mutant: `ci-kitless-base-passes`.
+- **(medium)** CODEOWNERS in `docs/ci.md` covered only the workflows and the kit, though the base kit reads the change's policy files. They are now listed, with "Require review from Code Owners" and a required workflow recommended.
+- **(medium)** A committed symlink on the results path let the scan write into the judging kit after verify. Now the kit is read-only, and gate.sh refuses before touching anything there. Mutant: `ci-results-symlink`.
+- **(medium)** In fallback mode, the summary said the base kit had judged. Fixed.
+- **(low)**:
+  - A missing `summary.json` after a scan that returned 0 now exits 1.
+  - `SKIP_SECURITY` and `SECURITY_AUDIT_CONF` are unset.
+  - uv is pinned.
+  - The docstring no longer says a bare URL cannot render as a link.
+- **Not changed:** `base.sha` can lag the merge ref's first parent. That gives a slightly older judge and extra diff entries, never omissions.
+- **Known limit:** the staged pre-commit scan (`gitleaks protect`) still reads through attributes. The hooks are the guardrail and CI is the control, and `.gitattributes` is now named in `policy_changes`.
+
 **Record — 2026-12-01 (Fable's review of the gate-bypass proposal):** The threat model already says the hooks are a guardrail, not a control, and names CI as the team control for `--no-verify` and `SKIP_SECURITY=1` ("Bypasses, by design"). The kit ships no CI template a consumer can copy. That does more than any client-side guard.
 
 **Acceptance criteria:**

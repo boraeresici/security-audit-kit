@@ -5,6 +5,25 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-07 — Package 2: F48 (the gate in CI)
+
+- On `feat/f48-ci-template`, after F47 part 1 (#104, merged).
+- **Built:**
+  - the copyable GitHub Actions template;
+  - `ci/gate.sh` and its job summary;
+  - `docs/ci.md`.
+- **On a pull request, the base branch's kit judges the change.** The check is a team control only if the change cannot edit what judges it. The card asked only for `verify` + `scan.sh all`, which a change editing the kit and CHECKSUMS together would pass.
+- **Found by the new e2e fixture and fixed:** a stale `summary.json` was rendered after a failed verify.
+- **Fable's independent review of the code, all fixed:**
+  - a `.gitattributes` that blinded the full-history secret scan (reproduced with the real gitleaks image; also affects the hooks' push scan);
+  - the retarget bypass;
+  - CODEOWNERS coverage;
+  - symlinks on the results path;
+  - the fallback summary text.
+
+  The record is on the F48 card. Mutants: 14 → 18.
+- Package 2 continues with F12d, F49, then F47 part 2.
+
 ## 2026-12-07 — Package 2: F47 part 1 (checks that inspect nothing fail; mutants)
 
 - On `feat/package-2`, on top of the README PR (#103, merged).

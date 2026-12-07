@@ -22,8 +22,6 @@ Security fixes are listed here only after the release that carries them.
   default; scanning only the push range is an option.
 - **Fetch-and-run installs in the package check (F34).** `npx -y <pkg>`, `pnpm dlx` and `bunx`
   download and run a package in one step; the agent's pre-install check does not see them yet.
-- **A CI template for consuming repos (F48).** One workflow that runs `scan.sh verify` and
-  `GATE_STRICT=1 scan.sh all` on pull requests, so the gate does not depend on every clone's hooks.
 - **Every pinned scanner run for real in CI (F47, second part).** One job per tool on a known-bad
   fixture, with and without SARIF output, before any pin bump. The first part (checks that inspect
   nothing fail, and mutation tests) is in the next release.

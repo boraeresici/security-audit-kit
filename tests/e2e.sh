@@ -3058,6 +3058,8 @@ assert 0.5 <= t.get("age_hours", -1) <= 1.5, t' "$F02SUM" 2>/dev/null \
   F11G="$(grep 'gitleaks' "$F30LOG")"
   grep -q -- ':/repo:ro ' <<<"$F11G" && grep -q -- '--report-path /out/gitleaks.sarif' <<<"$F11G" && ! grep -qE -- '-v [^ ]*:/repo ' <<<"$F11G" \
     && ok "F11: gitleaks mounts the repo read-only and writes SARIF to /out" || no "F11: gitleaks mounts: $F11G"
+  grep -q -- '--log-opts=--text --full-history --all' <<<"$F11G" \
+    && ok "F48: gitleaks reads history as text (a -diff attribute hides nothing)" || no "F48: gitleaks log options: $F11G"
   f30 env SARIF=1 F30_RC=0 "$BASH" tools/security-audit-kit/scan.sh osv
   F11O="$(grep 'osv-scanner' "$F30LOG")"
   grep -q -- ':/repo:ro ' <<<"$F11O" && grep -q -- '--output /out/osv.sarif' <<<"$F11O" \
@@ -3309,6 +3311,20 @@ else
   skip "worktree gitleaks (docker unavailable)"
 fi
 
+echo "-- F48: a -diff attribute does not blind the secret scan (real gitleaks) --"
+if docker_ok; then
+  GA="$(mktemp -d)"; mkdir -p "$GA/tools/security-audit-kit"; vendor_kit "$GA/tools/security-audit-kit"
+  AK="AKIA"; ( cd "$GA" && git init -q . && printf '*.txt -diff\n' > .gitattributes \
+      && printf 'k = "%s"\n' "${AK}1234567890ABCDEF" > leak.txt && git add -A \
+      && git -c user.email=e2e@test -c user.name=e2e commit -qm attr ) >/dev/null 2>&1
+  if ( cd "$GA" && bash tools/security-audit-kit/scan.sh secret ) >/dev/null 2>&1; then
+    no "F48: a -diff attribute hid a committed secret from gitleaks"
+  else ok "F48: a committed secret behind a -diff attribute is still found"; fi
+  rm -rf "$GA"
+else
+  skip "F48 -diff secret scan (docker unavailable)"
+fi
+
 echo "-- F33b: after an agent edit, one advisory semgrep pass on that file (plugin PostToolUse hook) --"
 # A repo vendoring this kit (symlink), a uvx shim standing in for semgrep: prints $F33_OUT (semgrep
 # --json), sleeps $F33_SLEEP, exits $F33_RC. PATH holds only the shims and the system dirs.
@@ -3456,6 +3472,93 @@ else
   skip "F56 iac roots (python3 unavailable)"
 fi
 
+echo "-- F48: the CI template; a pull request is judged by the base branch's kit --"
+# The template: SHA-pinned actions, read-only token, no pull_request_target, no credentials kept, the
+# full history, a pinned uv, re-run on a base change, no expression inside a run block.
+/usr/bin/python3 -I - "$KIT_SRC/ci/github-actions.yml" <<'PY' && ok "F48: template: SHA-pinned actions, contents: read, pull_request (incl. edited), no credentials, full history, pinned uv, no expression in run" || no "F48: template shape"
+import re, sys
+y = open(sys.argv[1], encoding="utf-8").read()
+uses = re.findall(r"uses: (\S+)", y)
+assert uses and all(re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u) for u in uses), uses
+assert re.search(r"^permissions:\n  contents: read\n\n", y, re.M), "top-level permissions"
+assert "pull_request_target" not in y and "write" not in y.split("permissions:", 1)[1].split("jobs:")[0]
+assert re.search(r"types: \[opened, synchronize, reopened, edited\]", y), "edited"
+assert y.count("persist-credentials: false") == y.count("actions/checkout@") == 1
+assert "fetch-depth: 0" in y and "timeout-minutes:" in y and re.search(r'version: "\d+\.\d+\.\d+"', y)
+run = y.split("run: |", 1)[1]
+assert "${{" not in run, "expression inside run"
+PY
+if [ -x /usr/bin/python3 ]; then
+  F48="$(mktemp -d)"; mkdir -p "$F48/shims" "$F48/repo" "$F48/target"
+  # docker/uvx shims: a clean run by default, findings with F48_RC=1
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n[ "$1" = info ] && exit 0\nexit "${F48_RC:-0}"\n' > "$F48/shims/docker"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\necho "Ran 3 rules on 2 files: 0 findings."\nexit "${F48_RC:-0}"\n' > "$F48/shims/uvx"
+  chmod +x "$F48/shims/docker" "$F48/shims/uvx"
+  # The template's own run block, executed as the runner would (2-space YAML indent removed).
+  /usr/bin/python3 -I -c 'import sys,textwrap; y=open(sys.argv[1]).read(); print(textwrap.dedent(y.split("run: |",1)[1]))' \
+    "$KIT_SRC/ci/github-actions.yml" > "$F48/run.sh"
+  F48G=(-c user.email=e2e@test -c user.name=e2e)
+  # nokit: a base with no kit; main: the kit added; change: the attack.
+  ( cd "$F48/repo" && git init -q . && printf 'print(1)\n' > app.py && git add -A && git "${F48G[@]}" commit -qm nokit \
+      && git branch -q nokit && mkdir -p tools/security-audit-kit && vendor_kit tools/security-audit-kit \
+      && git add -A && git "${F48G[@]}" commit -qm base ) >/dev/null 2>&1
+  F48N="$(git -C "$F48/repo" rev-parse nokit)"; F48B="$(git -C "$F48/repo" rev-parse HEAD)"
+  # The change: the kit "fixed" to pass everything, an allowlist, a -diff attribute hiding an added
+  # suppression marker, and a file whose name is markdown.
+  ( cd "$F48/repo" && git checkout -q -b change \
+      && printf '#!/usr/bin/env bash\nexit 0\n' > tools/security-audit-kit/scan.sh \
+      && printf 'x\n' > .gitleaksignore && printf '*.py -diff\n' > .gitattributes \
+      && printf 'eval(input())  # nosemgrep\n' >> app.py && printf 'x\n' > 'tools/security-audit-kit/[a](https:##e.x)' \
+      && git add -A && git "${F48G[@]}" commit -qm change ) >/dev/null 2>&1
+  F48SUM="$F48/step-summary.md"
+  f48(){ : > "$F48SUM"; F48T="$(mktemp -d)"
+    (cd "$F48/repo" && env PATH="$F48/shims:/usr/bin:/bin:/usr/sbin:/sbin" GITHUB_STEP_SUMMARY="$F48SUM" RUNNER_TEMP="$F48T" \
+      KIT_REL=tools/security-audit-kit "$@" >"$F48/out" 2>&1); F48RC=$?; chmod -R u+w "$F48T"; rm -rf "$F48T"; }
+  f48 F48_RC=1 BASE_SHA="$F48B" BASE_BRANCH=main DEFAULT_BRANCH=main bash "$F48/run.sh"
+  [ "$F48RC" -eq 1 ] && grep -q 'Blocked by secret' "$F48SUM" && grep -q "Judged by the base branch's kit" "$F48SUM" \
+    && ok "F48: the template's run: findings block, judged by the base kit (the change's 'exit 0' kit never ran)" \
+    || no "F48: base-judged run with findings: rc=$F48RC $(head -5 "$F48SUM") $(tail -5 "$F48/out")"
+  # shellcheck disable=SC2016
+  grep -q '^- `A` \.gitleaksignore$' "$F48SUM" && grep -q '^- `A` \.gitattributes$' "$F48SUM" \
+    && grep -q '^- `M` tools/security-audit-kit/scan\.sh$' "$F48SUM" && grep -q '^- 1 .* nosemgrep added in app\.py$' "$F48SUM" \
+    && ok "F48: the summary lists the allowlist, the attribute file, the edited kit and the marker behind -diff" \
+    || no "F48: gate changes missing from the summary: $(cat "$F48SUM")"
+  grep -qF '\[a\]\(https:\#\#e.x\)' "$F48SUM" && ! grep -qF '[a](https' "$F48SUM" \
+    && ok "F48: a file name from the change is escaped in the summary (no link, no markup)" || no "F48: unescaped file name in the summary: $(grep -F 'e.x' "$F48SUM")"
+  f48 BASE_SHA="$F48B" BASE_BRANCH=main DEFAULT_BRANCH=main bash "$F48/run.sh"
+  [ "$F48RC" -eq 0 ] && grep -q 'Nothing blocks' "$F48SUM" && ok "F48: a clean change passes" || no "F48: clean change: rc=$F48RC $(head -5 "$F48SUM")"
+  # A branch with no kit hands out no green check (the retarget bypass); the default branch's first
+  # pull request is judged by its own kit, and the summary says the kit edits were not judged apart.
+  f48 BASE_SHA="$F48N" BASE_BRANCH=gh-pages DEFAULT_BRANCH=main bash "$F48/run.sh"
+  [ "$F48RC" -eq 1 ] && grep -q '::error::' "$F48/out" && ! grep -q 'Nothing blocks' "$F48SUM" \
+    && ok "F48: a pull request into a non-default branch with no kit fails closed" || no "F48: kitless non-default base: rc=$F48RC $(tail -3 "$F48/out")"
+  f48 BASE_SHA="$F48N" BASE_BRANCH=main DEFAULT_BRANCH=main bash "$F48/run.sh"
+  grep -q "Judged by \*\*this change's own kit\*\*" "$F48SUM" && grep -q "This change's own kit judged it" "$F48SUM" \
+    && ! grep -q "judged by the base branch's kit" "$F48SUM" \
+    && ok "F48: the first pull request into the default branch says its own kit judged it" || no "F48: --judge change summary: $(cat "$F48SUM")"
+  # A judging kit that fails verify scans nothing; a stale summary.json is never shown as this run's.
+  mkdir -p "$F48/judge" && git -C "$F48/repo" archive "$F48B" tools/security-audit-kit | tar -x -C "$F48/judge"
+  printf '\n# edited\n' >> "$F48/judge/tools/security-audit-kit/lib/integrity.sh"
+  f48 bash "$F48/judge/tools/security-audit-kit/ci/gate.sh" --base "$F48B" --judge base
+  # shellcheck disable=SC2016
+  [ "$F48RC" -eq 1 ] && grep -q 'Blocked: `verify` failed' "$F48SUM" && ! grep -q 'Nothing blocks' "$F48SUM" \
+    && ok "F48: a judging kit that fails verify scans nothing and blocks" || no "F48: tampered judge: rc=$F48RC $(head -5 "$F48SUM")"
+  f48 bash "$F48/judge/tools/security-audit-kit/ci/gate.sh" --base 0000000000000000000000000000000000000000 --judge base
+  [ "$F48RC" -eq 2 ] && ok "F48: a base that is not a commit here is a usage error, not a pass" || no "F48: unknown base -> rc=$F48RC"
+  # A committed symlink where the scan writes would point its writes (and the stale-summary delete)
+  # anywhere, the judging kit included.
+  ( cd "$F48/repo" && git checkout -q -b links "$F48B" && mkdir -p docs/security && printf 'keep\n' > "$F48/target/summary.json" \
+      && ln -s "$F48/target" docs/security/scan-findings && git add -A && git "${F48G[@]}" commit -qm links ) >/dev/null 2>&1
+  f48 BASE_SHA="$F48B" BASE_BRANCH=main DEFAULT_BRANCH=main bash "$F48/run.sh"
+  [ "$F48RC" -eq 1 ] && grep -q 'Blocked: symlinks under' "$F48SUM" && [ "$(cat "$F48/target/summary.json")" = keep ] \
+    && [ "$(ls "$F48/target")" = summary.json ] \
+    && ok "F48: a symlink on the results path is refused before anything is written or deleted" || no "F48: symlinked results: rc=$F48RC $(head -5 "$F48SUM"); $(ls "$F48/target")"
+  rm -rf "$F48"
+else
+  skip "F48 gate run (no /usr/bin/python3)"
+fi
 echo ""
 echo "== e2e: $PASS passed, $FAIL failed =="
 [ "$FAIL" -eq 0 ]
