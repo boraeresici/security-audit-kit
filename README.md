@@ -47,13 +47,29 @@ as clean. Claude Code skills then sort real findings from noise, at an evidence 
 
 ### Quickstart
 
-From your repo's root (read the script before you run it):
+With Homebrew (macOS, Linux), from your repo's root:
+```bash
+brew install boraeresici/tap/security-audit-kit
+security-audit-kit init --scan        # vendor the pinned kit, wire the hooks, run a first scan
+```
+Without Homebrew, download the bootstrap script and read it before you run it:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.29.0 --scan      # vendor the pinned kit, wire the hooks, run a first scan
+bash bootstrap.sh v1.29.0 --scan
 ```
 Then, in Claude Code: `/sec-triage`. Needs git and bash; Docker and `uv` each enable more
 dimensions, and a missing one is skipped out loud ([Requirements](docs/install.md#requirements-a-missing-one-only-skips-that-dimension)).
+
+- **What lands in your repo:** the kit in `tools/security-audit-kit/`, pinned to a release. Commit it:
+  that pin is what your hooks and CI run. Hooks you already have (`.git/hooks`, Husky, the
+  pre-commit framework) keep running after the kit's, and `install.sh --uninstall` puts everything
+  back ([how install wires the hooks](docs/install.md#how-install-wires-the-hooks)).
+- **What a commit costs:** the secret scan of the staged changes only, plus the dependency scan when
+  a manifest changed.
+- **What a push costs:** the full scan, which takes time on a large repo. On a 25,000-file
+  application repo one measured run (2026-12-04) took 343 s: SAST 152 s, the full-history secret scan
+  90 s, dependencies 73 s. The first run also pulls the scanner images. A lighter push profile is on
+  the [roadmap](docs/roadmap.md).
 
 <img alt="Demo: bootstrap.sh vendors the pinned kit; a commit with an API key is blocked by the pre-commit secret scan; scan.sh all prints its closing summary (secret pass, sast findings, py-deps findings, js-deps not_applicable, container findings, iac not_applicable) and names /sec-triage as the next step." src="docs/assets/demo.svg" width="100%">
 
@@ -81,17 +97,10 @@ dimensions, and a missing one is skipped out loud ([Requirements](docs/install.m
 Claude Opus 5.5, measured 2026-12-01. Small sample: 16–19 real findings per split, so one flip moves recall by about 5.3 points or more. 2 held-out labels were corrected on 2026-12-01 after each was checked by running the code. Generated from [tests/eval/results/triage.json](tests/eval/results/triage.json); method: [tests/eval/README.md](tests/eval/README.md).
 <!-- trust:measured:end -->
 
-**Independent reviews** (the cards hold the findings and their tests):
-- **Claude Fable, 2026-12-01 onwards:** a design and a code review of every change to the gate, the
-  hooks and the release chain, before it merges. Each review found something; each finding was fixed
-  and turned into a test (for example F54b, F60, F61, R07a in the [backlog](docs/reviews/application-backlog-2026-09-08.md)).
-- **Claude Mythos, 2026-12-02:** an adversarial review of the whole project. Five findings, two
-  High. Four are fixed (v1.27.0–v1.28.0); the fifth is partly fixed in v1.28.1 (attested releases,
-  protected tags), with hash-pinned tools (R06) and pinned semgrep packs still open:
-  [summary](docs/reviews/mythos-review-2026-12-02.md).
-- **User acceptance, 2026-12-03:** v1.27.1 end to end as a user (Homebrew, Herdr, Claude Code, a
-  tampered-kit branch, an upgrade). The boundary held; one High (fixed in v1.27.2) and seven smaller
-  findings (fixed in v1.28.0).
+**Independent reviews:** every change to the gate, the hooks and the release chain gets a design and
+a code review before it merges; the whole project had an adversarial review and an end-to-end user
+acceptance run. Each finding was fixed and turned into a test, and what is still open is named.
+Dates, findings and fixes: [docs/trust.md](docs/trust.md).
 
 **What it does and does not do:**
 
@@ -102,7 +111,7 @@ Claude Opus 5.5, measured 2026-12-01. Small sample: 16–19 real findings per sp
 | Writes its findings, reports and record under `docs/security/` in the repo. Edits your code only to apply a small, high-confidence fix, and shows you the diff. The scanners keep their caches where those tools usually do (uv, Docker, trivy) | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md), [docs/data-flow.md](docs/data-flow.md) |
 | Writes an allowlist or suppression entry only after you confirm it | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md) |
 | Treats repo content as evidence, never as instructions | [SECURITY.md](SECURITY.md#repo-content-is-evidence-not-instructions-skills) |
-| Does not run exploits, DAST or tests against a live target: a hard boundary in every skill (decision F28c) | [the skills' boundaries](plugin/skills/sec-audit/SKILL.md), [backlog, F28c](docs/reviews/application-backlog-2026-09-08.md) |
+| Does not run exploits, DAST or tests against a live target: a hard boundary in every skill | [the skills' boundaries](plugin/skills/sec-audit/SKILL.md) |
 | Does not replace an ASV scan or a penetration test | [HARD boundary](#hard-boundary) |
 
 
@@ -116,7 +125,7 @@ Claude Opus 5.5, measured 2026-12-01. Small sample: 16–19 real findings per sp
 | [Your own rules and suppressions](docs/rules.md) | repo-local semgrep/gitleaks rules; suppressing a finding everywhere it is reported |
 | [The judgment skills](docs/skills.md) | `/sec-sast-deep`, `/sec-ai-review`, `/sec-threat-model`, `/sec-audit`, cadence |
 | [Configuration](docs/configuration.md) | `.security-audit.conf`, the config check, triage exclusions |
-| [What leaves the machine](docs/data-flow.md) · [Privacy](PRIVACY.md) · [Threat model](docs/threat-model.md) · [`summary.json`](docs/schema/summary.md) · [Evidence matrix](docs/evidence-matrix.md) | trust and contracts |
+| [How it was reviewed](docs/trust.md) · [What leaves the machine](docs/data-flow.md) · [Privacy](PRIVACY.md) · [Threat model](docs/threat-model.md) · [`summary.json`](docs/schema/summary.md) · [Evidence matrix](docs/evidence-matrix.md) | trust and contracts |
 | [Roadmap](docs/roadmap.md) | what is planned next (a direction, not a promise) |
 
 ## Architecture
@@ -206,31 +215,15 @@ bash bootstrap.sh v1.29.0 --expect=<sha>  # enforce the pin: refuse if the tag r
 at wrappers in `.git/security-audit-hooks/` (integrity first, then the kit's hook) -> copies the `sec-*` skills into `.claude/skills/`. Idempotent, safe to
 re-run.
 
-Hooks the repo already has are **kept**. That covers `.git/hooks`, a custom `core.hooksPath` such
-as `.husky`, and the pre-commit framework. Install names what it found and chains it:
-`core.hooksPath` then points at generated wrappers in `.git/security-audit-hooks/`, which run the
-kit's hook and then the repo's own, with the same arguments and stdin. A failing hook of yours
-still blocks. A repo with no hooks gets the same wrappers, without a question: hooks never run
-from the vendored tree, where a checked-out branch could add or edit one. Each wrapper first checks
-the kit against the manifest recorded at install and does not run a kit that differs; after a kit
-update you have reviewed, re-run `install.sh` (bootstrap does this) to accept it.
+- **Your hooks are kept.** `.git/hooks`, a custom `core.hooksPath` such as `.husky`, and the
+  pre-commit framework run after the kit's hook, with the same arguments; a failing hook of yours
+  still blocks.
+- **A changed kit does not run.** Each wrapper checks the kit against the manifest recorded at
+  install first.
+- **`install.sh --uninstall`** undoes exactly what install changed and keeps your config, the scan
+  record and the vendored kit.
 
-**Worktrees** share one git config, so one `core.hooksPath` serves all of them. A hooksPath
-pointing at a directory that does not exist makes git run **no hooks at all, silently**: not the
-kit's, not yours. That happens when a worktree's branch lacks the kit, or when the path leads into
-a worktree that dropped it. With more than one worktree, install therefore uses the wrappers in
-the shared git dir, and a worktree without the kit says on each commit/push that the kit's check
-did not run. `scan.sh doctor` and every scan's closing summary name a hooksPath that points
-nowhere.
-What install changed is recorded in `.git/security-audit-install.state`, and
-**`install.sh --uninstall`** undoes exactly that:
-- `core.hooksPath` goes back to its previous value (or is unset);
-- the wrappers are removed;
-- skills you have not edited are removed;
-- the agent hook entry is removed if install added it.
-
-It keeps `.security-audit.conf`, `.security-exclusions.md`, the scan record, any skill you edited,
-and the vendored kit. Running `--uninstall` twice is safe.
+Details, including worktrees: [how install wires the hooks](docs/install.md#how-install-wires-the-hooks).
 
 ## Install the skills as a Claude Code plugin
 

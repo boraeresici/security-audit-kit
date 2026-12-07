@@ -895,6 +895,36 @@ for name, start, end in (("README.md", "### Trust:", "### Documentation"), ("REA
             slugs = {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in heads}
             assert anchor in slugs, (name, f, anchor)
 PY
+# F32: landing/build.py stamps the current version on the page but leaves a version between history
+# markers alone (v1.29.0's build turned "fixed in v1.27.0–v1.28.0" into "v1.29.0–v1.29.0").
+F32L="$(mktemp -d)"; mkdir -p "$F32L/landing" "$F32L/docs/compare"
+cp "$KIT_SRC/landing/build.py" "$KIT_SRC/landing/index.html" "$F32L/landing/"
+sed 's/kit \*\*v[0-9.]*\*\*/kit **v99.1.2**/' "$KIT_SRC/docs/compare/feature-comparison.md" > "$F32L/docs/compare/feature-comparison.md"
+if python3 "$F32L/landing/build.py" >/dev/null 2>&1 && grep -q 'security-audit-kit v99.1.2' "$F32L/landing/index.html" \
+   && python3 -I - "$F32L/landing/index.html" "$KIT_SRC/landing/index.html" <<'PY'
+import re, sys
+hist = lambda p: re.findall(r"<!-- history:start -->.*?<!-- history:end -->", open(p, encoding="utf-8").read(), re.S)
+new, old = hist(sys.argv[1]), hist(sys.argv[2])
+assert old and new == old and "v1.28.1" in old[0], (new, old)
+PY
+then ok "F32: landing/build.py stamps the new version and keeps the versions between history markers"
+else no "F32: landing/build.py rewrote a historical version, or did not stamp the new one"; fi
+rm -rf "$F32L"
+# F32: the README's first screen offers Homebrew and says what a commit and a push cost; the review
+# history lives in docs/trust.md, not as internal ids on the first screen.
+python3 -I - "$KIT_SRC" <<'PY' && ok "F32: README en + tr Quickstart: Homebrew first, commit/push cost; review ids only in docs/trust.md" || no "F32: README first screen"
+import os, re, sys
+root = sys.argv[1]
+for name, q, t, e in (("README.md", "### Quickstart", "### Trust:", "### Documentation"),
+                      ("README-tr.md", "### Hizli baslangic", "### Guven:", "## Mimari")):
+    s = open(os.path.join(root, name), encoding="utf-8").read()
+    quick = s[s.index(q):s.index(t)]
+    assert quick.index("brew install") < quick.index("bootstrap.sh"), name
+    assert re.search(r"343 s", quick), name
+    trust = s[s.index(t):s.index(e)]
+    assert "docs/trust.md" in trust and not re.search(r"\b(F\d+[a-z]?|R\d+[a-z]?)\b", trust), (name, re.findall(r"\b[FR]\d+[a-z]?\b", trust))
+assert "F54b" in open(os.path.join(root, "docs/trust.md"), encoding="utf-8").read()
+PY
 # R07a: the release-assets workflow. CI cannot publish a release, so its shape is checked here: write
 # and OIDC permissions on its one job only, every action pinned by commit SHA, no expression expanded
 # inside a run block, and the attested tarball, its sha256, CHECKSUMS and the bundle uploaded.

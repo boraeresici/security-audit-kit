@@ -5,6 +5,22 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-07 — First-impression review assessed; README first screen (F32)
+
+- An external model's review of the repo page was assessed point by point (record on the F32 card).
+- **Done on `docs/readme-first-run`:**
+  - Quickstart: Homebrew first, then the read-first bootstrap;
+  - what lands in the repo, and the commit and push cost (343 s measured on TMS);
+  - review history moved to `docs/trust.md`;
+  - hook wiring moved to `docs/install.md`.
+
+  README-tr follows.
+- **Fixed:** `landing/build.py` turned the landing's historical versions into the current one; history markers and an e2e check.
+- **Roadmap:** F31 (lighter push) listed; R23 gains C, a one-off trial scan.
+- **GitHub:** topics added; the social preview image is generated and waits for the owner to upload it.
+- **Rejected:** dropping the vendored copy, merging the plugin with the scanner.
+- Package 2 (F47 first) continues on `feat/package-2`.
+
 ## 2026-12-04 — Package 1 built: F45, F46, R12a; README title
 
 - The user asked for releases in packages instead of one item per release. Package 1 is F45 + F46 + R12a, on `feat/trust-signals`.
