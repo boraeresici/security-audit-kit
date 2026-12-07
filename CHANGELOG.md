@@ -17,9 +17,22 @@ All notable changes to this project are documented here. The format is based on
   something sees no change.
 
 ### Added
+- **The gate in CI, as a template (F48).** `ci/github-actions.yml` runs `scan.sh verify` and
+  `GATE_STRICT=1 scan.sh all` on every pull request. The change is judged by the base branch's copy
+  of the kit (extracted with `git archive`), so a pull request that edits the vendored kit, its
+  `CHECKSUMS` and its pin together cannot change what judges it. The job summary lists each
+  dimension and what the change does to the gate: allowlists, scanner configs, inline
+  suppressions, the vendored kit and the CI workflows. `ci/gate.sh` holds the steps, for any other
+  CI too. Not installed for you: copy it ([docs/ci.md](docs/ci.md)).
+  - A pull request into a branch with no kit fails, except into the default branch (the pull
+    request that adds the kit). A green check cannot be collected on one base and carried to
+    another; a base change re-runs the job.
+  - The judging kit is read-only, and a symlink where the scan writes its results is refused.
+  - `docs/ci.md` lists the policy files to protect with CODEOWNERS, and recommends a required
+    workflow.
 - **Checks that inspect nothing fail, and a test that breaks them on purpose (F47).**
   - `docs/checkers.md` lists every checker, what it counts as inspected, and what it reports at zero.
-  - `tests/mutants.py` breaks each check on purpose (14 named mutants: a skipped dimension read as
+  - `tests/mutants.py` breaks each check on purpose (18 named mutants: a skipped dimension read as
     pass, `verify` returning 0, a hook that exits early, a grader that always passes, the two eval
     parsers disagreeing, each zero-inspected guard). Each must be killed by the test meant for it.
     CI runs a baseline on the unmutated copy first, then one job per mutant.
@@ -35,6 +48,11 @@ All notable changes to this project are documented here. The format is based on
 - **Roadmap:** a lighter push (F31), and a one-off trial scan that writes nothing into the repo (R23).
 
 ### Fixed
+- **A `.gitattributes` line could hide a secret from the full-history scan.** With `*.py -diff`,
+  `git log -p` shows "Binary files differ" and gitleaks read no content. It now reads history as
+  text. The same attribute hid added suppression markers from `policy_changes`, and the attribute
+  file is now listed there as a gate change. Found by an independent review of F48 and reproduced
+  with the pinned gitleaks image.
 - **The merge-time secret scan could fail open (F47).** If its helper (which tells the lines a
   merge brings in from yours) crashed, the scan read as clean. Now that is an error, and the helper
   must classify every finding gitleaks reported.

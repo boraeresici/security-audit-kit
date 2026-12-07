@@ -741,10 +741,13 @@ scan_secret(){
   if [ -n "$sh" ]; then say secret "gitleaks detect (fetched history only) — $sh"; dim_mark "" "$sh"
   else say secret "gitleaks detect (full history)"; fi
   git_mounts
+  # --text: a committed .gitattributes `*.py -diff` turns `git log -p` into "Binary files differ", and
+  # gitleaks would read no content at all (F48 review, reproduced with the pinned image). These are
+  # gitleaks' own default log options plus --text.
   local go="$RUN_DIR/gitleaks.out" rc
   # shellcheck disable=SC2086
   docker run --rm -v "$ROOT:/repo:ro" "${GITM[@]+"${GITM[@]}"}" "${OUTM[@]+"${OUTM[@]}"}" -w /repo "$(img ghcr.io/gitleaks/gitleaks "$GITLEAKS_VER" "$GITLEAKS_DIGEST")" \
-    detect --source /repo $cfg $rep --redact --exit-code 1 --verbose 2>&1 | tee "$go"
+    detect --source /repo --log-opts="--text --full-history --all" $cfg $rep --redact --exit-code 1 --verbose 2>&1 | tee "$go"
   rc=${PIPESTATUS[0]}
   # F47: "no leaks found" after 0 commits is the worktree false-clean (see git_mounts) or an empty
   # history: nothing was inspected. Read gitleaks' own "N commits scanned"; without one, the exit stands.
@@ -2232,7 +2235,7 @@ git_freshness_line(){   # <freshness> [doctor] -> the warning, or nothing when n
 # time, for the reviewer. A signal, not a block (a reviewed allowlist entry is the normal way to
 # close a finding). Range: <base>...HEAD plus what is staged; base = BASE_REF, else the default
 # branch's merge-base. No base -> not computed, and summary.json says so.
-POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|zizmor\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|\.gitmodules)$|^(semgrep-rules|\.semgrep)/'
+POLICY_FILES_RE='(^|/)(\.security-audit\.conf|\.gitattributes|\.security-exclusions\.md|\.gitleaks\.toml|\.gitleaksignore|\.pip-audit-ignore|osv-scanner\.toml|\.trivyignore(\.yaml)?|trivy\.ya?ml|\.semgrepignore|\.checkov\.ya?ml|zizmor\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|\.gitmodules)$|^(semgrep-rules|\.semgrep)/'
 POLICY_MARKERS_RE='nosem(grep)?|gitleaks:allow|checkov:skip|zizmor: *ignore|trivy:ignore|tfsec:ignore'   # F52: semgrep also honours bare `nosem`; trivy honours legacy `tfsec:ignore`
 POLICY_BASE=""; POLICY_FILES=""; POLICY_INLINE=""; POLICY_KIT_REL=""
 policy_drift(){
@@ -2257,7 +2260,8 @@ policy_drift(){
   # the closing line shows the ones inside the vendored kit (and the skills it ships) apart (UAT-1).
   # A "+++ " line is a file header only right after a "--- " line: an added source line that reads
   # "++ b/<kit>/x" must not re-attribute the markers after it (Fable review).
-  POLICY_INLINE="$( { git diff -U0 "$base" HEAD 2>/dev/null; git diff --cached -U0 2>/dev/null; } \
+  # --text: a `-diff` attribute would print "Binary files differ" and hide every added marker.
+  POLICY_INLINE="$( { git diff --text -U0 "$base" HEAD 2>/dev/null; git diff --cached --text -U0 2>/dev/null; } \
     | PD_RE="$POLICY_MARKERS_RE" awk 'BEGIN { re = ENVIRON["PD_RE"] }
         /^--- / && !hdr { hdr=1; next }
         hdr && /^\+\+\+ / { f=substr($0,7); hdr=0; next }

@@ -99,6 +99,26 @@ MUTANTS = {
         'if r["cases"] <= 0 or tp + fn == 0:',
         "if False:",
         "e2e", "F47: trust_table accepted", "the README accuracy table accepts a run that scored nothing"),
+    "secret-binary-diff": (
+        "scan.sh",
+        '--log-opts="--text --full-history --all" ',
+        '',
+        "e2e", "F48: gitleaks log options", "gitleaks reads history through git's diff attributes, and a -diff file hides its secret"),
+    "policy-binary-diff": (
+        "scan.sh",
+        '{ git diff --text -U0 "$base" HEAD 2>/dev/null; git diff --cached --text -U0 2>/dev/null; }',
+        '{ git diff -U0 "$base" HEAD 2>/dev/null; git diff --cached -U0 2>/dev/null; }',
+        "e2e", "F48: gate changes missing from the summary", "a -diff attribute hides added suppression markers from policy_changes"),
+    "ci-kitless-base-passes": (
+        "ci/github-actions.yml",
+        'elif [ -n "$BASE_SHA" ] && [ "$BASE_BRANCH" != "$DEFAULT_BRANCH" ]; then',
+        'elif false; then',
+        "e2e", "F48: kitless non-default base", "a pull request into a branch with no kit gets a green check (the retarget bypass)"),
+    "ci-results-symlink": (
+        "ci/gate.sh",
+        'if [ -n "$links" ]; then\n  state=links vrc=1',
+        'if false; then\n  state=links vrc=1',
+        "e2e", "F48: symlinked results", "a committed symlink on the results path lets the scan write anywhere"),
     "grader-always-passes": (
         "tests/eval/grade.mjs",
         "const pass = verdict === expected;",

@@ -1,0 +1,67 @@
+# security-audit-kit — the gate in CI (F48). Copy this file to .github/workflows/security-audit.yml.
+# It is not installed for you. Guide: tools/security-audit-kit/docs/ci.md (or the kit's README).
+#
+# On a pull request the change is judged by the BASE branch's copy of the kit, extracted with
+# `git archive`: a pull request that edits the vendored kit, its CHECKSUMS and its pin together
+# cannot change what judges it. It runs `scan.sh verify`, then `GATE_STRICT=1 scan.sh all`, and the
+# job summary names what the change does to the gate (allowlists, scanner configs, the kit, CI).
+#
+# Make the `security-audit` check required for the default branch, and protect this file, the kit
+# and the gate's policy files with CODEOWNERS (docs/ci.md lists them): a pull request runs its own
+# copy of this workflow.
+name: security-audit
+
+on:
+  pull_request:
+    # edited: a pull request whose base is changed is judged again, against the new base's kit
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]   # your default branch
+
+permissions:
+  contents: read
+
+jobs:
+  security-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0             # the secret scan reads the full history; the base must be here
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: "0.13.12"         # pinned: never chosen by a uv.toml or pyproject.toml in the change
+          enable-cache: false        # semgrep, checkov and pip-audit run through uvx, pinned by the kit
+      # pnpm or yarn projects: install that package manager here (npm is on the runner). A missing
+      # one makes js-deps "skipped", and GATE_STRICT=1 blocks on it rather than calling it clean.
+      - name: security-audit (verify + GATE_STRICT=1 scan.sh all)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          KIT_REL: tools/security-audit-kit
+        run: |
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA:$KIT_REL/ci/gate.sh" 2>/dev/null; then
+            judge="$RUNNER_TEMP/security-audit-base"
+            mkdir -p "$judge"
+            git archive "$BASE_SHA" "$KIT_REL" | tar -x -C "$judge"
+            chmod -R a-w "$judge"    # the scan cannot write into what judges it
+            bash "$judge/$KIT_REL/ci/gate.sh" --base "$BASE_SHA" --judge base
+          elif [ -n "$BASE_SHA" ] && [ "$BASE_BRANCH" != "$DEFAULT_BRANCH" ]; then
+            # Fail closed: a branch with no kit must not hand out a green check that a base change
+            # could carry to the default branch.
+            echo "::error::the base branch ($BASE_BRANCH) has no security-audit-kit with ci/gate.sh: nothing trusted can judge this change"
+            exit 1
+          elif [ -n "$BASE_SHA" ]; then
+            # The default branch adds the kit, or moves its pin to 1.30+: the change's own kit runs.
+            if git cat-file -e "$BASE_SHA:$KIT_REL/scan.sh" 2>/dev/null; then
+              echo "::warning::the base branch's kit predates ci/gate.sh (1.30): this change's own kit judges it until the pin update merges"
+            else
+              echo "::warning::the base branch has no security-audit-kit: this change's own kit judges it"
+            fi
+            bash "$KIT_REL/ci/gate.sh" --base "$BASE_SHA" --judge change
+          else
+            bash "$KIT_REL/ci/gate.sh"
+          fi

@@ -279,6 +279,15 @@ grep -q 'tools/security-audit-kit/.semgrepignore' <<<"$line" && grep -q 'inline 
 assert ("src/s.py","gitleaks:allow") in i and ("src/s.py","nosemgrep") in i and ("tools/security-audit-kit/planted.py","gitleaks:allow") in i, i' "$P/docs/security/scan-findings/summary.json" 2>/dev/null \
   && ok "UAT-1: a policy file and a marker planted in the kit are shown, and a fake diff header hides nothing" \
   || no "UAT-1: hidden by the kit summary: $line"
+# F48 review: a `-diff` attribute turns the diff into "Binary files differ". The marker behind it
+# is still counted (git diff --text), and the attribute file is itself named as a gate change.
+( cd "$P" && git "${G[@]}" checkout -q -f main && git "${G[@]}" checkout -q -b attr \
+  && printf '*.py -diff\n' > .gitattributes && mkdir -p app && printf 'v = 1  # nosemgrep\n' > app/b.py \
+  && git add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm attr -n ) >/dev/null 2>&1
+pscan BASE_REF=main >/dev/null
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1]))["policy_changes"]; f={x["path"] for x in d["files"]}; i={(x["path"],x["marker"]) for x in d["inline_suppressions"]}
+assert ".gitattributes" in f, f; assert ("app/b.py","nosemgrep") in i, i' "$P/docs/security/scan-findings/summary.json" 2>/dev/null \
+  && ok "F48: a -diff attribute hides no marker, and .gitattributes is named as a gate change" || no "F48: -diff attribute: $(psum)"
 ( cd "$P" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1
 out="$(pscan BASE_REF=main)"; ! grep -q '── policy:' <<<"$out" && ok "NEW-3: no gate change -> no policy line" || no "NEW-3: spurious policy line"
 

@@ -248,6 +248,12 @@ trust it: `brew trust --formula boraeresici/tap/security-audit-kit`.
 Homebrew does not install for you; without it they are skipped and say so. `brew upgrade` updates the
 command only: the repo's pinned kit moves when you run `init` with the new version and commit it.
 
+## In CI
+
+The hooks can be skipped (`--no-verify`); the team control is a CI job. The kit ships a GitHub
+Actions template, `ci/github-actions.yml`, and the same steps for any other CI:
+**[docs/ci.md](ci.md)**. It is never installed for you.
+
 ## Updates
 
 Hosts update a plugin by pulling the branch it was installed from, so the channel you install from

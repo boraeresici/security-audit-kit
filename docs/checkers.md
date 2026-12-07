@@ -15,7 +15,7 @@ ever counted as a pass.
 | Checker | Inspected = | Zero inspected → | Test · mutant |
 |---|---|---|---|
 | Any dimension whose tool is missing | the tool ran | `skipped`, never `pass` | e2e F02 · `skip-reads-as-pass` |
-| `secret`, full history (gitleaks `detect`) | gitleaks' "N commits scanned" | `indeterminate` (0 commits: an empty history, or the worktree mount gitleaks cannot see through). A shallow clone is named in the reason | e2e F47 · `secret-zero-commits` |
+| `secret`, full history (gitleaks `detect`) | gitleaks' "N commits scanned", over history read as text (a `-diff` attribute would show "Binary files differ") | `indeterminate` (0 commits: an empty history, or the worktree mount gitleaks cannot see through). A shallow clone is named in the reason | e2e F47, F48 · `secret-zero-commits`, `secret-binary-diff` |
 | `secret`, staged (gitleaks `protect --staged`) | the staged diff | gitleaks prints no count here; git refuses an empty commit unless asked (`--allow-empty`) | e2e pre-commit (docker) and F47 (offline) |
 | `secret`, during a merge | every finding gitleaks reported, each classified as incoming or yours | `error` when the classifier fails or classifies a different number of findings (two checks: either alone blocks) | e2e F47 · `merge-helper-unchecked` |
 | `sast`, `changed` (semgrep) | semgrep's "Ran N rules on M files", or its "with 0 Code rules" / "Nothing to scan." when no rule applies | 0 files → `not_applicable`; no effective rule → `indeterminate`. No summary line: the exit code stands | e2e F47 · `sast-zero-files`, `sast-zero-rules` |
@@ -41,6 +41,8 @@ when it could not run.
 | `verify` | every kit file against `CHECKSUMS` | an empty manifest leaves every file unlisted (`EXTRA`) and fails | e2e verify · `verify-returns-0` |
 | `hooks/pre-commit` | runs `scan.sh staged` (and `deps` when a manifest changed) and blocks on its status | — | e2e F47 (offline) · `pre-commit-exits-early` |
 | `hooks/pre-push` | runs `verify`, then `scan.sh all`, and blocks on either | — | e2e verify and F47 · `pre-push-exits-early` |
+| `policy_changes` | gate files and added suppression markers in `<base>...HEAD`, the diff read as text | no base → `null` (not computed), never "none" | trust-gate NEW-3, e2e F48 · `policy-binary-diff` |
+| `ci/gate.sh` and the CI template | the base branch's kit, verified, then `GATE_STRICT=1 scan.sh all` | no kit on a non-default base → fails; no `summary.json` → fails; a symlink on the results path → refused | e2e F48 · `ci-kitless-base-passes`, `ci-results-symlink` |
 
 ## The kit's own tests and measurements
 
