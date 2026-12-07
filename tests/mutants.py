@@ -33,6 +33,8 @@ SYS_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 TIMEOUT = 1500   # seconds per suite run; the CI job has its own limit above this
 
 # name: (file, exact text, replacement, suite, the first failure that must kill it, what it stands for)
+# The kill text is one string, or a tuple when more than one test is meant for the mutant (one runs
+# only where docker is, as on CI runners).
 MUTANTS = {
     "skip-reads-as-pass": (
         "scan.sh",
@@ -48,7 +50,8 @@ MUTANTS = {
         "hooks/pre-commit",
         'if ! bash "$KIT/scan.sh" staged; then',
         'exit 0\nif ! bash "$KIT/scan.sh" staged; then',
-        "e2e", "F47: pre-commit hook did not block", "the pre-commit hook exits 0 before its scan"),
+        "e2e", ("pre-commit: secret NOT blocked", "F47: pre-commit hook did not block"),
+        "the pre-commit hook exits 0 before its scan"),
     "pre-push-exits-early": (
         "hooks/pre-push",
         'if ! bash "$ROOT/tools/security-audit-kit/scan.sh" verify; then',
@@ -190,8 +193,9 @@ def run(name):
             return f"NOT RUN  {name}: {first}"
         if rc == 0:
             return f"SURVIVED {name}: {what}, and the {kind} suite stayed green"
-        if kill not in first:
-            return f"WRONG KILL {name}: the first failure is not the test meant for it ({kill!r}): {first[:200]}"
+        kills = kill if isinstance(kill, tuple) else (kill,)
+        if not any(k in first for k in kills):
+            return f"WRONG KILL {name}: the first failure is not a test meant for it ({kills!r}): {first[:200]}"
         print(f"  killed  {name} ({kind}): {first[:160]}")
         return None
 
