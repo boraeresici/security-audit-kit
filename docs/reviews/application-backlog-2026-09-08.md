@@ -1754,6 +1754,22 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - **Addendum — 2026-12-01 (Fable's review): real-scanner contract tests.** CI runs e2e with stubbed tools, and self-audit runs only `secret` and `sast`, which is how F51 survived. One job per pinned tool runs on a known-bad fixture and asserts the status and the gate with `SARIF=0` and `SARIF=1`. It runs before any pin bump (R11).
 - **To verify (Fable, plausible):** the merge-time secret scan may fail open if its Python helper errors, since the exit status is not checked; `json_str` does not escape control characters, so an odd path could make `summary.json` invalid.
 
+**Status — 2026-12-07 (`feat/package-2`, part 1 of 2):**
+- **Inventory:** `docs/checkers.md`, one row per checker: what counts as inspected, the status at zero, the test, the mutant.
+- **Zero inspected is never a pass:**
+  - semgrep's "Ran N rules on M files": 0 files → `not_applicable`, 0 rules → `indeterminate`;
+  - gitleaks' "N commits scanned": 0 → `indeterminate` (the worktree false-clean);
+  - checkov: passed + failed + skipped = 0 → `not_applicable`;
+  - `linkcheck.py`: no file or no link → exit 1 (it also exited 0 on a broken link);
+  - `trust_table.py --check`: a run with no scored REAL case fails.
+
+  Without a summary line from the tool, the exit code stands, so an unknown output format cannot block.
+- **"To verify" items, both confirmed and fixed:** the merge-time secret helper's exit status is checked, and its count must match gitleaks'; `json_str` escapes control characters (`raw_log` goes through it too).
+- **Mutants:** `tests/mutants.py`, 12 named mutants: the card's five (skip check, `verify` → 0, a grader that always passes, a hook that exits 0 early, both hooks; the two parsers disagreeing), plus one per zero-inspected guard and the merge helper. Each is applied to a copy with CHECKSUMS regenerated; an anchor that no longer matches exactly once fails. A `baseline` run on the unmutated copy must be green, so a suite that fails on the copy cannot "kill" every mutant. CI: one job per mutant after e2e; e2e checks the CI list equals `--list`.
+- **Gaps found on the way:** the git hooks had no offline test (the docker-backed ones skip in CI), and the eval graders never ran in CI (no node on the offline PATH). Both are covered now: offline hook tests in e2e, and `node tests/eval/check.mjs` as a CI step.
+- **Known limits, written in `docs/checkers.md`:** the staged secret scan has no count to read; an empty project venv is audited as it is.
+- **Open, part 2:** the real-scanner contract job (one job per pinned tool on a known-bad fixture, `SARIF=0` and `SARIF=1`).
+
 ### Addenda from the 2026-12-01 independent project review (Fable)
 
 - **F34 — `pkgcheck` parser coverage.** The pre-install check silently misses common forms: `npx`, `pnpm dlx`, `bunx`, `npm exec`, `yarn global add`, `uv tool install`, `uv run --with`, pre-subcommand flags (`npm --prefix web install`, `pip --no-cache-dir install`), `python3.12 -m pip`, `bash -c "npm i x"`, `time npm i x`. It checks the public package for `--registry=<other>`, and `pip install --target vendor requests` scans a package called `vendor`. Cover the exec forms and the flags, emit `unverifiable` for a recognised tool on an unparsed line or a custom index, and list the limits in `docs/usage.md`.

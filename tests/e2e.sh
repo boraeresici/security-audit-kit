@@ -22,7 +22,8 @@ unset RELEASE_BRANCH STABLE_BRANCH RELEASE_REQUIRED_CHECKS RELEASE_GH
 KIT_SRC="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); printf '  \033[32mPASS\033[0m %s\n' "$1"; }
-no(){ FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; }
+# E2E_FAIL_FAST=1 stops at the first failure: tests/mutants.sh needs only "did it go red" (F47).
+no(){ FAIL=$((FAIL+1)); printf '  \033[31mFAIL\033[0m %s\n' "$1"; [ "${E2E_FAIL_FAST:-0}" = 1 ] && exit 1; return 0; }
 skip(){ printf '  \033[33mSKIP\033[0m %s\n' "$1"; }
 have(){ command -v "$1" >/dev/null 2>&1; }
 docker_ok(){ have docker && docker info >/dev/null 2>&1; }
@@ -879,6 +880,22 @@ if why="$(cd "$KIT_SRC" && python3 scripts/trust_table.py --check 2>&1)"; then
 else
   no "F45: trust table: ${why//$'\n'/ }"
 fi
+# F47: CI runs every mutant tests/mutants.py names, and the baseline (a mutant left out of the CI
+# list would be a check nothing runs).
+python3 -I - "$KIT_SRC" <<'PY' && ok "F47: ci.yml's mutants matrix is baseline + every mutant in tests/mutants.py" || no "F47: ci.yml mutants matrix differs from tests/mutants.py --list"
+import re, subprocess, sys
+root = sys.argv[1]
+names = [l.split()[0] for l in subprocess.run([sys.executable, "-I", root + "/tests/mutants.py", "--list"], capture_output=True, text=True, check=True).stdout.splitlines()]
+y = open(root + "/.github/workflows/ci.yml", encoding="utf-8").read()
+m = re.search(r"\n  mutants:\n(?:.*\n)*?        mutant:\n((?:          - \S+\n)+)", y)
+assert m and re.findall(r"- (\S+)", m.group(1)) == ["baseline", *names], (names,)
+PY
+# F47: a run that scored nothing adds up (0 = 0) and must still fail the check.
+( cd "$KIT_SRC" && python3 -I -c 'import copy, json, sys; sys.path.insert(0, "scripts"); import trust_table as t
+d = json.load(open("tests/eval/results/triage.json")); z = copy.deepcopy(d)
+z["splits"][0]["runs"][0].update(cases=0, tp=0, fp=0, fn=0, tn=0)
+assert not t.consistent(d) and any("nothing was measured" in b for b in t.consistent(z))' ) \
+  && ok "F47: trust_table --check refuses a run with no scored REAL case" || no "F47: trust_table accepted a run that measured nothing"
 python3 -I - "$KIT_SRC" <<'PY' && ok "F45: every link in the trust section (README en + tr) points at an existing file and heading" || no "F45: a trust-section link is broken"
 import os, re, sys
 root = sys.argv[1]
@@ -1313,6 +1330,9 @@ if have node; then
 JSON
   grep -q 'recall:     50.0%' <<<"$(node tools/security-audit-kit/tests/eval/score.mjs eval_mock.json 2>/dev/null)" \
     && ok "eval: score.mjs precision/recall math" || no "eval: score.mjs math wrong"
+  # F47: the graders' own test (a grader that always passes, two parsers reading one answer two ways)
+  node tools/security-audit-kit/tests/eval/check.mjs >/dev/null 2>&1 \
+    && ok "F47: eval graders: right answers pass, wrong and unreadable ones fail, grade and score agree" || no "F47: tests/eval/check.mjs failed"
   # Mock without confidence must print "not available" and NOT crash.
   grep -q 'calibration: not available' <<<"$(node tools/security-audit-kit/tests/eval/score.mjs eval_mock.json 2>/dev/null)" \
     && ok "eval: score.mjs handles missing confidence gracefully" || no "eval: score.mjs crashes on no-confidence mock"
@@ -1917,8 +1937,15 @@ F13HIT="$(cd "$KIT_SRC" && git grep -n -i -E 'nothing (leaves|left) (your|this) 
   && ok "F13: PRIVACY.md exists, cites the data-flow table, and README en/tr link it" || no "F13: PRIVACY.md missing, or not linked from README en/tr"
 echo "-- F32: README and docs/ links resolve (the reference moved out of the README) --"
 if [ -x /usr/bin/python3 ]; then
-  F32L="$(cd "$KIT_SRC" && /usr/bin/python3 -I tests/linkcheck.py README.md README-tr.md docs/*.md)"
-  [ -z "$F32L" ] && ok "F32: every README/docs link and anchor resolves" || no "F32: broken links: $F32L"
+  F32L="$(cd "$KIT_SRC" && /usr/bin/python3 -I tests/linkcheck.py README.md README-tr.md docs/*.md)" \
+    && [ -z "$F32L" ] && ok "F32: every README/docs link and anchor resolves" || no "F32: broken links: $F32L"
+  # F47: a link check that checked nothing (no file, a file without links) fails
+  F47E="$(mktemp -d)"; printf '# empty\n' > "$F47E/a.md"
+  ! /usr/bin/python3 -I "$KIT_SRC/tests/linkcheck.py" >/dev/null 2>&1 \
+    && ! /usr/bin/python3 -I "$KIT_SRC/tests/linkcheck.py" "$F47E/a.md" >/dev/null 2>&1 \
+    && ! /usr/bin/python3 -I "$KIT_SRC/tests/linkcheck.py" "$F47E/missing.md" >/dev/null 2>&1 \
+    && ok "F47: linkcheck with no file, no link, or a missing file fails" || no "F47: linkcheck passed with nothing to check"
+  rm -rf "$F47E"
 else skip "F32 link check (no /usr/bin/python3)"; fi
 echo "-- F24: every setting scan.sh reads is documented in security-audit.conf.example --"
 # A new knob added to scan.sh but not to the example is one nobody can find, and the config check
@@ -2804,6 +2831,14 @@ if [ -x /usr/bin/python3 ]; then
     && ok "F02: no docker -> secret is skipped (with reason), gate allows" || no "F02: no docker -> got '$D' rc=$F02RC"
   [ "$(f02top)" = "2 0 -" ] && ok "F02: schema_version 2 + top-level gate (exit 0, nothing blocking)" \
     || no "F02: top-level gate wrong: '$(f02top)'"
+  # F47: gitleaks that scanned 0 commits inspected nothing (the worktree false-clean); 1 commit is a pass
+  f02 secret F02_OUT="10:00AM INF 0 commits scanned."
+  [[ "$(f02dim secret)" == "indeterminate "*"0 commits"* ]] && ok "F47: gitleaks over 0 commits -> indeterminate, not pass" \
+    || no "F47: gitleaks 0 commits -> got '$(f02dim secret)'"
+  f02 secret F02_OUT="10:00AM INF 1 commits scanned."
+  [[ "$(f02dim secret)" == "pass allow"* ]] && ok "F47: gitleaks over 1 commit, no leaks -> pass" || no "F47: gitleaks 1 commit -> got '$(f02dim secret)'"
+  f02 secret F02_OUT="10:00AM INF 0 commits scanned." F02_RC=1
+  [[ "$(f02dim secret)" == "findings block"* ]] && ok "F47: a gitleaks finding is never hidden by the commit count" || no "F47: gitleaks findings -> got '$(f02dim secret)'"
   # missing uvx -> skipped (PATH without the uvx shim)
   (cd "$F02/repo" && env PATH="$F02SYS" "$BASH" tools/security-audit-kit/scan.sh sast >/dev/null 2>&1)
   F02SUM="$(cat "$F02/repo/docs/security/scan-findings/summary.json" 2>/dev/null)"; D="$(f02dim sast)"
@@ -2835,6 +2870,16 @@ if [ -x /usr/bin/python3 ]; then
     || no "F02: checkov soft-fail -> got '$D' rc=$F02RC"
   f02 iac F02_OUT="Passed checks: 3, Failed checks: 0, Skipped checks: 0"
   [[ "$(f02dim iac)" == "pass allow"* ]] && ok "F02: checkov with no failed checks -> pass" || no "F02: checkov clean -> got '$(f02dim iac)'"
+  # F47: checkov that checked nothing is not a pass; a suppressed check was still looked at
+  f02 iac F02_OUT="Passed checks: 0, Failed checks: 0, Skipped checks: 0"
+  [[ "$(f02dim iac)" == "not_applicable allow "*"checked no resources"* ]] && ok "F47: checkov with 0 checks -> not_applicable, not pass" \
+    || no "F47: checkov 0 checks -> got '$(f02dim iac)'"
+  f02 iac
+  [[ "$(f02dim iac)" == "not_applicable allow "*"checked no resources"* ]] && ok "F47: checkov with no summary line -> not_applicable, not pass" \
+    || no "F47: checkov no output -> got '$(f02dim iac)'"
+  f02 iac F02_OUT="Passed checks: 0, Failed checks: 0, Skipped checks: 2"
+  [[ "$(f02dim iac)" == "pass allow"* ]] && ok "F47: checkov with only skipped checks -> pass (inspected, suppressed)" \
+    || no "F47: checkov only skipped -> got '$(f02dim iac)'"
   f02 iac F02_RC=1; D="$(f02dim iac)"
   [[ "$D" == "error allow "* ]] && [ "$F02RC" -eq 0 ] && ok "F02: checkov crash -> error, gate unchanged (allows)" \
     || no "F02: checkov crash -> got '$D' rc=$F02RC"
@@ -3019,6 +3064,36 @@ assert 0.5 <= t.get("age_hours", -1) <= 1.5, t' "$F02SUM" 2>/dev/null \
   f30 "$BASH" tools/security-audit-kit/scan.sh warm
   grep -q -- '--download-db-only' "$F30LOG" && grep -q 'pull' "$F30LOG" \
     && ok "F30: scan.sh warm pulls the pinned images and the trivy DB" || no "F30: warm did not pull/download: $(cat "$F30LOG")"
+  echo "-- F47: a merge-time secret scan whose helper fails is an error, never a pass --"
+  # docker shim: gitleaks "writes" $F47_JSON as its staged report into the /out mount.
+  F47S="$F02/f47shims"; mkdir -p "$F47S"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n[ "$1" = info ] && exit 0\nout=""; prev=""\nfor a in "$@"; do case "$a" in *:/out) [ "$prev" = -v ] && out="${a%%%%:/out}" ;; esac; prev="$a"; done\n[ -n "$out" ] && printf "%%s" "$F47_JSON" > "$out/staged.json"\nexit 0\n' > "$F47S/docker"; chmod +x "$F47S/docker"
+  F47HEAD="$(cd "$F02/repo" && git rev-parse HEAD)"; printf '%s\n' "$F47HEAD" > "$F02/repo/.git/MERGE_HEAD"
+  f47(){ F47RC=0; (cd "$F02/repo" && env PATH="$F47S:$F02S:$F02SYS" F47_JSON="$1" "$BASH" tools/security-audit-kit/scan.sh staged >"$F02/out" 2>&1) || F47RC=$?
+    F02SUM="$(cat "$F03D/summary.json" 2>/dev/null)"; }
+  f47 '[{"File":"/repo/a.txt","StartLine":"not-a-number","RuleID":"generic-api-key"}]'
+  [ "$F47RC" -ne 0 ] && grep -q 'helper failed' "$F02/out" \
+    && ok "F47: merge scan helper crash -> secret error, the commit is blocked" || no "F47: merge scan helper crash passed (rc=$F47RC): $(tail -3 "$F02/out")"
+  f47 '[]'
+  [ "$F47RC" -eq 0 ] && ok "F47: merge scan with no findings still passes" || no "F47: empty merge scan rc=$F47RC: $(tail -3 "$F02/out")"
+  rm -f "$F02/repo/.git/MERGE_HEAD"
+  # F47: the hooks themselves gate, offline (the docker-backed hook tests skip in CI). A hook that
+  # exits 0 early, or stops reading its scan's status, must turn these red.
+  F47HO="$(cd "$F02/repo" && env PATH="$F02S:$F02SYS" F02_RC=1 "$BASH" tools/security-audit-kit/hooks/pre-commit 2>&1)"; F47RC=$?
+  [ "$F47RC" -ne 0 ] && grep -q 'BLOCKED by the staged-secret scan' <<<"$F47HO" \
+    && ok "F47: hooks/pre-commit blocks when its secret scan fails (offline)" || no "F47: pre-commit hook did not block (rc=$F47RC)"
+  F47HO="$(cd "$F02/repo" && env PATH="$F02S:$F02SYS" F02_RC=1 "$BASH" tools/security-audit-kit/hooks/pre-push 2>&1 </dev/null)"; F47RC=$?
+  [ "$F47RC" -ne 0 ] && grep -q 'BLOCKED — see the closing summary' <<<"$F47HO" \
+    && ok "F47: hooks/pre-push blocks when its full scan fails (offline, after verify)" || no "F47: pre-push hook did not block on the scan (rc=$F47RC): $(tail -3 <<<"$F47HO")"
+  F47HO="$(cd "$F02/repo" && env PATH="$F02S:$F02SYS" "$BASH" tools/security-audit-kit/hooks/pre-commit 2>&1)"; F47RC=$?
+  [ "$F47RC" -eq 0 ] && ok "F47: hooks/pre-commit allows a clean staged scan" || no "F47: pre-commit blocked a clean scan (rc=$F47RC): $(tail -3 <<<"$F47HO")"
+  # json_str escapes control characters, so an odd path cannot make summary.json invalid
+  awk '/^json_str\(\)/{p=1} p{print} p&&/printf .\"%s\". "\$v"; }/{exit}' "$KIT_SRC/scan.sh" > "$F02/js.sh"
+  # shellcheck disable=SC2016
+  printf '%s\n' 'json_str "$(printf "a\\\\b\"c\nd\te\001f\033g")"' >> "$F02/js.sh"
+  "$BASH" "$F02/js.sh" | /usr/bin/python3 -I -c 'import json,sys; assert json.loads(sys.stdin.read()) == "a\\b\"c\nd\te\x01f\x1bg"' \
+    && ok "F47: json_str escapes backslash, quote, newline, tab and other control characters" || no "F47: json_str output is not valid JSON"
   echo "-- SAST_PATHS: a configured root that does not exist is skipped, never a crash (v1.20.0-rc.2 dogfood) --"
   # The example config shipped `SAST_PATHS:=backend frontend` ACTIVE since v1.0: every install without
   # both dirs ran semgrep on a missing root -> exit 2 -> the gate blocked every push.
@@ -3318,6 +3393,23 @@ PY
   && ok "F33b: --uninstall removes the edit check and leaves settings.json as it was" || no "F33b: --uninstall left the edit check or broke settings.json"
 rm -rf "$F33I"
 
+echo "-- F47: semgrep that saw no files or ran no rules inspected nothing: never a pass --"
+# A repo vendoring this kit (symlink) and a uvx shim that prints $F47_OUT (semgrep's summary line).
+F47="$(mktemp -d)"; mkdir -p "$F47/shims" "$F47/repo/tools"
+( cd "$F47/repo" && git init -q && printf 'print(1)\n' > app.py && ln -s "$KIT_SRC" tools/security-audit-kit )
+# shellcheck disable=SC2016
+printf '#!/bin/sh\n[ -n "$F47_OUT" ] && printf "%%s\\n" "$F47_OUT"\nexit 0\n' > "$F47/shims/uvx"; chmod +x "$F47/shims/uvx"
+f47s(){ (cd "$F47/repo" && env PATH="$F47/shims:$F33SYS" F47_OUT="$1" "$BASH" tools/security-audit-kit/scan.sh sast >/dev/null 2>&1); F47RC=$?
+  F47ST="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print([x["status"] for x in d["dimensions"] if x["name"]=="sast"][0])' "$F47/repo/docs/security/scan-findings/summary.json" 2>/dev/null)"; }
+f47s "Ran 119 rules on 0 files: 0 findings."
+[ "$F47ST" = not_applicable ] && ok "F47: semgrep on 0 files -> not_applicable, not pass" || no "F47: semgrep on 0 files -> $F47ST (rc=$F47RC)"
+f47s "Ran 0 rules on 12 files: 0 findings."
+[ "$F47ST" = indeterminate ] && ok "F47: semgrep with 0 rules -> indeterminate (blocks only under GATE_STRICT, as everywhere)" || no "F47: semgrep with 0 rules -> $F47ST (rc=$F47RC)"
+f47s "Ran 1 rule on 1 file: 0 findings."
+[ "$F47ST" = pass ] && [ "$F47RC" -eq 0 ] && ok "F47: semgrep that inspected something and found nothing -> pass" || no "F47: real clean run -> $F47ST (rc=$F47RC)"
+f47s ""
+[ "$F47ST" = pass ] && ok "F47: no summary line from semgrep -> status left as the exit code says" || no "F47: no summary line -> $F47ST"
+rm -rf "$F47"
 echo "-- F54: Python run from a hook, the edit path or the herdr plugin is isolated (-I) --"
 # An inline python3 (-c / -) without -I imports from the current directory: a repo-root json.py
 # would run inside the agent's hook. Script files are exempt (their own directory is sys.path[0]).

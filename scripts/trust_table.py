@@ -100,6 +100,9 @@ def consistent(data):
             bad.append(f"{sp['split']}: runs disagree on the case count {sorted(cases)}")
         for r in sp["runs"]:
             tp, fp, fn, tn = r["tp"], r["fp"], r["fn"], r["tn"]
+            # A run that scored nothing, or no REAL case, adds up and measures nothing (F47).
+            if r["cases"] <= 0 or tp + fn == 0:
+                bad.append(f"{sp['split']}: {r.get('output')}: no scored REAL cases; nothing was measured")
             if tp + fp + fn + tn != r["cases"]:
                 bad.append(f"{sp['split']}: {r.get('output')}: tp+fp+fn+tn != cases")
             if tp + fp and abs(r["precision"] - tp / (tp + fp)) > 1e-9:

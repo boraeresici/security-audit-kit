@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Upgrade notes
+- A scan that inspected nothing no longer reads as a pass. Where it did before, the status is now:
+  - `secret`: gitleaks scanned 0 commits → `indeterminate`.
+  - `sast`: semgrep saw 0 files → `not_applicable`; ran 0 rules → `indeterminate`.
+  - `iac`: checkov checked 0 resources → `not_applicable`.
+
+  `indeterminate` blocks only under `GATE_STRICT=1`, as before. A repo whose scans inspect
+  something sees no change.
+
+### Added
+- **Checks that inspect nothing fail, and a test that breaks them on purpose (F47).**
+  - `docs/checkers.md` lists every checker, what it counts as inspected, and what it reports at zero.
+  - `tests/mutants.py` breaks each check on purpose (12 named mutants: a skipped dimension read as
+    pass, `verify` returning 0, a hook that exits early, a grader that always passes, the two eval
+    parsers disagreeing, each zero-inspected guard). The suite must go red for every one; CI runs
+    one job per mutant, plus a baseline on the unmutated copy.
+  - `tests/eval/check.mjs` tests the eval graders, which the offline e2e could not run.
+  - Offline tests that the git hooks themselves block when their scan fails.
+
 ### Changed
 - **The README's first screen (F32).** The Quickstart starts with Homebrew; the download-and-read
   bootstrap stays as the way without it. It says what lands in the repo, that existing hooks keep
@@ -15,6 +34,14 @@ All notable changes to this project are documented here. The format is based on
 - **Roadmap:** a lighter push (F31), and a one-off trial scan that writes nothing into the repo (R23).
 
 ### Fixed
+- **The merge-time secret scan could fail open (F47).** If its helper (which tells the lines a
+  merge brings in from yours) crashed, the scan read as clean. Now that is an error, and the helper
+  must classify every finding gitleaks reported.
+- **`summary.json` could be invalid JSON (F47).** A path with a newline, tab or other control
+  character was written unescaped.
+- **`tests/linkcheck.py` passed when it checked nothing** (no file, or no link), and exited 0 on a
+  broken link; the e2e read only its output.
+- **The README accuracy table accepted a run that scored nothing** (`scripts/trust_table.py --check`).
 - **The landing's review note showed the wrong versions.** `landing/build.py` stamped the current
   version on every `vX.Y.Z` in the page, so the v1.29.0 build said the review findings were fixed in
   "v1.29.0–v1.29.0". Versions between history markers now keep their number, and e2e checks it.

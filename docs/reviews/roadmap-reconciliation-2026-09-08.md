@@ -5,6 +5,19 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-07 — Package 2: F47 part 1 (checks that inspect nothing fail; mutants)
+
+- On `feat/package-2`, on top of the README PR (#103, merged).
+- **Built:**
+  - zero-inspected guards for semgrep, gitleaks, checkov, the link check and the accuracy table;
+  - the two "to verify" items from Fable's review (merge helper fail-open, `json_str`), confirmed and fixed;
+  - offline tests for the git hooks;
+  - `tests/eval/check.mjs`;
+  - `tests/mutants.py` with 12 mutants and a baseline, one CI job each;
+  - the inventory in `docs/checkers.md`.
+- **Part 2 still open:** the real-scanner contract job.
+- Package 2 continues with F48, F12d, F49.
+
 ## 2026-12-07 — First-impression review assessed; README first screen (F32)
 
 - An external model's review of the repo page was assessed point by point (record on the F32 card).
