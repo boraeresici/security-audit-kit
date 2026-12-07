@@ -1,6 +1,35 @@
 # Install, update and platforms
 
-Other install paths, making the skills visible, the skills in Codex, the skills in GitHub Copilot and Cursor, the Skills CLI, the pre-commit framework, updates, reachability, platform notes and requirements. Start with the [README](../README.md).
+How install wires the hooks, other install paths, making the skills visible, the skills in Codex, the skills in GitHub Copilot and Cursor, the Skills CLI, the pre-commit framework, updates, reachability, platform notes and requirements. Start with the [README](../README.md).
+
+## How install wires the hooks
+
+Hooks the repo already has are **kept**. That covers `.git/hooks`, a custom `core.hooksPath` such
+as `.husky`, and the pre-commit framework. Install names what it found and chains it:
+`core.hooksPath` then points at generated wrappers in `.git/security-audit-hooks/`, which run the
+kit's hook and then the repo's own, with the same arguments and stdin. A failing hook of yours
+still blocks. A repo with no hooks gets the same wrappers, without a question: hooks never run
+from the vendored tree, where a checked-out branch could add or edit one. Each wrapper first checks
+the kit against the manifest recorded at install and does not run a kit that differs; after a kit
+update you have reviewed, re-run `install.sh` (bootstrap does this) to accept it.
+
+**Worktrees** share one git config, so one `core.hooksPath` serves all of them. A hooksPath
+pointing at a directory that does not exist makes git run **no hooks at all, silently**: not the
+kit's, not yours. That happens when a worktree's branch lacks the kit, or when the path leads into
+a worktree that dropped it. With more than one worktree, install therefore uses the wrappers in
+the shared git dir, and a worktree without the kit says on each commit/push that the kit's check
+did not run. `scan.sh doctor` and every scan's closing summary name a hooksPath that points
+nowhere.
+
+What install changed is recorded in `.git/security-audit-install.state`, and
+**`install.sh --uninstall`** undoes exactly that:
+- `core.hooksPath` goes back to its previous value (or is unset);
+- the wrappers are removed;
+- skills you have not edited are removed;
+- the agent hook entry is removed if install added it.
+
+It keeps `.security-audit.conf`, `.security-exclusions.md`, the scan record, any skill you edited,
+and the vendored kit. Running `--uninstall` twice is safe.
 
 ## Other ways to install
 

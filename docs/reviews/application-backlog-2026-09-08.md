@@ -1269,6 +1269,8 @@ For the selected domain, the entry signal, boundaries to review, non-applicabili
 
 ### F31 — Hook profile and parallel dimensions
 
+**Record — 2026-12-07 (external first-impression review, assessed):** the fear that every push stalls the machine is real on a large repo. One measured `all` on a 25,000-file application repo (TMS, kit v1.25.0, 2026-12-04) took 343 s: sast 152 s, secret (full history) 90 s, py-deps 73 s, container 24 s. The README now states the commit and push cost with this number and points to the roadmap. F31a and F31b are the fix; the full-history secret default stays, as below. Priority unchanged until the user re-orders the queue.
+
 **Finding — 2026-11-02 (P):** pre-push runs `all` today. The non-blocking (soft) `container` dimension alone is ~90% of the time. gitleaks scans the full history on every push; with large histories this can take minutes. Dimensions run sequentially.
 
 **Acceptance criteria:**
@@ -1290,6 +1292,8 @@ For the selected domain, the entry signal, boundaries to review, non-applicabili
   - Decide whether README assets (and `landing/`) should be left out of what `bootstrap.sh` vendors into consumer repos. This touches `CHECKSUMS` and `verify`, so it is a separate change.
 - OpenSSF Scorecard must be added; a signed release remains tied to the R07 decision.
 - The SaaS/Semgrep comparison must be removed from the landing's main section; tools in the agent channel (Semgrep plugin, Trail of Bits `static-analysis`) must be taken as the competitors.
+
+**Record — 2026-12-07 (external first-impression review, assessed):** a second model's review of the repo page. Accepted: internal ids and review names on the README's first screen; Homebrew missing from the Quickstart; no stated hook cost; the long `core.hooksPath` text; no custom social preview. Rejected: dropping the vendored copy or merging the plugin with the scanner (both carry the pin and the "the plugin downloads nothing" boundary); "no topics" (eight were set). Done on `docs/readme-first-run`: Homebrew-first Quickstart (en + tr), commit/push cost with a measured number, review history moved to `docs/trust.md`, hook wiring moved to `docs/install.md`. Found on the way: `landing/build.py` rewrote historical versions in the landing's review note; fixed with history markers and an e2e check. Follow-ups: F31 (push cost), R23 C (trial scan), a social preview image (uploaded by the owner in the repo settings).
 
 **Status — 2026-11-04:** mostly implemented on `dev/plugin-readiness`.
 - **First screen (README en/tr, same structure):** a two-sentence statement, a Quickstart (download and read `bootstrap.sh`, then one `bash bootstrap.sh <tag> --scan`), a demo and a "What you get" table that replaces the long intro paragraphs.
@@ -2015,6 +2019,8 @@ For one person with many personal repos that is a cost: one `init` and one updat
 - **B. Machine mode (a design change).** An opt-in `enable --machine`: config and per-clone hooks only, and the hooks run the Homebrew copy of the kit.
   - Gains: one install and one upgrade; no kit in the tree, so no branch can edit it (the F54b/F60/link class is gone in this mode).
   - Losses: no pin (a `brew upgrade` changes the gate silently), no guarantee that teammates and CI run the same version, and git hooks still need per-clone setup (a global `core.hooksPath` collides with repos' own hooks).
+
+**Record — 2026-12-07 (external first-impression review, assessed):** the review asked for a "zero-footprint" first try: run the kit on a repo before committing a vendored copy to it. A third, smaller form fits here: **C. Trial scan.** `security-audit-kit try` runs the Homebrew copy's `scan.sh all` once, installs no hooks, writes its record outside the repo (a temp or cache dir) and prints how to vendor the kit for real. No pin is involved because nothing gates. It needs the same design review as B, since it runs scanners from a non-vendored copy.
 
 **Acceptance criteria (when it is picked up):**
 - A ships first, with tests on a folder of fixture repos (pinned, behind, without the kit, with local changes).

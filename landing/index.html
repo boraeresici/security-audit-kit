@@ -488,7 +488,7 @@ finding       <span class="f">────────────────�
 <!-- trust:measured:start -->
 <table class="measured"><thead><tr><th>Split</th><th>Cases</th><th>Runs</th><th>Precision</th><th>Recall</th></tr></thead><tbody><tr><td>dev</td><td>32 (16 real)</td><td>1</td><td>100%</td><td>100%</td></tr><tr><td>held-out</td><td>38 (19 real)</td><td>6</td><td>100%</td><td>94.7%–100%</td></tr></tbody></table><p class="note">Claude Opus 5.5, measured 2026-12-01. Small sample: 16–19 real findings per split, so one flip moves recall by about 5.3 points or more. 2 held-out labels were corrected on 2026-12-01 after each was checked by running the code.</p>
 <!-- trust:measured:end -->
-      <p class="note">Reviewed independently: design and code reviews (Claude Fable) of every change to the gate, the hooks and the release chain; an adversarial review (Claude Mythos, 2026-12-02: five findings; four fixed in v1.29.0–v1.29.0, the fifth partly in v1.29.0, with hash-pinned tools still open); a user acceptance run of v1.29.0. From v1.29.0 on, each release tarball carries a build-provenance attestation.</p>
+      <p class="note"><!-- history:start -->Reviewed independently: a design and code review of every change to the gate, the hooks and the release chain; an adversarial review of the whole project (2026-12-02: five findings, two High; four fixed in v1.27.0–v1.28.0, the fifth partly in v1.28.1, with hash-pinned tools still open); an end-to-end user acceptance run of v1.27.1. From v1.28.1 on, each release tarball carries a build-provenance attestation. <a href="https://github.com/boraeresici/security-audit-kit/blob/main/docs/trust.md">How it was reviewed</a>.<!-- history:end --></p>
     </div>
   </div>
 </section>

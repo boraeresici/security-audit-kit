@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- **The README's first screen (F32).** The Quickstart starts with Homebrew; the download-and-read
+  bootstrap stays as the way without it. It says what lands in the repo, that existing hooks keep
+  running, and what a commit and a push cost, with one measured full scan (343 s on a 25,000-file
+  repo). The review history, with its dates and card ids, moved to `docs/trust.md`, and the long
+  hook-wiring text to `docs/install.md`. README-tr follows.
+- **Roadmap:** a lighter push (F31), and a one-off trial scan that writes nothing into the repo (R23).
+
+### Fixed
+- **The landing's review note showed the wrong versions.** `landing/build.py` stamped the current
+  version on every `vX.Y.Z` in the page, so the v1.29.0 build said the review findings were fixed in
+  "v1.29.0–v1.29.0". Versions between history markers now keep their number, and e2e checks it.
+
 ## [1.29.0] - 2026-12-04
 
 ### Upgrade notes

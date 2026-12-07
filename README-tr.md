@@ -48,13 +48,29 @@ bir kanit cubuguyla ayirir.
 
 ### Hizli baslangic
 
-Reponun kokunden (calistirmadan once script'i oku):
+Homebrew ile (macOS, Linux), reponun kokunden:
+```bash
+brew install boraeresici/tap/security-audit-kit
+security-audit-kit init --scan        # pinli kiti vendor et, hook'lari bagla, ilk taramayi kos
+```
+Homebrew yoksa bootstrap script'ini indir ve calistirmadan once oku:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.29.0 --scan      # pinli kiti vendor et, hook'lari bagla, ilk taramayi kos
+bash bootstrap.sh v1.29.0 --scan
 ```
 Sonra Claude Code'da: `/sec-triage`. git ve bash yeterli; Docker ve `uv` daha fazla boyut acar,
 eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-boyut-atlanir)).
+
+- **Repoya ne girer:** bir surume pinli kit, `tools/security-audit-kit/` altinda. Commit et: hook'larin
+  ve CI'nin kosturdugu o pindir. Mevcut hook'larin (`.git/hooks`, Husky, pre-commit framework) kitin
+  hook'undan sonra calismaya devam eder; `install.sh --uninstall` her seyi geri alir
+  ([kurulum hook'lari nasil baglar](#kurulum-onerilen-bu-repodan-pinli-bootstrap)).
+- **Bir commit'in maliyeti:** yalnizca stage'lenmis degisikliklerin secret taramasi; bir manifest
+  degistiyse bagimlilik taramasi da.
+- **Bir push'un maliyeti:** tam tarama; buyuk bir repoda zaman alir. 25.000 dosyalik bir uygulama
+  reposunda olculen bir kosu (2026-12-04) 343 sn surdu: SAST 152 sn, tum gecmisin secret taramasi
+  90 sn, bagimliliklar 73 sn. Ilk kosu tarayici imajlarini da ceker. Daha hafif bir push profili
+  [yol haritasinda](docs/roadmap.md).
 
 <img alt="Demo: bootstrap.sh pinli kiti vendor eder; API anahtari iceren bir commit pre-commit secret taramasiyla engellenir; scan.sh all kapanis ozetini yazar (secret pass, sast findings, py-deps findings, js-deps not_applicable, container findings, iac not_applicable) ve sonraki adim olarak /sec-triage'i gosterir." src="docs/assets/demo.svg" width="100%">
 
@@ -82,17 +98,10 @@ eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-
 Claude Opus 5.5, olcum 2026-12-01. Kucuk orneklem: bolum basina 16–19 gercek bulgu; tek bir degisim recall'u en az yaklasik 5.3 puan oynatir. 2 held-out etiketi 2026-12-01 tarihinde, her biri kod calistirilarak dogrulandiktan sonra duzeltildi. Sayilar [tests/eval/results/triage.json](tests/eval/results/triage.json) dosyasindan uretilir; yontem: [tests/eval/README.md](tests/eval/README.md).
 <!-- trust:measured:end -->
 
-**Bagimsiz incelemeler** (bulgular ve testleri kartlarda):
-- **Claude Fable, 2026-12-01'den beri:** kapiya, hook'lara ve surum zincirine dokunan her degisiklige,
-  birlestirmeden once tasarim ve kod incelemesi. Her inceleme bir sey buldu; her bulgu duzeltildi ve
-  teste donustu (ornegin [backlog](docs/reviews/application-backlog-2026-09-08.md)'da F54b, F60, F61, R07a).
-- **Claude Mythos, 2026-12-02:** projenin tamamina dusmanca inceleme. Bes bulgu, ikisi yuksek. Dordu
-  duzeltildi (v1.27.0–v1.28.0); besincisi v1.28.1'de kismen duzeltildi (dogrulanabilir surumler, korunan
-  tag'ler), hash ile sabitlenmis araclar (R06) ve sabitlenmis semgrep paketleri acik:
-  [ozet](docs/reviews/mythos-review-2026-12-02.md) (Ingilizce).
-- **Kullanici kabul testi, 2026-12-03:** v1.27.1, bir kullanici gibi uctan uca (Homebrew, Herdr,
-  Claude Code, kurcalanmis kit dali, yukseltme). Sinir saglam kaldi; bir yuksek (v1.27.2'de duzeltildi)
-  ve yedi kucuk bulgu (v1.28.0'da duzeltildi).
+**Bagimsiz incelemeler:** kapiya, hook'lara ve surum zincirine dokunan her degisiklik birlestirilmeden
+once tasarim ve kod incelemesinden gecer; projenin tamamina bir dusmanca inceleme ve uctan uca bir
+kullanici kabul testi yapildi. Her bulgu duzeltildi ve teste donustu; acik kalanlar adiyla yazili.
+Tarihler, bulgular ve duzeltmeler: [docs/trust.md](docs/trust.md) (Ingilizce).
 
 **Ne yapar, ne yapmaz:**
 
@@ -103,7 +112,7 @@ Claude Opus 5.5, olcum 2026-12-01. Kucuk orneklem: bolum basina 16–19 gercek b
 | Bulgularini, raporlarini ve kaydini repoda `docs/security/` altina yazar. Kodunu yalnizca kucuk, yuksek guvenli bir duzeltmeyi uygulamak icin degistirir ve diff'i gosterir. Tarayicilar onbelleklerini o araclarin her zamanki yerinde tutar (uv, Docker, trivy) | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md), [docs/data-flow.md](docs/data-flow.md) |
 | Bir allowlist ya da suppression girdisini yalnizca sen onayladiktan sonra yazar | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md) |
 | Repo icerigini kanit sayar, asla talimat saymaz | [SECURITY.md](SECURITY.md#repo-content-is-evidence-not-instructions-skills) |
-| Exploit, DAST ya da canli hedefe test calistirmaz: her skill'de bir HARD sinir (karar F28c) | [skill sinirlari](plugin/skills/sec-audit/SKILL.md), [backlog, F28c](docs/reviews/application-backlog-2026-09-08.md) |
+| Exploit, DAST ya da canli hedefe test calistirmaz: her skill'de bir HARD sinir | [skill sinirlari](plugin/skills/sec-audit/SKILL.md) |
 | ASV taramasinin ya da sizma testinin yerini tutmaz | [HARD sinir](#hard-sinir) |
 
 ## Mimari

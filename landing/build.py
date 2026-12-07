@@ -106,7 +106,14 @@ block = "\n".join("          " + tr for tr in trs)
 page = page[:si] + line_start + "\n" + block + "\n          " + page[ei:]
 
 # --- version + date strings across the page ---
+# The current version replaces every vX.Y.Z, except between history markers: a version there names
+# when something happened ("since v1.28.1") and must keep its own number.
+HIST = re.compile(r"<!-- history:start -->.*?<!-- history:end -->", re.S)
+kept = HIST.findall(page)
+page = HIST.sub("\0", page)
 page = re.sub(r"\bv[0-9]+\.[0-9]+\.[0-9]+\b", f"v{ver}", page)
+for h in kept:
+    page = page.replace("\0", h, 1)
 page = re.sub(r"Last updated [0-9]{4}-[0-9]{2}", f"Last updated {doc_date[:7]}", page)
 page = re.sub(r"findings-[0-9]{4}-[0-9]{2}-[0-9]{2}\.md", f"findings-{doc_date}.md", page)
 
