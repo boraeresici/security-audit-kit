@@ -55,7 +55,7 @@ security-audit-kit init --scan        # vendor the pinned kit, wire the hooks, r
 Without Homebrew, download the bootstrap script and read it before you run it:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.29.0 --scan
+bash bootstrap.sh v1.30.0 --scan
 ```
 Then, in Claude Code: `/sec-triage`. Needs git and bash; Docker and `uv` each enable more
 dimensions, and a missing one is skipped out loud ([Requirements](docs/install.md#requirements-a-missing-one-only-skips-that-dimension)).
@@ -147,11 +147,13 @@ flowchart LR
     TOOLS["pinned scanners<br/>docker: gitleaks · trivy · syft · osv-scanner<br/>uvx: semgrep · checkov · pip-audit · guarddog · zizmor<br/>npm / pnpm / yarn audit"]
     SK["skills in the agent<br/>sec-triage · sec-sast-deep · sec-ai-review<br/>sec-threat-model · sec-audit"]
     CS[["GitHub Code Scanning<br/>your CI uploads sarif/"]]
+    CIT["CI template: ci/gate.sh<br/>the base branch's kit judges each pull request"]
 
     BS --> HK
     HK -- "integrity check, then" --> KIT
     CONF --> KIT
     KIT --> TOOLS --> OUT
+    CIT -- "verify, then GATE_STRICT=1" --> TOOLS
     OUT -- "lib/evidence.py" --> EV
     EV --> CS
     PLG --> SK
@@ -200,17 +202,17 @@ diagram and as text: **[docs/lifecycle.md](docs/lifecycle.md)**.
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh \
   -o bootstrap.sh && less bootstrap.sh
 # 2) Run it pinned to a tag:
-bash bootstrap.sh v1.29.0
-bash bootstrap.sh v1.29.0 --scan          # also run a full scan after install
-bash bootstrap.sh v1.29.0 --expect=<sha>  # enforce the pin: refuse if the tag resolved elsewhere
+bash bootstrap.sh v1.30.0
+bash bootstrap.sh v1.30.0 --scan          # also run a full scan after install
+bash bootstrap.sh v1.30.0 --expect=<sha>  # enforce the pin: refuse if the tag resolved elsewhere
 # <sha> is the COMMIT the tag points at. Release tags are annotated, so `git rev-parse <tag>` gives
 # you the tag OBJECT and --expect will refuse it. Ask for the commit explicitly:
-#   git rev-parse v1.29.0^{commit}          # in a clone of this repo
-#   gh api repos/<owner>/<repo>/git/refs/tags/v1.29.0 --jq .object.sha   # then resolve if type=tag
+#   git rev-parse v1.30.0^{commit}          # in a clone of this repo
+#   gh api repos/<owner>/<repo>/git/refs/tags/v1.30.0 --jq .object.sha   # then resolve if type=tag
 ```
 
 > `bootstrap.sh` defaults `KIT_REPO` to this repo. To vendor from a fork, override it:
-> `KIT_REPO=https://… bash bootstrap.sh v1.29.0`.
+> `KIT_REPO=https://… bash bootstrap.sh v1.30.0`.
 
 `install.sh` (which bootstrap calls): reports prerequisites -> points `core.hooksPath`
 at wrappers in `.git/security-audit-hooks/` (integrity first, then the kit's hook) -> copies the `sec-*` skills into `.claude/skills/`. Idempotent, safe to
@@ -251,7 +253,7 @@ conversation. In the VS Code extension, run **Developer: Reload Window** from th
 (`Cmd/Ctrl+Shift+P`) first, then type `/security-audit-kit:` to see the five skills.
 
 - **Channels:** `#stable` follows releases only: it moves to each release tag, never to unreleased
-  work. `#v1.29.0` freezes one release (no updates). Without a ref you get `main`, the development
+  work. `#v1.30.0` freezes one release (no updates). Without a ref you get `main`, the development
   line. Updates are manual (`/plugin` → Installed → Update) unless you turn on auto-update for this
   marketplace in `/plugin` → Marketplaces. See [updates](docs/install.md#updates).
 - **Vendor the scanner without a second copy of the skills:** `bash bootstrap.sh <tag> --no-skills`

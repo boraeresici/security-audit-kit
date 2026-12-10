@@ -3,7 +3,7 @@
 Two comparisons. First, the tools a developer actually chooses between inside a coding agent:
 security plugins for Claude Code. Second, the wider platforms (all-in-one SaaS, Semgrep).
 
-> **Last updated:** 2026-12-04 · kit **v1.29.0**
+> **Last updated:** 2026-12-10 · kit **v1.30.0**
 >
 > Plugin data was checked on 2026-11-04 against the plugins' own repositories and docs (sources under
 > the table). SaaS-platform and Semgrep data is taken from a SaaS vendor's own published comparison against Semgrep
@@ -21,7 +21,7 @@ below). "Not documented" means no statement was found either way.
 |---|---|---|---|
 | Works without an account | ✗ needs a Semgrep account; 30-day trial, then a paid license | ✓ (optional Semgrep Pro) | ✓ |
 | Checks every file the agent writes | ✓ hooks on every write/edit; the agent fixes and it rescans | ✗ run on request | ✓ advisory: the edited file gets one pinned-semgrep pass and new findings go to the agent; never blocks, no fix loop; git hooks gate every commit and push |
-| Gate outside the agent (git hooks / CI) | ✗ agent only; keep Semgrep in CI | Partial — scripts usable in CI | ✓ pre-commit + pre-push hooks, same `scan.sh` in CI |
+| Gate outside the agent (git hooks / CI) | ✗ agent only; keep Semgrep in CI | Partial — scripts usable in CI | ✓ pre-commit + pre-push hooks; a CI template where the base branch's kit judges each pull request |
 | SAST | ✓ Semgrep Code (hosted) | ✓ CodeQL + Semgrep with third-party rules, merged SARIF | ✓ semgrep (pinned), stack-aware packs, plus `/sec-sast-deep` for authz/IDOR and business logic |
 | Secrets | ✓ Semgrep Secrets | Partial — semgrep secret rulesets only | ✓ gitleaks: full history + staged |
 | Dependency CVEs (SCA) | ✓ Semgrep Supply Chain | ✗ (a separate plugin) | ✓ pip-audit, npm/pnpm/yarn audit, OSV-Scanner |
