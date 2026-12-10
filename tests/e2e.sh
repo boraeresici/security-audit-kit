@@ -2174,6 +2174,13 @@ R02B="$(for f in "$KIT_SRC"/plugin/skills/*/SKILL.md; do awk -v h="$R02S" '$0==h
 R02K="$(awk -v h="$R02S" '$0==h{p=1;next} p&&/^## /{exit} p' "$KIT_SRC/plugin/skills/sec-triage/SKILL.md")"
 grep -q 'bootstrap.sh --check' <<<"$R02K" && grep -q 'Do not update it yourself' <<<"$R02K" \
   && ok "R02: the contract checks the vendored version (--check) and never updates it itself" || no "R02: version-skew rule missing from the contract"
+# The directory refused v1.22.1 (RUNTIME_FETCH_EXEC, 2026-12-10) on the three skills whose shared
+# severity note put a repository address and "eval" on one line. No line in the plugin may pair an
+# address or a download with eval/exec again.
+DIRX='(github\.com/|https?://|\bcurl\b|\bwget\b|download).*\b(eval|exec)\b|\b(eval|exec)\b.*(github\.com/|https?://|\bcurl\b|\bwget\b|download)'
+! grep -rnE "$DIRX" "$KIT_SRC/plugin" >/dev/null \
+  && ok "directory: no line in the plugin pairs an address or a download with eval/exec" \
+  || no "directory: fetch-and-run text in the plugin: $(grep -rnE "$DIRX" "$KIT_SRC/plugin" | head -3)"
 # R17: the plugin is its own folder, so the directory scans the plugin and not the kit. The folder
 # holds the Claude manifest, the icon, the skills and a copy of the licence, and nothing else (the
 # Codex listing manifest is codex/plugin.json, outside it: the directory refused an unknown dot

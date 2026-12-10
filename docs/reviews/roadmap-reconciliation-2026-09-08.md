@@ -5,6 +5,13 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-10 — Claude directory refused v1.22.1 (fetch-and-run text in three skills)
+
+- **Refusal:** `RUNTIME_FETCH_EXEC` on `sec-ai-review`, `sec-audit` and `sec-sast-deep`.
+- **The match:** their shared severity note put `github.com/…` and "eval" on one line.
+- Reworded on `fix/directory-fetch-exec-text`, and e2e now forbids the pairing anywhere in `plugin/`. The record is on the R02 card.
+- **Next:** a release, then `release` is fast-forwarded and a new directory version submitted.
+
 ## 2026-12-07 — Package 2: F48 (the gate in CI)
 
 - On `feat/f48-ci-template`, after F47 part 1 (#104, merged).
