@@ -24,7 +24,7 @@ Security fixes are listed here only after the release that carries them.
   download and run a package in one step; the agent's pre-install check does not see them yet.
 - **Every pinned scanner run for real in CI (F47, second part).** One job per tool on a known-bad
   fixture, with and without SARIF output, before any pin bump. The first part (checks that inspect
-  nothing fail, and mutation tests) is in the next release.
+  nothing fail, and mutation tests) shipped in v1.30.0.
 
 ## How this list changes
 

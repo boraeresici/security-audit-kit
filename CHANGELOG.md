@@ -6,7 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-10
+
 ### Upgrade notes
+- New, optional: the gate in CI. Copy `ci/github-actions.yml` to `.github/workflows/` and make
+  `security-audit` a required check ([docs/ci.md](docs/ci.md)). Nothing is installed for you.
+- A committed `.gitattributes` is now listed under `policy_changes`, like the other gate files.
 - A scan that inspected nothing no longer reads as a pass. Where it did before, the status is now:
   - `secret`: gitleaks scanned 0 commits → `indeterminate`.
   - `sast`: semgrep saw 0 files → `not_applicable`; had no rule to run → `indeterminate`.

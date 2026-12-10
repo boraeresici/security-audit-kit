@@ -25,6 +25,9 @@ flowchart TD
     S -->|"skipped / error = NOT inspected"| TC["fix the toolchain or the scan<br/>(the closing summary names the cause)<br/>never read as clean · GATE_STRICT=1 blocks on it"]
     TC --> S
     S -->|findings| T1
+    R --> CI["pull request: the CI template (ci/gate.sh)<br/>the BASE branch's kit judges: verify, then GATE_STRICT=1 scan.sh all<br/>the hooks can be skipped (--no-verify); a required check cannot"]
+    CI -->|clean| D
+    CI -->|"findings, or not inspected"| T1
 
     subgraph JUDGE["judgment in the agent — skills"]
       direction TB
@@ -51,6 +54,7 @@ flowchart TD
 ```
 every commit --(pre-commit)-->  integrity check, then scan.sh staged  (+ deps if a manifest changed)
 before a PR  --(pre-push)----->  integrity check, then scan.sh verify, then scan.sh all
+pull request --(CI template)-->  the base branch's kit: verify, then GATE_STRICT=1 scan.sh all
 skipped/error --> NOT inspected: fix the toolchain or the scan (the closing summary names the cause)
 finding      --> /sec-triage in the agent --> docs/security/scan-findings/findings-YYYY-MM-DD.md
                                               |- FP   -> proposed allowlist entry for EVERY reporting path
