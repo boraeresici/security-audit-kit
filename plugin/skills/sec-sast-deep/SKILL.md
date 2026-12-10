@@ -181,7 +181,7 @@ lives elsewhere. Run this alongside the 4 classes.
 2. **Phase 3 — assess (verify):** for each candidate READ the call path (file:line) and clear the
    **evidence bar** — the default is FP; a candidate earns REAL only by naming all three:
    - **Sink** — the dangerous operation at its `file:line` (the unscoped query, the auth-less
-     mutation, the wrapper-hidden exec, the cross-tenant fetch).
+     mutation, the wrapper-hidden exec, the cross-tenant read).
    - **Untrusted source** — the specific attacker-controlled input, and the actor's authority for
      an authz flaw (who reaches it, owning what). A server-side constant / trusted actor is not one.
    - **Unbroken path** — source reaches sink with **no effective mitigation**. Credit a mitigation
@@ -220,8 +220,8 @@ Severity is the impact the evidence chain shows, never more:
 An actor acting on their own resources has not gained privilege. Between high and medium ask: does
 the result shown fully defeat an explicit control, or only weaken it? A scanner finding keeps its
 tool's severity; this scale is for judgment findings. Severity ranks, never decides. (Independently
-written; the idea of anchoring severity to the demonstrated impact is inspired by
-`github.com/cloudflare/security-audit-skill`. Measured in the deep-review eval, `tests/eval`.)
+written; the idea of anchoring severity to the demonstrated impact is inspired by the same
+project credited above. The kit's deep-review test cases measure it.)
 
 ## Output -> hooking into the kit flow
 This skill **feeds the raw-scan step of `sec-triage` with a deep SAST pass**; the triage/

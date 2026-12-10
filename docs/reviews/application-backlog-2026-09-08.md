@@ -524,6 +524,17 @@ First evaluate, over one direct, one transitive and one parent-range-blocked exa
 
 ### R02 — Skills-only trial channel
 
+**Record — 2026-12-10 (Claude directory review of v1.22.1, refused, `RUNTIME_FETCH_EXEC`):**
+
+- **The finding:** "a command that downloads code and runs it straight away".
+- **Flagged files:** `sec-ai-review`, `sec-audit` and `sec-sast-deep` only. `sec-triage` and `sec-threat-model` were not flagged, though they share the same `bootstrap.sh --check` contract and the same credit link, so neither of those is the match.
+- **The text only the three flagged skills share:** the "Severity is what the evidence shows" note, whose last line read ``github.com/cloudflare/security-audit-skill`. Measured in the deep-review eval, `tests/eval`.`` That puts a repository address and "eval" on one line.
+- **Fix:**
+  - The note credits "the same project credited above" and says the kit's deep-review test cases measure it; the address stays once, in the credit that was not flagged.
+  - The sast-deep sink example says "cross-tenant read", not "fetch".
+  - A new e2e check fails on any plugin line that pairs an address or a download with eval/exec.
+- **Not used:** the appeal. One is allowed, and rewording the text is the policy's own fix.
+
 First write the contract for repos with/without a vendored scanner and for a different working directory. The plugin must not download the kit automatically or silently change hooks/config; it must produce a clean prerequisite explanation for a missing scanner. Manifest, version, root resolution and permission declaration must be tested on the target host; `allowed-tools` must not be presented as a sandbox guarantee on its own. The deterministic scanner stays vendored+pinned. Opening the Claude channel does not require full Phase B; support for other hosts needs separate demand and testing.
 
 **Priority change — 2026-11-02:** Raised from P2 candidate to P1; moved from 11 to 8 in the delivery order, directly behind F10. Rationale: distribution is the main bottleneck. The repo got 0 stars in 4.5 months, and the kit is in no plugin marketplace. There are direct competitors in the same channel: Semgrep's official Claude Code plugin (MCP + hook + skill, scans every file the agent produces, in the `/plugin` Discover tab; requires a Semgrep account) and Trail of Bits' `static-analysis` plugin (CodeQL + Semgrep + SARIF merging). As differentiators, the kit's pinned/checksummed supply chain, the `skipped ≠ pass` status contract, the pre-install `pkgcheck` hook and not requiring an account should be highlighted. Acceptance criteria unchanged; a one-command install via `.claude-plugin/marketplace.json` is the target, vendoring with `bootstrap.sh` stays as an option.

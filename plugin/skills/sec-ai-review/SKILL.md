@@ -175,8 +175,8 @@ Severity is the impact the evidence chain shows, never more:
 An actor acting on their own resources has not gained privilege. Between high and medium ask: does
 the result shown fully defeat an explicit control, or only weaken it? A scanner finding keeps its
 tool's severity; this scale is for judgment findings. Severity ranks, never decides. (Independently
-written; the idea of anchoring severity to the demonstrated impact is inspired by
-`github.com/cloudflare/security-audit-skill`. Measured in the deep-review eval, `tests/eval`.)
+written; the idea of anchoring severity to the demonstrated impact is inspired by the same
+project credited above. The kit's deep-review test cases measure it.)
 
 ## Output -> hooking into the kit flow (same as sec-triage)
 - **REAL + small + high-confidence** → apply the fix (delimit + ignore-instructions-in-data,

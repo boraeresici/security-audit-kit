@@ -48,6 +48,10 @@ All notable changes to this project are documented here. The format is based on
 - **Roadmap:** a lighter push (F31), and a one-off trial scan that writes nothing into the repo (R23).
 
 ### Fixed
+- **The Claude plugin directory refused a version over three skills' wording.** The severity note
+  shared by `sec-ai-review`, `sec-audit` and `sec-sast-deep` put a repository address and "eval" on
+  one line, which reads as a command that downloads code and runs it. It is reworded, with the same
+  meaning and credit, and e2e fails on that pairing anywhere in the plugin.
 - **A `.gitattributes` line could hide a secret from the full-history scan.** With `*.py -diff`,
   `git log -p` shows "Binary files differ" and gitleaks read no content. It now reads history as
   text. The same attribute hid added suppression markers from `policy_changes`, and the attribute
