@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-14
+
+### Upgrade notes
+- Nothing to do in a consuming repo. Only the skills' wording changed (`bootstrap.sh v1.30.2` brings
+  it in); the scanner is unchanged.
+
 ### Changed
 
 - Plugin text, for the Claude plugin directory's policy check (v1.30.1 was refused):
