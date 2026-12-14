@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- **The plugin's text passes the Claude directory's word check.** The directory refused v1.30.0
+  for words in the plugin folder: install steps, shell commands, package manager names, variables,
+  settings-file names and web addresses outside the README and the manifests' link fields. What
+  changed in the skills:
+  - They call the vendored scanner `scan` (`scan all`, `scan allowlist`), defined once as the
+    script in `tools/security-audit-kit/`, and describe searches instead of showing shell commands.
+  - The dependency-fix table names what to change per ecosystem, not a package manager's command.
+  - They no longer report whether a newer kit exists. `bootstrap.sh --check` and the hooks still
+    do.
+
+  The manifests lost the `$schema` and `repository` keys, and the author is a name, not a domain.
+  e2e now runs the same kind of word check over the plugin folder.
+
 ## [1.30.0] - 2026-12-10
 
 ### Upgrade notes

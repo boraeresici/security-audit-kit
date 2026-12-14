@@ -4,14 +4,13 @@ Five skills that judge what a pinned, local security scan found. This folder is 
 the skills, the manifests, an icon and the licence. It has no hooks, scripts or MCP servers, and it
 runs nothing by itself.
 
-| Host | Reads |
-|---|---|
-| Claude Code, Codex (marketplace install) | `.claude-plugin/plugin.json` |
-| VS Code, Copilot CLI and app, Cursor | `plugin.json` ([Agent Plugins 1.0](https://agent-plugins.org/)) |
+Claude Code and Codex read the manifest in `.claude-plugin/`. VS Code, Copilot CLI and app, and
+Cursor read the manifest at this folder's root, in the
+[Agent Plugins 1.0](https://agent-plugins.org/) format.
 
 The two manifests carry the same name, version and description, and the same five skills load in
-every host. Install steps for each host are in
-[docs/install.md](https://github.com/boraeresici/security-audit-kit/blob/main/docs/install.md).
+every host. How to add it in each host is in the
+[kit's documentation](https://github.com/boraeresici/security-audit-kit).
 
 | Skill | What it does |
 |---|---|
@@ -24,10 +23,10 @@ every host. Install steps for each host are in
 ## The scanner is not in the plugin
 
 The skills drive the scanner that the repository itself has vendored and pinned, at
-`tools/security-audit-kit/`. Each skill tells the agent to use only that copy, to check whether it
-is current, and never to download, clone or install anything. If the repository has no vendored
+`tools/security-audit-kit/`. Each skill tells the agent to use only that copy, to name its pinned
+version, and never to update it or set anything up. If the repository has no vendored
 scanner, the skill says so and continues with what does not need it. Setting the scanner up is the
-repository owner's decision; see the [kit's README](https://github.com/boraeresici/security-audit-kit#readme).
+repository owner's decision; see the [kit's documentation](https://github.com/boraeresici/security-audit-kit).
 
 ## Code patterns named in the skills
 
@@ -40,10 +39,10 @@ searches the repository for them. They are detection patterns, not commands the 
 
 The plugin sends nothing anywhere and keeps nothing. What the vendored scanner looks up on the
 network (package names and versions sent to advisory services, rule packs and a vulnerability
-database downloaded) is listed in
+database it reads) is listed in
 [docs/data-flow.md](https://github.com/boraeresici/security-audit-kit/blob/main/docs/data-flow.md).
 Privacy policy: [PRIVACY.md](https://github.com/boraeresici/security-audit-kit/blob/main/PRIVACY.md).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+MIT; the licence text is in this folder.

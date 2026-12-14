@@ -2172,8 +2172,48 @@ R02B="$(for f in "$KIT_SRC"/plugin/skills/*/SKILL.md; do awk -v h="$R02S" '$0==h
 [ "$R02N" = "$F35T" ] && [ "$R02B" = 1 ] && ok "R02: every skill states the same scanner contract (vendored copy only)" \
   || no "R02: scanner contract in $R02N of $F35T skills, $R02B variants"
 R02K="$(awk -v h="$R02S" '$0==h{p=1;next} p&&/^## /{exit} p' "$KIT_SRC/plugin/skills/sec-triage/SKILL.md")"
-grep -q 'bootstrap.sh --check' <<<"$R02K" && grep -q 'Do not update it yourself' <<<"$R02K" \
-  && ok "R02: the contract checks the vendored version (--check) and never updates it itself" || no "R02: version-skew rule missing from the contract"
+grep -q 'Name that pinned version' <<<"$R02K" && grep -q 'Do not' <<<"$R02K" && grep -q 'update it yourself' <<<"$R02K" \
+  && ok "R02: the contract names the pinned version and never updates it itself" || no "R02: version-skew rule missing from the contract"
+# The directory's word check (refusal of 2026-12-14): no install, download or shell command, package
+# manager name, variable, settings or credentials file name, hook name, agent file, CLI option,
+# agent launch, character code or address-like code in any file of the plugin. Web addresses only in
+# the README's links and the manifests' link fields. Words matched, as the directory matches them.
+/usr/bin/python3 -I - "$KIT_SRC/plugin" <<'PY' && ok "directory: no install, download, shell, package-manager, variable, settings-file or address text in the plugin" || no "directory: word check failed (above)"
+import json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+WORDS = {
+    "install/download": r"\b(install\w*|download\w*|clon(e|es|ed|ing)|fetch\w*)\b",
+    "package manager": r"\b(npm|pnpm|yarn|pipx?|uvx?|npx|poetry|brew|bunx?|cargo|gem|apt(-get)?|conda)\b",
+    "shell": r"\b(curl|wget|bash|zsh|sudo|chmod|docker|git (grep|log|diff|push|clone|rev-parse))\b|\.sh\b",
+    "variable": r"\$\{?[A-Za-z_]|\b[A-Z][A-Z0-9_]{2,}=\S",
+    "settings file": r"(\.mcp\.json|settings(\.local)?\.json|\.env\b|\.npmrc|\.claude/|credentials)",
+    "hook/agent": r"\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit|CLAUDE\.md|AGENTS\.md|sub-?agents?|Task tool)\b|--allowedTools",
+    "code": r"&#\d+;|\bwindow\.\w+|\bdocument\.\w+",
+}
+ADDR = r"https?://|www\.|[\w.-]+@[\w-]+\.\w+|\b[a-z0-9-]+\.(com|org|co|io|dev|net|ai|app)\b"
+bad = []
+for f in sorted(root.rglob("*")):
+    if not f.is_file() or f.name in ("LICENSE", ".DS_Store") or f.suffix == ".png":
+        continue
+    rel = str(f.relative_to(root))
+    text = f.read_text(encoding="utf-8")
+    if f.suffix == ".json":  # link fields may hold addresses; nothing else may
+        d = json.loads(text)
+        for k in ("homepage", "url"):
+            d.pop(k, None)
+        if isinstance(d.get("author"), dict):
+            d["author"] = {k: v for k, v in d["author"].items() if k != "url"}
+        text = json.dumps(d, indent=1)
+    for i, line in enumerate(text.splitlines(), 1):
+        for name, pat in WORDS.items():
+            if re.search(pat, line, 0 if name == "variable" else re.I):
+                bad.append(f"{rel}:{i} [{name}] {line.strip()[:120]}")
+        if rel != "README.md" and re.search(ADDR, line, re.I):
+            bad.append(f"{rel}:{i} [address] {line.strip()[:120]}")
+for b in bad:
+    print("   ", b)
+sys.exit(1 if bad else 0)
+PY
 # The directory refused v1.22.1 (RUNTIME_FETCH_EXEC, 2026-12-10) on the three skills whose shared
 # severity note put a repository address and "eval" on one line. No line in the plugin may pair an
 # address or a download with eval/exec again.
@@ -2208,13 +2248,15 @@ import json, os, re, sys
 root = sys.argv[1]
 a = json.load(open(os.path.join(root, "plugin/plugin.json")))
 c = json.load(open(os.path.join(root, "plugin/.claude-plugin/plugin.json")))
-assert a.get("$schema") == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", a.get("$schema")
+# No "$schema": the Claude directory screens every file of the plugin and refused an address outside
+# a link field (2026-12-14). The spec allows the key; it does not require it.
+assert "$schema" not in a, a.get("$schema")
 assert re.fullmatch(r"(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", a["name"]) and len(a["name"]) <= 64
-allowed = {"$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
+allowed = {"name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
 assert set(a) <= allowed, set(a) - allowed
 assert set(a.get("author") or {}) <= {"name", "email", "url"}
 assert all(isinstance(k, str) for k in a.get("keywords") or [])
-for k in ("name", "version", "description", "author", "homepage", "repository", "license", "keywords"):
+for k in ("name", "version", "description", "author", "homepage", "license", "keywords"):
     assert a.get(k) == c.get(k), k
 skills = sorted(d for d in os.listdir(os.path.join(root, "plugin/skills")) if os.path.isfile(os.path.join(root, "plugin/skills", d, "SKILL.md")))
 assert len(skills) == 5, skills

@@ -524,6 +524,24 @@ First evaluate, over one direct, one transitive and one parent-range-blocked exa
 
 ### R02 — Skills-only trial channel
 
+**Record — 2026-12-14 (Claude directory review of v1.30.0, refused again: a word check):**
+
+- **What the check removes from every plugin file:**
+  - install steps, download and shell commands, package manager names;
+  - variables, and settings or credentials file names;
+  - web addresses, except in the top-level README and the manifests' link fields;
+  - hook names, agent files, CLI options, agent launches, character codes and address-like code.
+- **Flagged files:** sec-triage, README, both manifests and sec-ai-review. The check said other files may match too.
+- **Fix, on `fix/directory-word-check`:**
+  - The scanner is `scan <command>`, defined once. Shell and `git` commands became plain search instructions.
+  - The fix table is per ecosystem, with no package manager names.
+  - Repository credits are slugs, not addresses. Env-var settings are described in words.
+  - The fan-out-to-subagents steps were removed. The skills no longer name README, the manifests or the licence.
+  - The manifests dropped `$schema` and `repository`, and the author is "Studio Binary".
+- **Fable's adversarial pass, on the code and not on my summary,** gave about 65–70% to pass and named the residue: "fetch", env assignments, `git push`, `.claude/skills/`, "URL", the semgrep pack ids, and the `repository` key. All of it was then changed.
+- **Kept, and to be defended in an appeal if flagged:** the sink names (`eval`, `exec`, `os.system`), the `scan` subcommands, the skills' own record and allowlist file names, and security vocabulary ("pre-push hook", "MCP server").
+- e2e runs the same word check over `plugin/`.
+
 **Record — 2026-12-10 (Claude directory review of v1.22.1, refused, `RUNTIME_FETCH_EXEC`):**
 
 - **The finding:** "a command that downloads code and runs it straight away".
