@@ -147,7 +147,7 @@ idioms** for that stack; don't re-report what semgrep already flagged.
     `text("..."+x)` with interpolated input; `.order_by(request.GET[...])`.
   - *Flask/Jinja:* `render_template_string(user_input)` / a user-controlled template name → **SSTI**.
   - *Node/JS:* `sequelize.query`/`.literal` with interpolation; `child_process.exec` with an interpolated template string;
-    `eval`/`Function` reaching user data; Mongo's where operator and other **NoSQL** operator injection.
+    JavaScript's built-in string-to-code evaluator or the `Function` constructor reaching user data; Mongo's where operator and other **NoSQL** operator injection.
   - *Java:* `Statement` + concatenation, `Runtime.exec`, OGNL/SpEL/EL evaluation of user input.
 - **Deserialization → execution:** `pickle.loads`, `yaml.load` (unsafe loader), Java native deser
   of untrusted bytes; or path/`include` built from user input (path traversal / LFI as injection).

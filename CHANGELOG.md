@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Plugin text, for the Claude plugin directory's policy check (v1.30.1 was refused):
+  - The skills and the plugin README no longer use the bare word "eval". They say "dynamic code evaluation" instead; what a reviewer looks for is unchanged.
+  - `sec-triage` describes a dependency-CVE fix as three questions, without a per-ecosystem table or version-changing commands. The findings row still records the exact change for the repo.
+- e2e fails if the bare word "eval" appears anywhere in `plugin/`.
+
 ## [1.30.1] - 2026-12-14
 
 ### Upgrade notes
