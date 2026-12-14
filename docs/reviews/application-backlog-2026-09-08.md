@@ -524,6 +524,8 @@ First evaluate, over one direct, one transitive and one parent-range-blocked exa
 
 ### R02 — Skills-only trial channel
 
+**Record — 2026-12-14 (LIVE):** v1.30.2 passed the directory policy and is published: "Listed in Claude Code · Cowork · Claude apps". The README (en/tr) badge and install section link to the [listing](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory). From now on each final release moves `release` and becomes a new directory version; e2e keeps the word, bare-`eval` and fetch-and-run checks.
+
 **Record — 2026-12-14 (Claude directory review of v1.30.1: passed the automated security review, refused by directory policy):**
 
 - **`RUNTIME_FETCH_EXEC`** named the plugin README, `sec-ai-review` and `sec-sast-deep`. Those are exactly the files where the bare word `eval` stood. `sec-audit`, which names only `exec` calls, passed. The three skills now say "dynamic code evaluation", and the README names no call. e2e fails on a bare `eval` anywhere in `plugin/`.

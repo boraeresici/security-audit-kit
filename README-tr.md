@@ -19,7 +19,7 @@ kullandiginiz AI kodlama ajani gercek bulguyu gurultuden ayirir.
 **Ajanina ya da calisma alanina kur:**
 
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
-[![Claude Code](https://img.shields.io/badge/Claude_Code-plugin-D97757)](#skillleri-claude-code-plugini-olarak-kur)
+[![Claude directory](https://img.shields.io/badge/Claude_directory-Install_plugin-D97757)](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory)
 [![Codex](https://img.shields.io/badge/Codex-plugin-412991)](docs/install.md#the-skills-in-codex)
 [![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
@@ -27,8 +27,9 @@ kullandiginiz AI kodlama ajani gercek bulguyu gurultuden ayirir.
 [![Homebrew](https://img.shields.io/badge/Homebrew-security--audit--kit-FBB040?logo=homebrew&logoColor=black)](docs/install.md#homebrew-macos-linux)
 
 VS Code `stable` kanalindan tek tikla kurar (yalnizca surumler; once `chat.plugins.enabled`'i ac).
-Diger butonlar o host'un kurulum adimlarini acar (Ingilizce); listelemeler onaylandikca marketplace
-linklerine donusur. Herdr'a son taramayi ve tarama butonlarini gosteren bir yan panel (masaustu
+Claude butonu plugin'in Claude dizinindeki sayfasini acar (Claude Code, Cowork ve Claude
+uygulamalari). Diger butonlar o host'un kurulum adimlarini acar (Ingilizce); o listelemeler
+onaylandikca marketplace linklerine donusur. Herdr'a son taramayi ve tarama butonlarini gosteren bir yan panel (masaustu
 uygulamasi) ve bir plugin (terminal uygulamasi) gelir. Skill'ler reponda vendor'lanmis bir tarayiciyi kullanir, plugin onu asla
 indirmez: [kiti kur](#kurulum-onerilen-bu-repodan-pinli-bootstrap).
 
@@ -213,7 +214,11 @@ bash bootstrap.sh v1.30.2 --expect=<sha>  # pini dayat: ref baska commit'e cozul
 
 Bu repo ayni zamanda bir Claude Code plugin'i ve onun marketplace'i. Plugin **skill'leri** tasir.
 Onlarin calistirdigi tarayici senin repona vendor'lanmis ve pinli olarak kalir, bu yuzden ikisini
-de kur:
+de kur.
+
+Plugin, Claude Code, Cowork ve Claude uygulamalari icin [Claude plugin dizininde](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory)
+listelenir; o sayfadan kur. Listeleme yalnizca final surumleri izler. Marketplace'i kendin eklemek
+istersen:
 
 Bir Claude Code oturumunun icinde (bunlar slash komutlari, shell komutu degil):
 ```text

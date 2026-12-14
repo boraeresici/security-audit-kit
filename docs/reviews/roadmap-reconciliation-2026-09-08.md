@@ -5,6 +5,12 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-14 — LIVE in the Claude plugin directory (v1.30.2)
+
+- v1.30.2 passed the directory policy and is published for Claude Code, Cowork and the Claude apps.
+- The README (en/tr) links to the listing. The record is on the R02 card.
+- **Next:** each final release becomes a new directory version; keep the e2e directory checks green.
+
 ## 2026-12-14 — Claude directory refused v1.30.1 (bare "eval"; install-like text in sec-triage)
 
 - v1.30.1 passed the automated security review. Directory policy refused it on two counts:
