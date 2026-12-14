@@ -5,6 +5,14 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-14 — Claude directory refused v1.30.0 (word check)
+
+- A broader word check covered install, download and shell text, package managers, variables, settings files and addresses in every plugin file.
+- The plugin folder was rewritten on `fix/directory-word-check`. Fable did an independent adversarial pass, and its residue was fixed too.
+- e2e now runs the word check.
+- The record is on the R02 card.
+- **Next:** v1.30.1, then a new directory version.
+
 ## 2026-12-10 — Claude directory refused v1.22.1 (fetch-and-run text in three skills)
 
 - **Refusal:** `RUNTIME_FETCH_EXEC` on `sec-ai-review`, `sec-audit` and `sec-sast-deep`.
