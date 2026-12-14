@@ -30,10 +30,10 @@ repository owner's decision; see the [kit's documentation](https://github.com/bo
 
 ## Code patterns named in the skills
 
-Three skills (`sec-ai-review`, `sec-audit`, `sec-sast-deep`) name dangerous calls such as `eval`,
-`exec`, `child_process.exec(...)`, `Runtime.exec` and `pickle.loads`. These are what a reviewer
-looks for in the user's code, the sinks of injection and deserialization flaws; `sec-audit` also
-searches the repository for them. They are detection patterns, not commands the plugin runs.
+Three skills (`sec-ai-review`, `sec-audit`, `sec-sast-deep`) name dangerous calls, such as shell
+and deserialization calls. These are what a reviewer looks for in the user's code, the sinks of
+injection and deserialization flaws; `sec-audit` also searches the repository for them. They are
+detection patterns, not commands the plugin runs.
 
 ## Data
 

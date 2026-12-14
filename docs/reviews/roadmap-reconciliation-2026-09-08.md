@@ -5,6 +5,14 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-14 — Claude directory refused v1.30.1 (bare "eval"; install-like text in sec-triage)
+
+- v1.30.1 passed the automated security review. Directory policy refused it on two counts:
+  - `RUNTIME_FETCH_EXEC` on the three files holding the bare word `eval`;
+  - the word check on `sec-triage` for install-like text.
+- Both were fixed on `fix/directory-eval-install`, after an independent Fable pass. e2e forbids a bare `eval` in `plugin/`. The record is on the R02 card.
+- **Next:** v1.30.2, then a new directory version.
+
 ## 2026-12-14 — Claude directory refused v1.30.0 (word check)
 
 - A broader word check covered install, download and shell text, package managers, variables, settings files and addresses in every plugin file.

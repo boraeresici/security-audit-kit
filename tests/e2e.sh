@@ -2182,7 +2182,7 @@ grep -q 'Name that pinned version' <<<"$R02K" && grep -q 'Do not' <<<"$R02K" && 
 import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 WORDS = {
-    "install/download": r"\b(install\w*|download\w*|clon(e|es|ed|ing)|fetch\w*)\b",
+    "install/download": r"\b(install\w*|upgrad\w*|download\w*|clon(e|es|ed|ing)|fetch\w*)\b",
     "package manager": r"\b(npm|pnpm|yarn|pipx?|uvx?|npx|poetry|brew|bunx?|cargo|gem|apt(-get)?|conda)\b",
     "shell": r"\b(curl|wget|bash|zsh|sudo|chmod|docker|git (grep|log|diff|push|clone|rev-parse))\b|\.sh\b",
     "variable": r"\$\{?[A-Za-z_]|\b[A-Z][A-Z0-9_]{2,}=\S",
@@ -2221,6 +2221,11 @@ DIRX='(github\.com/|https?://|\bcurl\b|\bwget\b|download).*\b(eval|exec)\b|\b(ev
 ! grep -rnE "$DIRX" "$KIT_SRC/plugin" >/dev/null \
   && ok "directory: no line in the plugin pairs an address or a download with eval/exec" \
   || no "directory: fetch-and-run text in the plugin: $(grep -rnE "$DIRX" "$KIT_SRC/plugin" | head -3)"
+# The directory refused v1.30.1 (RUNTIME_FETCH_EXEC) on exactly the files where the bare word "eval"
+# stood (the README and two skills); the file that named only exec calls passed. The word stays out.
+! grep -rniw 'eval' "$KIT_SRC/plugin" >/dev/null \
+  && ok "directory: the bare word eval appears nowhere in the plugin" \
+  || no "directory: bare eval in the plugin: $(grep -rniw 'eval' "$KIT_SRC/plugin" | head -3)"
 # R17: the plugin is its own folder, so the directory scans the plugin and not the kit. The folder
 # holds the Claude manifest, the icon, the skills and a copy of the licence, and nothing else (the
 # Codex listing manifest is codex/plugin.json, outside it: the directory refused an unknown dot

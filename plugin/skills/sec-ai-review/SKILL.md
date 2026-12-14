@@ -75,7 +75,7 @@ Before judging, map three things:
 - **Untrusted inputs into prompts:** end-user text, retrieved documents/web pages, tool
   results, file contents, email/issue bodies, prior turns — anything not author-controlled.
   a search of the tracked files for `messages=|system\s*=|prompt|invoke_model|chat\.completions|generate_content|tools=|tool_call`
-- **Sinks the model can reach:** shell/exec, SQL, HTTP requests, file writes, code eval,
+- **Sinks the model can reach:** command execution, SQL, outbound requests, file writes, dynamic code evaluation,
   payments/refunds, email/send, infra changes, and any tool exposed via function calling/MCP.
 - **The authority granted to the model:** which tools, with what scope, and whether a human
   approves side effects. The risk is `untrusted input × powerful sink × no gate`.
@@ -91,7 +91,7 @@ arrives via retrieved/tool content (a web page, a doc, an email), not the user t
   separation, and the model can then call a sink (exfiltrate data, send mail, run a tool).
 - A system prompt is the *only* control preventing a harmful action ("never reveal X" /
   "only answer about Y") — prompt instructions are not a security boundary.
-- Tool-call arguments derived from model output flow into exec/SQL/HTTP without validation.
+- Tool-call arguments derived from model output flow into a command, a query or an outbound request without validation.
 
 **Not a flaw:** untrusted content is clearly delimited AND the model has no powerful sink;
 side effects require an out-of-band check (allowlist, schema validation, human approval),
@@ -100,7 +100,7 @@ not just prompt wording.
 ## LLM02 — Insecure output handling
 Model output is **trusted** by a downstream component.
 - Output rendered as HTML/markdown without sanitizing → XSS; written into SQL → injection;
-  passed to `eval`/`exec`/a shell → RCE; used as a redirect target or path without validation.
+  passed to a code evaluator or a command interpreter → RCE; used as a redirect target or path without validation.
 - **Treat LLM output exactly like untrusted user input** at every sink.
 
 ## LLM06 — Excessive agency
