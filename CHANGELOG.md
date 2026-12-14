@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Docs
+- The plugin is live in the Claude plugin directory (Claude Code, Cowork and the Claude apps) since
+  v1.30.2. The README (en/tr) badge and the Claude Code install section link to its listing.
+
 ## [1.30.2] - 2026-12-14
 
 ### Upgrade notes

@@ -19,7 +19,7 @@ already use sorts real findings from noise.
 **Install in your agent or workspace:**
 
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
-[![Claude Code](https://img.shields.io/badge/Claude_Code-plugin-D97757)](#install-the-skills-as-a-claude-code-plugin)
+[![Claude directory](https://img.shields.io/badge/Claude_directory-Install_plugin-D97757)](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory)
 [![Codex](https://img.shields.io/badge/Codex-plugin-412991)](docs/install.md#the-skills-in-codex)
 [![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
@@ -27,8 +27,9 @@ already use sorts real findings from noise.
 [![Homebrew](https://img.shields.io/badge/Homebrew-security--audit--kit-FBB040?logo=homebrew&logoColor=black)](docs/install.md#homebrew-macos-linux)
 
 VS Code installs in one click from the `stable` channel (releases only; turn on `chat.plugins.enabled`
-first). The other buttons open that host's install steps; they become marketplace links as the
-listings are approved. Herdr gets a side panel with the last scan and Scan buttons (desktop app)
+first). The Claude button opens the plugin's page in the Claude directory (Claude Code, Cowork and
+the Claude apps). The other buttons open that host's install steps; they become marketplace links as
+those listings are approved. Herdr gets a side panel with the last scan and Scan buttons (desktop app)
 and a plugin (terminal app). The skills drive a scanner vendored in your repo, which the plugin never
 downloads: [install the kit](#install-recommended-bootstrap-from-this-repo-pinned).
 
@@ -231,7 +232,11 @@ Details, including worktrees: [how install wires the hooks](docs/install.md#how-
 ## Install the skills as a Claude Code plugin
 
 The repo is also a Claude Code plugin and its own marketplace. The plugin carries the **skills**.
-The scanner they drive stays vendored in your repo and pinned, so install both:
+The scanner they drive stays vendored in your repo and pinned, so install both.
+
+The plugin is listed in the [Claude plugin directory](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory) for Claude Code, Cowork and the Claude
+apps; install it from that page. The listing follows final releases only. To add the marketplace
+yourself instead:
 
 Inside a Claude Code session (these are slash commands, not shell commands):
 ```text
