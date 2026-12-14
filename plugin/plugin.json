@@ -1,6 +1,6 @@
 {
   "name": "security-audit-kit",
-  "version": "1.30.0",
+  "version": "1.30.1",
   "description": "Judgment layer for a pinned, local security scan: triage scanner findings real-vs-false-positive with an evidence bar, semantic SAST (authz/IDOR/logic), AI/LLM security review, STRIDE threat modeling, and a one-command audit. The skills drive the repo's own vendored, pinned scanner in tools/security-audit-kit/; the plugin carries no scanner of its own.",
   "author": {
     "name": "Studio Binary",
