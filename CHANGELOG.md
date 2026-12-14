@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-14
+
+### Upgrade notes
+- Nothing to do in a consuming repo. The skills' wording changed (`bootstrap.sh v1.30.1` brings it
+  in); they no longer say whether a newer kit release exists, so run `bootstrap.sh --check` for that.
+
 ### Changed
 - **The plugin's text passes the Claude directory's word check.** The directory refused v1.30.0
   for words in the plugin folder: install steps, shell commands, package manager names, variables,
