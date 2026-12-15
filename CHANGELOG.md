@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- `release.sh final` moves the `release` branch, which the plugin directories track, only when
+  `plugin/` changed apart from the manifests' version (`RELEASE_PLUGIN=auto`). A kit-only release
+  still moves `stable` and Homebrew, but it is no longer a new directory version with a new
+  review. `RELEASE_PLUGIN=always` or `never` overrides it. See RELEASING.md, "Kit release or plugin
+  release".
+
 ### Added
 - `tests/eval/run_skill.sh` (dev-only) runs the triage eval on the `sec-triage` skill's own text, not
   only on its distilled prompt, so a change to the skill's wording can be measured. The first

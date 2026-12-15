@@ -145,6 +145,30 @@ that `release` can fast-forward **before** it tags anything; if someone moved it
 with nothing pushed. A fork without a `release` branch is told so and releases as before
 (`RELEASE_BRANCH=` turns the step off). By hand: `git push origin ${VER}^{commit}:refs/heads/release`.
 
+### Kit release or plugin release
+
+Every move of `release` is a new version in the plugin directories, and each gets its own review.
+Every new version can be refused, and a version under review is held. So a final release is one of
+two kinds:
+
+| Kind | When | What moves | The directories |
+|---|---|---|---|
+| **Kit release** | Scanner fixes, tests, docs: `plugin/` is unchanged apart from the manifests' version | the tag, `stable`, Homebrew | Not touched; they keep showing the last plugin release |
+| **Plugin release** | The skills or the plugin README changed: a milestone, such as a new skill rule | the tag, `stable`, Homebrew, **`release`** | Claude reviews the new `release`; the ChatGPT ZIP is uploaded by hand |
+
+`release.sh final` decides this by itself (`RELEASE_PLUGIN=auto`, the default). It compares
+`plugin/` at the tag with what `release` points at. It ignores the manifests' `"version"` line,
+which every release bumps. If nothing else differs, `release` stays and the script says why. The
+ChatGPT upload reminder is printed only when `release` moves. Override it with
+`RELEASE_PLUGIN=always` (move it anyway) or `RELEASE_PLUGIN=never` (hold it for a plugin change too,
+for example while a review is pending).
+
+Merges to `main` never reach the directories, so they can be as frequent as the work needs. Collect
+skill changes on `main` and ship them as one plugin release at a milestone. Before a plugin release:
+
+- run the e2e directory checks;
+- compare the skill text with `tests/eval/run_skill.sh <last plugin tag>` against the working tree.
+
 It fast-forwards the **`stable` branch** the same way. `stable` is the users' channel: the VS Code
 install link and the documented `#stable` / `--ref stable` commands install from it, and hosts update
 by pulling it, so users get releases only, never unreleased `main`. It is independent of `release`:

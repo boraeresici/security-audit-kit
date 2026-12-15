@@ -1081,7 +1081,12 @@ sed -i.bak 's/^const VERSION = "[^"]*"/const VERSION = "99.0.0"/' "$F37J" && rm 
   && bash scripts/skill-sums.sh >/dev/null 2>&1 \
   && git add -A && bash scan.sh checksums >/dev/null 2>&1 && git add -A && git commit -qm kit \
   && git init -q --bare "$F37/origin.git" && git remote add origin "$F37/origin.git" \
-  && git push -q origin main main:release main:stable && git commit -q --allow-empty -m next && git push -q origin main ) >/dev/null 2>&1
+  && git push -q origin main main:release main:stable \
+  && printf '\nA plugin change.\n' >> plugin/README.md \
+  && sed -i.bak 's/"version": *"[^"]*"/"version": "98.9.9"/' plugin/plugin.json && rm -f plugin/plugin.json.bak \
+  && git add -A && git commit -qm plugin \
+  && sed -i.bak 's/"version": *"[^"]*"/"version": "99.0.0"/' plugin/plugin.json && rm -f plugin/plugin.json.bak \
+  && bash scan.sh checksums >/dev/null 2>&1 && git add -A && git commit -qm next && git push -q origin main ) >/dev/null 2>&1
 F37BASE="$(git -C "$F37/origin.git" rev-parse release 2>/dev/null)"; F37HEAD="$(git -C "$F37/kit" rev-parse HEAD)"
 # shellcheck disable=SC2016
 printf '#!/bin/sh\n[ "$1" = api ] && printf "%%b" "$GH_OUT"\nexit 0\n' > "$F37/shims/gh"; chmod +x "$F37/shims/gh"
@@ -1122,6 +1127,21 @@ f37reset; F37ENV="STABLE_BRANCH=" f37 final 99.0.0
 [ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse stable)" = "$F37BASE" ] \
   && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37HEAD" ] \
   && ok "F37: STABLE_BRANCH= leaves stable alone" || no "F37: STABLE_BRANCH= (rc=$F37RC): $(tail -3 "$F37/out")"
+# Kit release or plugin release: with release already at the plugin change, plugin/ differs from the
+# tag only in a manifest's version line, so the final holds release (no new directory version) and
+# still moves stable. RELEASE_PLUGIN=always moves it anyway.
+F37PLUG="$(git -C "$F37/kit" rev-parse HEAD~1)"
+f37reset; git -C "$F37/kit" push -q -f origin "$F37PLUG:refs/heads/release" >/dev/null 2>&1; f37 final 99.0.0
+[ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37PLUG" ] \
+  && [ "$(git -C "$F37/origin.git" rev-parse stable)" = "$F37HEAD" ] && grep -q 'kit release: plugin/ is unchanged' "$F37/out" \
+  && ! grep -q 'NEXT (ChatGPT directory)' "$F37/out" \
+  && ok "F37: a kit release (plugin/ unchanged but for the version) holds release and moves stable" || no "F37: kit release (rc=$F37RC): $(tail -3 "$F37/out")"
+f37reset; git -C "$F37/kit" push -q -f origin "$F37PLUG:refs/heads/release" >/dev/null 2>&1; F37ENV="RELEASE_PLUGIN=always" f37 final 99.0.0
+[ "$F37RC" -eq 0 ] && [ "$(git -C "$F37/origin.git" rev-parse release)" = "$F37HEAD" ] && grep -q 'NEXT (ChatGPT directory)' "$F37/out" \
+  && ok "F37: RELEASE_PLUGIN=always moves release on a kit release" || no "F37: RELEASE_PLUGIN=always (rc=$F37RC): $(tail -3 "$F37/out")"
+f37reset; F37ENV="RELEASE_PLUGIN=sometimes" f37 final 99.0.0
+[ "$F37RC" -ne 0 ] && ! git -C "$F37/origin.git" rev-parse -q --verify refs/tags/v99.0.0 >/dev/null \
+  && ok "F37: an unknown RELEASE_PLUGIN stops the final before any tag" || no "F37: RELEASE_PLUGIN=sometimes (rc=$F37RC)"
 rm -rf "$F37"
 
 echo "-- F25: upgrade notes reach the consumer (release gate, bootstrap --check, install re-run) --"

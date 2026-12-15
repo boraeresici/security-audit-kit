@@ -5,6 +5,13 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-15 — Kit release or plugin release
+
+- The user agreed: directory versions only at milestones.
+- `release.sh final` now holds `release` when `plugin/` is unchanged apart from the version.
+- Kit fixes still reach `stable` and Homebrew.
+- The rule is in RELEASING.md; the record is on the R02 card.
+
 ## 2026-12-15 — LIVE in the ChatGPT plugin directory
 
 - OpenAI accepted the skills-only plugin, and v1.30.2 is published for ChatGPT and Codex.
