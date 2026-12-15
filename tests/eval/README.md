@@ -203,6 +203,36 @@ EVAL_CONFIG=promptfooconfig.recon.yaml EVAL_SCORER=score_recon.mjs bash tests/ev
   current.
 - `recon_prompt.md` is today's recon text of the two skills: the baseline.
 
+## Skill-text eval
+
+`run.sh` grades `triage_prompt.md`, a distillation of the skill. A change to the wording of
+`plugin/skills/sec-triage/SKILL.md` never reaches it. `run_skill.sh` runs the same corpus, model
+(Opus 5.5) and grader on the skill text itself. `skill_prompt.py` builds that prompt: the skill
+without its front matter, the same finding block, and the same JSON answer.
+
+```sh
+bash tests/eval/run_skill.sh v1.30.0 holdout   # the skill as released at a tag
+bash tests/eval/run_skill.sh ''      holdout   # the working tree
+node tests/eval/score.mjs tests/eval/output.skill.worktree.holdout.json
+```
+
+Run it before and after any change to the skill's wording, and compare the two. It skips without
+a key, like `run.sh`.
+
+The first comparison (2026-12-15) checked the directory rewording: v1.30.0's text against
+v1.30.2's. Both versions scored the same:
+
+| Split | v1.30.0 | v1.30.2 |
+|---|---|---|
+| dev (32 cases) | all 32 right | all 32 right |
+| held-out (38 cases) | all 38 right | all 38 right |
+
+Neither version missed a real finding or raised a false alarm on either split. Brier scores were
+0.033 / 0.034 for v1.30.0 and 0.033 / 0.031 for v1.30.2 (dev / held-out).
+
+The numbers are in `results/skill-text.json`. This measures the REAL-or-FP judgment only, not the
+fix the skill proposes for a real finding.
+
 ## Files
 - `cases.yaml` — dev/tuning split (promptfoo tests).
 - `cases.holdout.yaml` — held-out split; the reportable number. Do not read while tuning.
@@ -214,5 +244,6 @@ EVAL_CONFIG=promptfooconfig.recon.yaml EVAL_SCORER=score_recon.mjs bash tests/ev
   reasoning prefixes (Qwen, GLM); zero deps.
 - `cases.deep.yaml`, `deep_prompt.md`, `grade_deep.mjs`, `promptfooconfig.deep.yaml` — the deep-review eval
   (see above); `grade_deep.mjs` reuses `grade.mjs` for the verdict.
+- `skill_prompt.py`, `run_skill.sh` — the skill-text eval (see above); `results/skill-text.json` holds its summary.
 - `run.sh` — env-gated orchestration (`EVAL_SPLIT`, `EVAL_CONFIG`, `EVAL_CONCURRENCY`, `EVAL_MIN_*`).
 - `output.json` / `output.holdout.json` — the last run's raw results per split (gitignored).

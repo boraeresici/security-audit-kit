@@ -5,6 +5,13 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-15 — The skill-text eval: the rewording cost no judgment
+
+- `tests/eval/run_skill.sh` grades `SKILL.md` itself, not only its distilled prompt.
+- v1.30.0's text and v1.30.2's text both judged 70/70 cases right.
+- The record is on the R02 card.
+- **Next:** a manual `/sec-triage` run on a dependency CVE, for the fix guidance.
+
 ## 2026-12-14 — LIVE in the Claude plugin directory (v1.30.2)
 
 - v1.30.2 passed the directory policy and is published for Claude Code, Cowork and the Claude apps.

@@ -1331,6 +1331,14 @@ if have node; then
 JSON
   grep -q 'recall:     50.0%' <<<"$(node tools/security-audit-kit/tests/eval/score.mjs eval_mock.json 2>/dev/null)" \
     && ok "eval: score.mjs precision/recall math" || no "eval: score.mjs math wrong"
+  # The skill-text eval: the prompt is the sec-triage skill itself (no front matter) with the same
+  # four finding placeholders, and the runner skips without a key like run.sh.
+  SKP="$(python3 -I "$KIT_SRC/tests/eval/skill_prompt.py" "$KIT_SRC" 2>/dev/null)"
+  [ "$(grep -c '{{finding_' <<<"$SKP")" = 4 ] && grep -q '^<skill>' <<<"$SKP" && ! grep -q '^name: sec-triage' <<<"$SKP" \
+    && grep -qF "$(sed -n '/^## /{p;q;}' "$KIT_SRC/plugin/skills/sec-triage/SKILL.md")" <<<"$SKP" \
+    && ok "eval: skill_prompt.py wraps the sec-triage skill text in the triage finding block" || no "eval: skill_prompt.py output is wrong"
+  env ANTHROPIC_API_KEY= bash "$KIT_SRC/tests/eval/run_skill.sh" '' dev >/dev/null 2>&1 \
+    && ok "eval: run_skill.sh skips cleanly without a key" || no "eval: run_skill.sh should exit 0 when key absent"
   # F47: the graders' own test (a grader that always passes, two parsers reading one answer two ways)
   node tools/security-audit-kit/tests/eval/check.mjs >/dev/null 2>&1 \
     && ok "F47: eval graders: right answers pass, wrong and unreadable ones fail, grade and score agree" || no "F47: tests/eval/check.mjs failed"
