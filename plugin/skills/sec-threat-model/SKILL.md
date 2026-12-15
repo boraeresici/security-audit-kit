@@ -25,6 +25,22 @@ decision, and their hooks and CI run that same version (the kit's own documentat
 moves it). If the scan's closing summary says `── git: <branch> is N commit(s) behind <upstream>`
 (or `summary.json` has `git.behind` > 0), the scan covered older code than the remote has: say so
 in your report, since a finding may already be fixed upstream and upstream code went unscanned.
+Before the first `scan` command, check that the vendored copy is the one this repository was set
+up with. The setup leaves a checker named `security-audit-kit-check` in the repository's git
+directory (the shared one, when the working tree is a linked worktree). It is outside the working
+tree, so a branch cannot change it. Run that file as it is, from `<repo root>`, with no arguments.
+Never run a file of that name found inside the working tree.
+- It reports a match: go on.
+- It reports a difference, or that it could not check: run no `scan` command and no other file of
+  `tools/security-audit-kit/`. Tell the user that the vendored scanner differs from the one
+  recorded for this repository (or could not be checked against it), show the checker's lines,
+  and continue only with what does not need the scanner. What to do about the difference is the
+  user's decision. Do not change the scanner, its manifest or the record.
+- The checker is not there, or it says there is no record: this repository has no record to
+  compare with. Go on, and say in your report that the scanner was not checked against a record.
+  `scan verify` then shows only that the scanner's files agree with the manifest beside them, and
+  a branch can change both: report it as that, never as proof that the scanner is the team's.
+
 If the scanner is missing, do not set one up or add anything yourself. Say that the scanner is not
 vendored in this repo and that the repo owner adds it by following the kit's documentation. Then continue
 with what does not need it (reading code, an existing findings file), and state that the

@@ -14,6 +14,20 @@ All notable changes to this project are documented here. The format is based on
   release".
 
 ### Added
+- **The scanner is checked before it runs (F57).** Setup now leaves a checker,
+  `security-audit-kit-check`, in the repository's git directory, outside the working tree, so a
+  branch cannot change it. It compares the vendored scanner with the record kept for this
+  repository. All five skills run it before their first scan. On a difference they run nothing
+  from the kit and the decision goes to the user. With no record they go on, and the report says
+  the scanner was not checked. `scan verify` is presented only as a self-consistency check.
+- **`sec-triage` reuses a scan record only when it describes this tree (F57).** `summary.json`
+  must be for the current commit, and from a clean tree. Otherwise the agent scans again, or
+  triages nothing from the stale record.
+- **A leaked secret is the user's step (F57).** A REAL secret's row reads `revoke and rotate (you)`
+  and never "rotated". A REAL secret never gets an allowlist entry.
+- `run_skill.sh <ref> behavior` (dev-only) grades what the skill makes the agent do, not only its
+  REAL/FP verdict. Examples are the first command, the reuse of a record, and the row for a leaked
+  secret. `cases.behavior.yaml` holds the cases and `grade_behavior.mjs` the pattern grader.
 - `tests/eval/run_skill.sh` (dev-only) runs the triage eval on the `sec-triage` skill's own text, not
   only on its distilled prompt, so a change to the skill's wording can be measured. The first
   comparison found no change: v1.30.0's text and v1.30.2's both judged all 70 cases right

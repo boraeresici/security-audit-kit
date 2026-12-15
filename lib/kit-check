@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# security-audit-kit / lib/kit-check — the check an agent runs before the vendored scanner (F57).
+#
+# install.sh copies this file into the git common dir as `security-audit-kit-check`, next to the
+# install record (kit_anchor) and the integrity copy it already leaves there for the launchers (F60).
+# The skills run THAT copy, by that name, before their first `scan` command: it lives outside the
+# working tree, so a branch that edits the vendored kit, and regenerates its CHECKSUMS, cannot also
+# edit the check. The name has no extension and no word the plugin directories' text checks refuse,
+# so the skills can name it.
+#
+# Usage: <git common dir>/security-audit-kit-check     (no arguments; run from inside the work tree)
+# Exit 0: the vendored kit is the one recorded at install (one line on stdout).
+# Exit 1: it differs; the integrity lines are printed. The message tells an agent to stop and leaves
+#         the decision to the user; it never says how to accept the change (F54b rule).
+# Exit 3: no record to compare with here. Exit 2: cannot check (not in a work tree, no kit dir, no
+#         manifest or no sha256 tool); an agent treats it as a difference.
+# Self-contained, like lib/integrity.sh: no file of the checked tree runs. bash 3.2 compatible.
+set -u
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+KIT_REL="tools/security-audit-kit"
+here="$(cd "$(dirname "$0")" && pwd)"
+top="$(git rev-parse --show-toplevel 2>/dev/null)" \
+  || { echo "security-audit-kit-check: not inside a git working tree, nothing checked" >&2; exit 2; }
+[ -d "$top/$KIT_REL" ] || { echo "security-audit-kit-check: no vendored scanner at $KIT_REL in this working tree" >&2; exit 2; }
+anchor="$(sed -n 's/^kit_anchor=//p' "$here/security-audit-install.state" 2>/dev/null | tail -1)"
+if [ -z "$anchor" ] || [ ! -f "$here/security-audit-integrity.sh" ]; then
+  echo "security-audit-kit-check: no record of the vendored scanner here, so it was not checked" >&2
+  exit 3
+fi
+out="$(bash "$here/security-audit-integrity.sh" "$top/$KIT_REL" "$anchor" 2>&1)"; irc=$?
+if [ "$irc" -eq 0 ]; then
+  echo "security-audit-kit-check: OK, the vendored scanner matches the record for this repository"
+  exit 0
+fi
+if [ "$irc" -eq 2 ]; then
+  {
+    echo "security-audit-kit-check: STOP. The vendored scanner ($KIT_REL) could not be checked against"
+    echo "the record for this repository:"
+    printf '%s\n' "$out" | sed 's/^/  /'
+    echo "An agent treats this as a difference: it runs nothing from $KIT_REL now and tells the user."
+  } >&2
+  exit 2
+fi
+{
+  echo "security-audit-kit-check: STOP. The vendored scanner ($KIT_REL) differs from the one recorded"
+  echo "for this repository:"
+  printf '%s\n' "$out" | sed 's/^/  /'
+  echo "An agent runs nothing from $KIT_REL now and tells the user. What to do about the"
+  echo "difference is the user's decision."
+} >&2
+exit 1
