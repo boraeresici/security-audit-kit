@@ -293,6 +293,7 @@ cmd_final(){
   fi
   ok "v$ver released."
   say "NEXT (Homebrew, R22/R07a): wait for the release-assets workflow (gh run list --workflow release-assets.yml), then python3 scripts/brew_formula.py v$ver --out <tap checkout>/Formula/security-audit-kit.rb (it verifies the attestation), commit and push the tap (RELEASING.md)"
+  say "NEXT (ChatGPT directory): python3 scripts/build_codex_zip.py, then upload dist/security-audit-kit-codex-$ver.zip as a new version at platform.openai.com/plugins and submit it for review (RELEASING.md)"
 }
 
 case "$CMD" in

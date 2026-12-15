@@ -311,6 +311,10 @@ OpenAI page states that rule; the guidelines say only that skills-only plugins "
 additional Directory eligibility requirements". A plugin made only of skills cannot be listed
 while that holds.
 
+**Published (2026-12-15):** the block was lifted and v1.30.2 is live in the
+[ChatGPT plugin directory](https://chatgpt.com/plugins/plugins_6b02dcdb93b08191a61c185cdc7e7d7d). The listing does not track a branch. **After every final release, build the ZIP
+and upload it as a new version** (steps 3–4 above). Until it is approved, the listing stays one release behind.
+
 Not in the ZIP, on purpose: the scanner (the skills drive the repo's own vendored copy), the docs,
 and the test fixtures. The plugin folder has no hooks since 1.22.1 (the Claude directory takes them
 only from Verified organizations, the OpenAI one not at all); the edit check is the kit's

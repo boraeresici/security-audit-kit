@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format is based on
   (`tests/eval/results/skill-text.json`).
 
 ### Docs
+- The plugin is live in the ChatGPT plugin directory (ChatGPT and Codex) too. The README (en/tr)
+  badge and docs/install.md link to its listing. RELEASING.md adds a step: after each final
+  release, a new ZIP is uploaded there.
 - The plugin is live in the Claude plugin directory (Claude Code, Cowork and the Claude apps) since
   v1.30.2. The README (en/tr) badge and the Claude Code install section link to its listing.
 
