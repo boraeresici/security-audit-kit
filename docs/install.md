@@ -112,8 +112,9 @@ two repos need two installs — there is no cross-repo mode.
 
 ## The skills in Codex
 
-Codex reads the same plugin, so the skills install there with no separate package. From a
-terminal:
+The plugin is listed in the [ChatGPT plugin directory](https://chatgpt.com/plugins/plugins_6b02dcdb93b08191a61c185cdc7e7d7d) (ChatGPT and Codex); install it
+from that page. Codex also reads the plugin straight from this repository, with no separate
+package. From a terminal:
 
 ```bash
 codex plugin marketplace add boraeresici/security-audit-kit --ref stable
@@ -137,9 +138,10 @@ is wired per clone with `install.sh --with-edit-hook`, which writes Claude Code'
 `.claude/settings.local.json` only ([where the agent hooks live](usage.md#where-the-agent-hooks-live)).
 
 What is not there yet: `install.sh --with-agent-hook` wires the package pre-install check for
-Claude Code only, and the kit is not listed in the OpenAI plugin directory yet. The package for it is
-built by `scripts/build_codex_zip.py` (the manifest, the icon and the skills; no hooks, which that
-directory refuses); submitting it is the maintainer's step in [RELEASING.md](../RELEASING.md). Installed
+Claude Code only. The ChatGPT directory listing is a package built by `scripts/build_codex_zip.py`
+(the manifest, the icon and the skills; no hooks, which that directory refuses). Unlike the Claude
+directory it does not follow a branch: each release is a new upload, the maintainer's step in
+[RELEASING.md](../RELEASING.md), so the listing can be a release behind the repository. Installed
 from the repo, Codex caches the plugin folder (`plugin/`: the manifests, the icon, the skills, the
 hook and the licence), not the scanner or the docs.
 

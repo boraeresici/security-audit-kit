@@ -524,6 +524,20 @@ First evaluate, over one direct, one transitive and one parent-range-blocked exa
 
 ### R02 — Skills-only trial channel
 
+**Record — 2026-12-15 (kit release or plugin release; the user's decision):**
+
+- A merge to `main` reaches no directory. Only a move of `release` (Claude) or a ZIP upload (ChatGPT) is a new directory version.
+- Each new version has its own review and can be refused. So directory versions come at milestones only.
+- `release.sh final` moves `release` only when `plugin/` changed, apart from the manifests' version (`RELEASE_PLUGIN=auto`; `always` and `never` override it).
+- A kit-only release still moves `stable` and Homebrew.
+- e2e covers both kinds: the hold, the override, and an unknown value stopping before any tag.
+
+**Record — 2026-12-15 (LIVE in the ChatGPT directory):**
+
+- OpenAI lifted the skills-only block. v1.30.2 (the same text the Claude directory accepted) is published in the [ChatGPT plugin directory](https://chatgpt.com/plugins/plugins_6b02dcdb93b08191a61c185cdc7e7d7d) (ChatGPT and Codex).
+- The README (en/tr) badge and docs/install.md link to the listing.
+- The listing does not track a branch: RELEASING.md now says every final release is a new ZIP upload.
+
 **Record — 2026-12-15 (did the rewording cost judgment?):**
 
 - The triage eval measured only `triage_prompt.md`, a distillation. It never saw the skill's own wording.

@@ -20,15 +20,15 @@ already use sorts real findings from noise.
 
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
 [![Claude directory](https://img.shields.io/badge/Claude_directory-Install_plugin-D97757)](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory)
-[![Codex](https://img.shields.io/badge/Codex-plugin-412991)](docs/install.md#the-skills-in-codex)
+[![ChatGPT directory](https://img.shields.io/badge/ChatGPT_directory-Install_plugin-412991)](https://chatgpt.com/plugins/plugins_6b02dcdb93b08191a61c185cdc7e7d7d)
 [![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Herdr](https://img.shields.io/badge/Herdr-panel_%26_plugin-2F855A)](docs/install.md#in-herdr)
 [![Homebrew](https://img.shields.io/badge/Homebrew-security--audit--kit-FBB040?logo=homebrew&logoColor=black)](docs/install.md#homebrew-macos-linux)
 
 VS Code installs in one click from the `stable` channel (releases only; turn on `chat.plugins.enabled`
-first). The Claude button opens the plugin's page in the Claude directory (Claude Code, Cowork and
-the Claude apps). The other buttons open that host's install steps; they become marketplace links as
+first). The Claude and ChatGPT buttons open the plugin's page in each directory (Claude Code, Cowork
+and the Claude apps; ChatGPT and Codex). The other buttons open that host's install steps; they become marketplace links as
 those listings are approved. Herdr gets a side panel with the last scan and Scan buttons (desktop app)
 and a plugin (terminal app). The skills drive a scanner vendored in your repo, which the plugin never
 downloads: [install the kit](#install-recommended-bootstrap-from-this-repo-pinned).

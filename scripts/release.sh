@@ -42,6 +42,11 @@ RELEASE_BRANCH="${RELEASE_BRANCH-release}"
 # RELEASE_BRANCH, so it keeps moving while the directory review holds that one. STABLE_BRANCH= turns
 # it off.
 STABLE_BRANCH="${STABLE_BRANCH-stable}"
+# Kit release or plugin release (RELEASING.md): each move of RELEASE_BRANCH is a new version in the
+# plugin directories, with its own review, so a final moves it only when the plugin itself changed.
+# auto (default): move it only if plugin/ differs from what it tracks, ignoring the manifests'
+# "version" line, which every release bumps. always: move it anyway. never: hold it.
+RELEASE_PLUGIN="${RELEASE_PLUGIN:-auto}"
 
 say(){  printf '\033[36m[release]\033[0m %s\n' "$*"; }
 ok(){   printf '\033[32m[release] OK\033[0m %s\n' "$*"; }
@@ -241,6 +246,21 @@ branch_base(){
   printf '%s' "$base"
 }
 
+# 0 when plugin/ differs between two commits by more than the manifests' "version" line.
+plugin_changed(){
+  local base="$1" head="$2" f
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in
+      plugin/plugin.json|plugin/.claude-plugin/plugin.json)
+        [ "$(git show "$base:$f" 2>/dev/null | grep -v '"version"')" = "$(git show "$head:$f" 2>/dev/null | grep -v '"version"')" ] \
+          || return 0 ;;
+      *) return 0 ;;
+    esac
+  done < <(git diff --name-only "$base" "$head" -- plugin)
+  return 1
+}
+
 # After the tag: fast-forward the branch to the tagged commit, then read origin back, so a push that
 # did not land is named with the command that repairs it.
 move_branch(){
@@ -271,6 +291,18 @@ cmd_final(){
   local rel_base st_base
   rel_base="$(branch_base "$RELEASE_BRANCH" "$head" "the plugin directory")"
   st_base="$(branch_base "$STABLE_BRANCH" "$head" "the users' plugin install")"
+  if [ -n "$rel_base" ]; then
+    case "$RELEASE_PLUGIN" in
+      always) ;;
+      never) say "RELEASE_PLUGIN=never: $RELEASE_BRANCH stays at ${rel_base:0:12}"; rel_base="" ;;
+      auto)
+        if [ "$rel_base" != "$head" ] && ! plugin_changed "$rel_base" "$head"; then
+          say "kit release: plugin/ is unchanged since $RELEASE_BRANCH (${rel_base:0:12}) apart from the version, so $RELEASE_BRANCH stays and the plugin directories see no new version (RELEASE_PLUGIN=always moves it)"
+          rel_base=""
+        fi ;;
+      *) die "RELEASE_PLUGIN must be auto, always or never, got: $RELEASE_PLUGIN" ;;
+    esac
+  fi
   say "will tag v$ver (final) at ${head:0:12} == $last_rc and push to origin"
   [ -z "$rel_base" ] || say "and fast-forward $RELEASE_BRANCH ${rel_base:0:12} -> ${head:0:12}"
   [ -z "$st_base" ] || say "and fast-forward $STABLE_BRANCH ${st_base:0:12} -> ${head:0:12}"
@@ -293,6 +325,7 @@ cmd_final(){
   fi
   ok "v$ver released."
   say "NEXT (Homebrew, R22/R07a): wait for the release-assets workflow (gh run list --workflow release-assets.yml), then python3 scripts/brew_formula.py v$ver --out <tap checkout>/Formula/security-audit-kit.rb (it verifies the attestation), commit and push the tap (RELEASING.md)"
+  [ -z "$rel_base" ] || say "NEXT (ChatGPT directory): python3 scripts/build_codex_zip.py, then upload dist/security-audit-kit-codex-$ver.zip as a new version at platform.openai.com/plugins and submit it for review (RELEASING.md)"
 }
 
 case "$CMD" in

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- `release.sh final` moves the `release` branch, which the plugin directories track, only when
+  `plugin/` changed apart from the manifests' version (`RELEASE_PLUGIN=auto`). A kit-only release
+  still moves `stable` and Homebrew, but it is no longer a new directory version with a new
+  review. `RELEASE_PLUGIN=always` or `never` overrides it. See RELEASING.md, "Kit release or plugin
+  release".
+
 ### Added
 - `tests/eval/run_skill.sh` (dev-only) runs the triage eval on the `sec-triage` skill's own text, not
   only on its distilled prompt, so a change to the skill's wording can be measured. The first
@@ -13,6 +20,9 @@ All notable changes to this project are documented here. The format is based on
   (`tests/eval/results/skill-text.json`).
 
 ### Docs
+- The plugin is live in the ChatGPT plugin directory (ChatGPT and Codex) too. The README (en/tr)
+  badge and docs/install.md link to its listing. RELEASING.md adds a step: after each final
+  release, a new ZIP is uploaded there.
 - The plugin is live in the Claude plugin directory (Claude Code, Cowork and the Claude apps) since
   v1.30.2. The README (en/tr) badge and the Claude Code install section link to its listing.
 

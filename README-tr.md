@@ -20,15 +20,15 @@ kullandiginiz AI kodlama ajani gercek bulguyu gurultuden ayirir.
 
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_plugin-0098FF?logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect?url=vscode%3A%2F%2Fchat-plugin%2Finstall%3Fsource%3Dboraeresici%252Fsecurity-audit-kit%2523stable%26plugin%3Dsecurity-audit-kit)
 [![Claude directory](https://img.shields.io/badge/Claude_directory-Install_plugin-D97757)](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory)
-[![Codex](https://img.shields.io/badge/Codex-plugin-412991)](docs/install.md#the-skills-in-codex)
+[![ChatGPT directory](https://img.shields.io/badge/ChatGPT_directory-Install_plugin-412991)](https://chatgpt.com/plugins/plugins_6b02dcdb93b08191a61c185cdc7e7d7d)
 [![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-plugin-24292F?logo=githubcopilot&logoColor=white)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Cursor](https://img.shields.io/badge/Cursor-plugin-000000)](docs/install.md#the-skills-in-github-copilot-and-cursor)
 [![Herdr](https://img.shields.io/badge/Herdr-panel_%26_plugin-2F855A)](docs/install.md#in-herdr)
 [![Homebrew](https://img.shields.io/badge/Homebrew-security--audit--kit-FBB040?logo=homebrew&logoColor=black)](docs/install.md#homebrew-macos-linux)
 
 VS Code `stable` kanalindan tek tikla kurar (yalnizca surumler; once `chat.plugins.enabled`'i ac).
-Claude butonu plugin'in Claude dizinindeki sayfasini acar (Claude Code, Cowork ve Claude
-uygulamalari). Diger butonlar o host'un kurulum adimlarini acar (Ingilizce); o listelemeler
+Claude ve ChatGPT butonlari plugin'in ilgili dizindeki sayfasini acar (Claude Code, Cowork ve
+Claude uygulamalari; ChatGPT ve Codex). Diger butonlar o host'un kurulum adimlarini acar (Ingilizce); o listelemeler
 onaylandikca marketplace linklerine donusur. Herdr'a son taramayi ve tarama butonlarini gosteren bir yan panel (masaustu
 uygulamasi) ve bir plugin (terminal uygulamasi) gelir. Skill'ler reponda vendor'lanmis bir tarayiciyi kullanir, plugin onu asla
 indirmez: [kiti kur](#kurulum-onerilen-bu-repodan-pinli-bootstrap).
