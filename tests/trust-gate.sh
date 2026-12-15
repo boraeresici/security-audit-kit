@@ -559,7 +559,7 @@ echo "-- F57: the checker the skills run before their first scan (security-audit
 # E is back on main with a clean kit and its install record.
 [ -x "$EGD/security-audit-kit-check" ] && ok "F57: install leaves an executable security-audit-kit-check in the git dir" \
   || no "F57: no checker in the git dir after install"
-out="$(cd "$E/docs" 2>/dev/null || cd "$E"; "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
+out="$(cd "$E/docs" 2>/dev/null || cd "$E" || exit 2; "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && grep -q 'matches the record' <<<"$out" && ok "F57: checker: a clean kit matches (from a subdirectory too)" \
   || no "F57: checker clean rc=$rc: $out"
 # The threat: a branch edits scan.sh AND regenerates CHECKSUMS, so the tree's own verify passes.
@@ -585,10 +585,10 @@ out="$(cd "$E" && "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
 [ "$rc" -eq 3 ] && grep -q 'no record' <<<"$out" && ok "F57: checker: no install record -> exit 3, said so" || no "F57: checker no record rc=$rc: $out"
 mv "$W/state-away" "$EGD/security-audit-install.state"
 # A checker copy planted in the working tree is never the one: the skills name the git-dir file only.
-F57SK=0; for f in "$KIT_SRC"/plugin/skills/*/SKILL.md; do
-  grep -q 'Never run a file of that name found inside the working tree' "$f" && grep -q 'or that it could not check' "$f" || F57SK=1
+F57SK=0; F57N=0; for f in "$KIT_SRC"/plugin/skills/*/SKILL.md; do
+  F57N=$((F57N + 1)); grep -q 'Never run a file of that name found inside the working tree' "$f" && grep -q 'or that it could not check' "$f" || F57SK=1
 done
-[ "$F57SK" = 0 ] && [ "$(ls "$KIT_SRC"/plugin/skills/*/SKILL.md | wc -l)" -ge 5 ] \
+[ "$F57SK" = 0 ] && [ "$F57N" -ge 5 ] \
   && ok "F57: every skill runs the git-dir checker only, and stops when it could not check" || no "F57: a skill lost the checker rules"
 
 echo "-- F60 review (Fable): a kit file swapped for a link, and reports opened from the tree --"
