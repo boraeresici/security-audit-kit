@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- `tests/eval/run_skill.sh` (dev-only) runs the triage eval on the `sec-triage` skill's own text, not
+  only on its distilled prompt, so a change to the skill's wording can be measured. The first
+  comparison found no change: v1.30.0's text and v1.30.2's both judged all 70 cases right
+  (`tests/eval/results/skill-text.json`).
+
 ### Docs
 - The plugin is live in the Claude plugin directory (Claude Code, Cowork and the Claude apps) since
   v1.30.2. The README (en/tr) badge and the Claude Code install section link to its listing.

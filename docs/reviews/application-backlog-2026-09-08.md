@@ -524,6 +524,17 @@ First evaluate, over one direct, one transitive and one parent-range-blocked exa
 
 ### R02 — Skills-only trial channel
 
+**Record — 2026-12-15 (did the rewording cost judgment?):**
+
+- The triage eval measured only `triage_prompt.md`, a distillation. It never saw the skill's own wording.
+- `tests/eval/run_skill.sh` now runs the same corpus, model (Opus 5.5) and grader on `SKILL.md` itself.
+- v1.30.0's text (before the rewording) and v1.30.2's text both judged all 70 cases right:
+  - dev: 32/32;
+  - held-out: 38/38;
+  - no missed real finding and no false alarm.
+- Summary: `tests/eval/results/skill-text.json`.
+- **Not measured:** the fix the skill proposes for a real finding. Its dependency-fix guidance changed most; a manual `/sec-triage` run on a dependency CVE checks it.
+
 **Record — 2026-12-14 (LIVE):** v1.30.2 passed the directory policy and is published: "Listed in Claude Code · Cowork · Claude apps". The README (en/tr) badge and install section link to the [listing](https://claude.ai/customize/plugins/id/0545fceb-a977-48e0-90fd-4e31151896d4%40anthropic-plugin-directory). From now on each final release moves `release` and becomes a new directory version; e2e keeps the word, bare-`eval` and fetch-and-run checks.
 
 **Record — 2026-12-14 (Claude directory review of v1.30.1: passed the automated security review, refused by directory policy):**
