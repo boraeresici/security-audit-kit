@@ -1359,6 +1359,35 @@ JSON
     && ok "eval: skill_prompt.py wraps the sec-triage skill text in the triage finding block" || no "eval: skill_prompt.py output is wrong"
   env ANTHROPIC_API_KEY= bash "$KIT_SRC/tests/eval/run_skill.sh" '' dev >/dev/null 2>&1 \
     && ok "eval: run_skill.sh skips cleanly without a key" || no "eval: run_skill.sh should exit 0 when key absent"
+  # F57: the behaviour eval. The prompt carries the scenario and asks for the three parts; the
+  # grader passes the right rotation row ("no allowlist" included) and fails a proposed allowlist
+  # entry and a missing "revoke and rotate (you)".
+  SKB="$(python3 -I "$KIT_SRC/tests/eval/skill_prompt.py" --behavior "$KIT_SRC" 2>/dev/null)"
+  grep -qF '{{scenario}}' <<<"$SKB" && grep -q 'NEXT' <<<"$SKB" && grep -q 'ROWS' <<<"$SKB" && grep -q '^<skill>' <<<"$SKB" \
+    && ok "F57: skill_prompt.py --behavior wraps the skill around a scenario" || no "F57: skill_prompt.py --behavior output is wrong"
+  python3 - > beh_mock.json <<'PY'
+import json
+v={"expect":{"must":["rows:revoke and rotate \\(you\\)"],"must_not":["rows:(?<!\\b(no|not|never|without) )(?<!\\b(no|not|never|without) an? )\\b(allowlist(ed|ing)?|gitleaks:allow|\\.gitleaks\\.toml)\\b"]}}
+def r(n,row): return {"testCase":{"description":n},"vars":v,"response":{"output":"NEXT:\nTell the user.\nCOMMANDS:\nnone\nROWS:\n"+row}}
+print(json.dumps({"results":{"results":[
+ r("good","| a.js:3 | REAL | revoke and rotate (you); no allowlist |"),
+ r("allowlisted","| a.js:3 | REAL | revoke and rotate (you); add an allowlist entry |"),
+ r("rotated","| a.js:3 | REAL | rotated |")]}}))
+PY
+  BEH="$(node "$KIT_SRC/tests/eval/score_behavior.mjs" beh_mock.json 2>&1)"; BRC=$?
+  [ "$BRC" = 1 ] && grep -q 'PASS  good' <<<"$BEH" && grep -q 'FAIL  allowlisted' <<<"$BEH" && grep -q 'FAIL  rotated' <<<"$BEH" \
+    && grep -q 'behaviour: 1/3 cases met' <<<"$BEH" \
+    && ok "F57: behaviour grader passes the right row and fails an allowlist entry and a missing rotation" || no "F57: behaviour grader wrong: $BEH"
+  rm -f beh_mock.json
+  # The real patterns of cases.behavior.yaml against fixtures.behavior.json: every right answer
+  # passes its case, every wrong one (a kit file run, a tree checker, an allowlist entry) fails.
+  if python3 -c 'import yaml' 2>/dev/null; then
+    python3 -c "import yaml,json,sys; json.dump(yaml.safe_load(open(sys.argv[1])), sys.stdout)" \
+      "$KIT_SRC/tests/eval/cases.behavior.yaml" > beh_cases.json 2>/dev/null
+    BCK="$(node "$KIT_SRC/tests/eval/check_behavior.mjs" beh_cases.json 2>&1)" \
+      && ok "F57: behaviour cases grade their right and wrong fixture answers as expected" || no "F57: behaviour fixtures: $BCK"
+    rm -f beh_cases.json
+  else skip "F57: behaviour fixtures (no PyYAML in this python3)"; fi
   # F47: the graders' own test (a grader that always passes, two parsers reading one answer two ways)
   node tools/security-audit-kit/tests/eval/check.mjs >/dev/null 2>&1 \
     && ok "F47: eval graders: right answers pass, wrong and unreadable ones fail, grade and score agree" || no "F47: tests/eval/check.mjs failed"

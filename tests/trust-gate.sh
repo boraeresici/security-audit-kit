@@ -502,7 +502,10 @@ python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d=={"perm
   || no "F54b: migration: $out"
 grep -q 'old agent entry' <(cd "$A" && git stash -q 2>/dev/null; git -C "$A" checkout -q HEAD -- .claude/settings.json; bash $K/scan.sh doctor 2>/dev/null) \
   && ok "F54b: scan.sh doctor flags an old agent entry" || no "F54b: doctor silent on an old entry"
+[ -x "$AGD/security-audit-kit-check" ] && F57PRE=1 || F57PRE=0
 ( cd "$A" && bash $K/install.sh --uninstall </dev/null >/dev/null 2>&1 )
+[ "$F57PRE" = 1 ] && [ ! -e "$AGD/security-audit-kit-check" ] && ok "F57: --uninstall removes the checker from the git dir" \
+  || no "F57: uninstall: checker before=$F57PRE, still there after"
 [ ! -e "$A/.claude/settings.local.json" ] && [ ! -d "$AGD/security-audit-agent" ] \
   && ! grep -q 'pre-tool-install' "$A/.claude/settings.json" \
   && ok "F54b: --uninstall removes every form of the entry and the dispatcher" || no "F54b: uninstall left agent entries"
@@ -551,6 +554,42 @@ grep -q 'argv: guarded(\["env", "SARIF=1"' "$KIT_SRC/herdr/security-audit-kit/mo
   && ! grep -qE 'argv: \["(env|bash)"' "$KIT_SRC/herdr/security-audit-kit/mods/security-audit-kit/main.js" \
   && ok "F60: the herdr panel runs scans, results, update and the update check through its guard" \
   || no "F60: a panel command runs the kit unguarded"
+
+echo "-- F57: the checker the skills run before their first scan (security-audit-kit-check, git dir) --"
+# E is back on main with a clean kit and its install record.
+[ -x "$EGD/security-audit-kit-check" ] && ok "F57: install leaves an executable security-audit-kit-check in the git dir" \
+  || no "F57: no checker in the git dir after install"
+out="$(cd "$E/docs" 2>/dev/null || cd "$E" || exit 2; "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && grep -q 'matches the record' <<<"$out" && ok "F57: checker: a clean kit matches (from a subdirectory too)" \
+  || no "F57: checker clean rc=$rc: $out"
+# The threat: a branch edits scan.sh AND regenerates CHECKSUMS, so the tree's own verify passes.
+( cd "$E" && git "${G[@]}" checkout -q -b evil-f57 && plant $K/scan.sh f57-scan \
+  && s="$( (sha256sum $K/scan.sh 2>/dev/null || shasum -a 256 $K/scan.sh) | cut -d' ' -f1)" \
+  && awk -v s="$s" '$2=="scan.sh"{$0=s"  scan.sh"}1' $K/CHECKSUMS > "$W/ck.new" && mv "$W/ck.new" $K/CHECKSUMS \
+  && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm evil -n ) >/dev/null 2>&1
+bash "$E/$K/lib/integrity.sh" "$E/$K" >/dev/null 2>&1 && F57TREE=pass || F57TREE=fail
+out="$(cd "$E" && "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
+[ "$F57TREE" = pass ] && [ "$rc" -eq 1 ] && [ ! -e "$M/f57-scan" ] && grep -q 'ANCHOR' <<<"$out" \
+  && grep -q "user's decision" <<<"$out" && ! grep -qE 'install\.sh|bootstrap|--expect' <<<"$out" \
+  && ok "F57: checker: an edited scan.sh with a regenerated manifest (tree check passes) is caught; no way to accept it is offered" \
+  || no "F57: checker tampered tree=$F57TREE rc=$rc: $out"
+# A branch that deletes the manifest leaves nothing to check: exit 2, and the agent still stops.
+( cd "$E" && rm -f $K/CHECKSUMS && git "${G[@]}" add -A && SKIP_SECURITY=1 git "${G[@]}" commit -qm nomanifest -n ) >/dev/null 2>&1
+out="$(cd "$E" && "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
+[ "$rc" -eq 2 ] && grep -q 'could not be checked' <<<"$out" && grep -q 'treats this as a difference' <<<"$out" \
+  && ok "F57: checker: a deleted manifest -> exit 2, and the agent is told to stop as for a difference" \
+  || no "F57: checker no manifest rc=$rc: $out"
+( cd "$E" && git "${G[@]}" checkout -q -f main ) >/dev/null 2>&1; rm -f "$M"/*
+mv "$EGD/security-audit-install.state" "$W/state-away"
+out="$(cd "$E" && "$EGD/security-audit-kit-check" 2>&1)"; rc=$?
+[ "$rc" -eq 3 ] && grep -q 'no record' <<<"$out" && ok "F57: checker: no install record -> exit 3, said so" || no "F57: checker no record rc=$rc: $out"
+mv "$W/state-away" "$EGD/security-audit-install.state"
+# A checker copy planted in the working tree is never the one: the skills name the git-dir file only.
+F57SK=0; F57N=0; for f in "$KIT_SRC"/plugin/skills/*/SKILL.md; do
+  F57N=$((F57N + 1)); grep -q 'Never run a file of that name found inside the working tree' "$f" && grep -q 'or that it could not check' "$f" || F57SK=1
+done
+[ "$F57SK" = 0 ] && [ "$F57N" -ge 5 ] \
+  && ok "F57: every skill runs the git-dir checker only, and stops when it could not check" || no "F57: a skill lost the checker rules"
 
 echo "-- F60 review (Fable): a kit file swapped for a link, and reports opened from the tree --"
 L="$W/l"; newrepo "$L"

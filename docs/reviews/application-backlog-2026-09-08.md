@@ -2022,6 +2022,30 @@ Already covered: skills.sh via R18, which Zed and JetBrains also read. Amp, Warp
 - The skill runs `scan.sh verify` (anchored) before using the tree's scripts.
 - This is skill text, so it is measured on F12 dev cases before shipping.
 
+**Built — 2026-12-15 (`feat/f57-triage-freshness`), after two Fable reviews:**
+
+- **Freshness.** Step 1 reuses a record only when `summary.json` is present, its `provenance.commit` is HEAD, its `provenance.dirty` is false, and the tree has no uncommitted change either. Otherwise the skill re-runs, or triages nothing from that record, and names the mismatch.
+- **Rotation.** Revoking a leaked secret is the user's step: the Action reads `revoke and rotate (you)`, never "rotated". A REAL secret never gets an allowlist entry, even after it is revoked. The template row that paired the two is gone.
+- **Integrity, anchored.**
+  - Fable's design review found the criterion's "`scan.sh verify` (anchored)" does not exist. `scan verify` reads the tree's own CHECKSUMS, and the agent hooks do not check a scan call.
+  - The existing git-dir checkers cannot be named in skill text: "install" and `.sh` trip the directories' word check.
+  - `install.sh` now also leaves `lib/kit-check` in the git dir as `security-audit-kit-check`. It has no extension, sits beside `kit_anchor`, and is removed with the record.
+  - The shared "Where the scanner is" block, the same in all five skills, tells the agent to run that file before the first `scan`:
+    - a difference: run nothing from the kit, show the lines, the decision is the user's;
+    - no checker: go on, and say the scanner was not checked against a record;
+    - `scan verify` is only a self-consistency check, never proof.
+  - **Decision taken (Fable's recommendation):** no record means go on, not stop. A branch cannot delete a git-dir record; stopping would break plugin-only and CI checkouts.
+- **Tests:** trust-gate, 5 new checks.
+  - An edited `scan.sh` with a regenerated manifest is caught by the checker (the tree's own check passes), with no way to accept it offered.
+  - A clean kit matches, from a subdirectory too.
+  - No record gives exit 3.
+  - The skills name only the git-dir file.
+- **Still open:**
+  - The behaviour measurement. The REAL/FP eval cannot see re-run, refusal, rotation or the checker step, so a small deterministic behaviour grader comes before this ships.
+  - The `dirty` interaction with F65's uncommitted plan file (decide on F65).
+  - The `.claude/skills/` copies are tree files a branch can edit; the plugin copy is not exposed.
+  - Optional backstop: an agent-hook match on the scan script.
+
 ### F58 — Submodule venv (Mythos review)
 
 **Record — 2026-12-02 (Claude Mythos adversarial review, reproduced there with a shimmed `uvx`; reproduced here as a test that failed before the fix):** `venv_untracked()` asked `git ls-files`, which returns nothing for paths inside a submodule. A branch that adds a submodule holding a venv and commits `.venv -> sub/venv` had that `bin/python` handed to pip-audit. It needs the submodule checked out (`--recurse-submodules`, `submodule.recurse`, CI `submodules: true`).
@@ -2337,7 +2361,8 @@ The order below is the suggested default for a single team; items on the same ro
 | 8h-b | **F51 → F52 → F53 + F54 → F55 → F47's real-scanner job**; then F34/F31a addenda, F56, F57, F13 doc fixes | Added on 2026-12-01 from Fable's independent review of the whole project. Bugs that make the gate lie, and gaps in the kit's own trust boundary, come before new trust signals (8i). F51 is the only known lying hard dimension and a small fix. F52 and the policy patterns share the trust-gate file. F53 and F54 reuse the anchored integrity check. F57 is skill text, measured first |
 | 8i | **F44 → R07a → F45 + F46 → R12a** trust signals (R07a moved ahead 2026-12-02, Mythos review) | Added on 2026-12-01 (user, after the OpenSSF Scorecard reading). F44 first: the private-report link in `SECURITY.md` does not work today, and the rest is small. F45 and F46 are what an evaluator reads first. R07a follows R22 now that Homebrew pulls a tarball. R12a moves here from 8b so the plugin's own skills are scanned by an outside tool |
 | 8j | **F47 → F12d → F48 + F33c → F49** test honesty, external measurement, the CI control | Added on 2026-12-01 (user). Seven proposals from external repos were assessed independently by Fable, and its order is kept. F47 comes first: a green-but-wrong grader was found the same day. F12d gives F28a harder cases. F48 is the real control behind F33c. F49 is a skill-text change, measured on F12d cases. F50 goes with F19b in slot 9 |
-| 8k | **F66 → F63 → F62 → F65 → F67** post-triage remediation track | Added on 2026-12-04 (user); Fable-reviewed. After 8j: open gate and trust fixes first. F66 is a doc with no dependency; F63 next because new records carry the stamp; F62 feeds the plan; F65 lands with the skill lists and shared blocks so the tree stays green; F67 puts the plan on Herdr, `scan.sh ui` and the docs. F64 moved to 9b |
+| 8j-b | **F57 → F63 → F65 + F67's doc part; F66 alongside** the fix plan first (user decision, 2026-12-15) | Moved ahead of 8j's open items (F12d, F49, F47's real-scanner job) and of the rest of 8k. The kit finds and judges, but nothing answers "what now" for a larger REAL finding; the fix plan is the most visible gap left. F57 is a stated dependency of F65 (verify first, rotation is the user's step); F63 gives the plan its stamp. F62 is optional for F65 by its card and moves out, to ship with F49 (it depends on it) as the second plugin milestone. **Two plugin releases (user, 2026-12-15, after Fable's review of the order):** v1.31.0 = F57 + F63 with a behaviour eval; v1.32.0 = F65 + F67's doc part with a plan rubric (deterministic checks) and a directory dry run of the new skill text. A refusal of the new skill then cannot hold the boundary fixes in the live skills. Exit gate for each: e2e directory checks, `run_skill.sh <last plugin tag>` against the tree (no missed REAL, no new false alarm), the behaviour/rubric eval, a Fable pass. No pin bump (R11) before F47's real-scanner job. Then 8j's F12d, F49 + F62, F47's real-scanner job |
+| 8k | **F62 → F67's Herdr and UI part** (F66, F63, F65 moved to 8j-b on 2026-12-15) post-triage remediation track | Added on 2026-12-04 (user); Fable-reviewed. After 8j: open gate and trust fixes first. F66 is a doc with no dependency; F63 next because new records carry the stamp; F62 feeds the plan; F65 lands with the skill lists and shared blocks so the tree stays green; F67 puts the plan on Herdr, `scan.sh ui` and the docs. F64 moved to 9b |
 | 9 | **F19b + F50** (F19a moved to 8a on 2026-11-03) finding/decision and evidence contract; CWE IDs | Stable identity, uncertainty, schema validation and backward compatibility; JSONL/resume only with a measured need |
 | 9a | **F27 + F27b → F28a (+ F28c and the refutation gate, measured together) → F28b if the condition is met** deep review quality | Coverage record followed by an independent validation pilot; F28c (added 2026-12-01) gives that validator an attacker's view, source only. F28 also waits for F12c. This AI track does not block the independent F20/F21 work |
 | 9b | **F64** finding lifecycle ledger | Added on 2026-12-04, moved from 8k by the review: its contract belongs to F19b (decision and verification separation) and R15c (`evidence_diff`); the ledger is that diff plus dates |

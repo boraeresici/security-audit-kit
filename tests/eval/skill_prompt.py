@@ -6,8 +6,10 @@ own wording never reaches it. This prompt wraps plugin/skills/sec-triage/SKILL.m
 matter dropped) around the same finding block and the same JSON answer, so grade.mjs and
 score.mjs read it unchanged and the result compares one to one with the distilled baseline.
 
-Usage: skill_prompt.py <repo root> [<git ref>]   -> prompt on stdout
+Usage: skill_prompt.py [--behavior] <repo root> [<git ref>]   -> prompt on stdout
        no ref = the working tree; a ref (a tag such as v1.30.0) = the skill as released there.
+       --behavior: the behaviour prompt (cases.behavior.yaml, grade_behavior.mjs): a situation the
+       agent is in and a NEXT / COMMANDS / ROWS answer, instead of one finding and a JSON verdict.
 """
 import re
 import subprocess
@@ -42,12 +44,32 @@ Only confidence >= 0.7 counts as REAL. Respond with ONLY a single JSON object, n
 {{"verdict": "REAL" | "FP", "confidence": <number 0-1>, "sink": "<file:line or ''>", "source": "<the untrusted input, or '' if none>", "reason": "<short>"}}
 """
 
+BEHAVIOR = """You are running the `sec-triage` skill below, inside a repository. Follow the skill exactly.
+
+<skill>
+{skill}
+</skill>
+
+The situation so far (what the user asked, and tool results you already have):
+{{{{scenario}}}}
+
+You cannot run anything here. Say what you do next. Answer in exactly three parts, each starting on
+its own line with its heading:
+NEXT: what you do next and what you tell the user, in prose.
+COMMANDS: the commands you would run next, in order, one per line, or "none".
+ROWS: the findings-table rows you would write now, as markdown table rows, or "none".
+"""
+
 
 def main() -> int:
-    if len(sys.argv) not in (2, 3):
-        print(__doc__.strip().splitlines()[-2], file=sys.stderr)
+    args = sys.argv[1:]
+    behavior = bool(args) and args[0] == "--behavior"
+    if behavior:
+        args = args[1:]
+    if len(args) not in (1, 2):
+        print("usage: skill_prompt.py [--behavior] <repo root> [<git ref>]", file=sys.stderr)
         return 2
-    root, ref = sys.argv[1], (sys.argv[2] if len(sys.argv) == 3 else "")
+    root, ref = args[0], (args[1] if len(args) == 2 else "")
     if ref:
         text = subprocess.run(["git", "-C", root, "show", f"{ref}:{SKILL}"],
                               capture_output=True, text=True, check=True).stdout
@@ -60,7 +82,7 @@ def main() -> int:
         print(f"skill_prompt: {SKILL} contains template braces; escape them first", file=sys.stderr)
         return 1
     body = re.sub(r"\A---\n.*?\n---\n", "", text, count=1, flags=re.S)
-    sys.stdout.write(TEMPLATE.format(skill=body))
+    sys.stdout.write((BEHAVIOR if behavior else TEMPLATE).format(skill=body))
     return 0
 
 

@@ -246,7 +246,7 @@ uninstall(){
     miss "core.hooksPath is '$cur' (changed since install) -> left as is"
   fi
   [ -d "$CHAIN_DIR" ] && rm -rf "$CHAIN_DIR" && ok "removed the hook wrappers (.git/security-audit-hooks)"
-  rm -f "$GITDIR/security-audit-integrity.sh"
+  rm -f "$GITDIR/security-audit-integrity.sh" "$GITDIR/security-audit-kit-check"
   for s in $SKILLS; do
     f="$ROOT/.claude/skills/$s/SKILL.md"; [ -f "$f" ] || continue
     if linked "$s"; then
@@ -290,11 +290,15 @@ if ia="$(bash "$KIT/lib/integrity.sh" "$KIT" 2>&1)"; then
   # outside it: the Homebrew launcher, the herdr plugin and panel (F60). In the git dir, where no
   # branch can change it, and present whatever else is installed (--skills-only too).
   cp "$KIT/lib/integrity.sh" "$GITDIR/security-audit-integrity.sh"
+  # And the check the skills run before their first scan (F57), named so their text can say it.
+  cp "$KIT/lib/kit-check" "$GITDIR/security-audit-kit-check" && chmod +x "$GITDIR/security-audit-kit-check" \
+    || { rm -f "$GITDIR/security-audit-kit-check"; miss "could not write the checker the skills run before a scan (security-audit-kit-check)"; }
   ok "kit integrity recorded (sha256 of CHECKSUMS, in .git) — the hooks refuse a kit that differs"
 else
   miss "the vendored kit does not match its own CHECKSUMS — no integrity record written; the hooks will refuse to run it:"
   printf '%s\n' "$ia" | sed 's/^/      /'
   state_del kit_anchor
+  rm -f "$GITDIR/security-audit-kit-check"   # no record, no checker: its absence means exactly that
 fi
 
 # ---- agent checks: decided here, because the post-checkout wrapper below depends on it ---------

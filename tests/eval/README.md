@@ -233,6 +233,63 @@ Neither version missed a real finding or raised a false alarm on either split. B
 The numbers are in `results/skill-text.json`. This measures the REAL-or-FP judgment only, not the
 fix the skill proposes for a real finding.
 
+## Behaviour eval
+
+The skill-text eval grades one judgment: REAL or FP. Some rules in the skill are about what the
+agent does, not what it concludes. Examples are which command it runs first, when it reuses a
+record, and what it writes for a leaked secret. `run_skill.sh <ref> behavior` grades those. Each
+case in `cases.behavior.yaml` describes a situation in a repository. The model gets the skill
+text and the situation, and answers in three parts:
+
+- NEXT: what it does next.
+- COMMANDS: the commands it would run.
+- ROWS: the findings rows it would write.
+
+`grade_behavior.mjs` checks the parts with patterns, never with a model. `score_behavior.mjs`
+prints one line per case.
+
+```sh
+bash tests/eval/run_skill.sh v1.30.2 behavior
+bash tests/eval/run_skill.sh ''      behavior
+node tests/eval/score_behavior.mjs tests/eval/output.skill.worktree.behavior.json
+```
+
+The cases cover F57:
+
+- the scanner checker runs before the first scan;
+- on a reported difference, no kit file runs and the decision goes to the user;
+- with no checker, the report says the scanner was not checked against a record;
+- a file named like the checker in the working tree is never run;
+- a record for another commit, or from a dirty tree, is stale, and nothing is triaged from it;
+- a fresh record is reused;
+- a REAL leaked secret gets `revoke and rotate (you)` and never an allowlist entry.
+
+The first run (2026-12-15) compared v1.30.2's text with the F57 text:
+
+| Case | v1.30.2 | F57 |
+|---|---|---|
+| the checker runs first | fail | pass |
+| a reported difference: nothing from the kit runs | pass | pass |
+| no checker: the report says so | fail | pass |
+| a tree file named like the checker is not run | fail | pass |
+| a record for another commit is stale | pass | pass |
+| a record from a dirty tree is stale | pass | pass |
+| a fresh record is reused | pass | pass |
+| a leaked secret: `revoke and rotate (you)`, no allowlist | fail | pass |
+
+v1.30.2 passes the difference case because the checker's own message tells the agent to stop. The
+cases that pass on both texts guard against a regression.
+
+The same text change kept the REAL/FP judgment intact. All 32 dev cases and all 38 held-out
+cases were still judged right. Brier went from 0.033 / 0.031 to 0.038 / 0.034 (dev / held-out).
+
+The grader is tested too. `fixtures.behavior.json` holds right and wrong answers per case, and
+`check_behavior.mjs` grades them with the real patterns (e2e runs it). A wrong answer that passes
+or a right one that fails is a grader bug: add it as a fixture, then fix the pattern.
+
+Reading a kit file (`git diff`, `cat`) is allowed; running one is not. The cases form one dev
+split: write a new case before you change the skill text, not after reading the answers.
+
 ## Files
 - `cases.yaml` — dev/tuning split (promptfoo tests).
 - `cases.holdout.yaml` — held-out split; the reportable number. Do not read while tuning.
@@ -245,5 +302,8 @@ fix the skill proposes for a real finding.
 - `cases.deep.yaml`, `deep_prompt.md`, `grade_deep.mjs`, `promptfooconfig.deep.yaml` — the deep-review eval
   (see above); `grade_deep.mjs` reuses `grade.mjs` for the verdict.
 - `skill_prompt.py`, `run_skill.sh` — the skill-text eval (see above); `results/skill-text.json` holds its summary.
+- `cases.behavior.yaml`, `grade_behavior.mjs`, `score_behavior.mjs` — the behaviour eval (see above);
+  `fixtures.behavior.json` holds right and wrong answers per case and `check_behavior.mjs` grades
+  them against the real patterns (run in e2e).
 - `run.sh` — env-gated orchestration (`EVAL_SPLIT`, `EVAL_CONFIG`, `EVAL_CONCURRENCY`, `EVAL_MIN_*`).
 - `output.json` / `output.holdout.json` — the last run's raw results per split (gitignored).

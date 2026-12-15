@@ -5,6 +5,17 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-15 — Reorder: the fix plan first (user)
+
+- New slot 8j-b, ahead of 8j's open items: F57 → F63 → F65 with F67's doc part, and F66 alongside.
+- **Split into two plugin releases (user decision, after Fable's review of the order):**
+  - v1.31.0: F57 + F63, with a behaviour eval;
+  - v1.32.0: the plan skill, with a rubric eval and a directory dry run.
+- A refusal of the new skill cannot then hold the boundary fixes.
+- F62 moves out of the plan's path. It is optional for F65, and it ships with F49, which it depends on, as the second plugin milestone.
+- **After the milestone:** F12d, then F49 + F62, then F47's real-scanner job. F64 stays in 9b.
+- **Next:** F57.
+
 ## 2026-12-15 — Kit release or plugin release
 
 - The user agreed: directory versions only at milestones.
