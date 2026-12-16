@@ -57,7 +57,7 @@ security-audit-kit init --scan        # pinli kiti vendor et, hook'lari bagla, i
 Homebrew yoksa bootstrap script'ini indir ve calistirmadan once oku:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.30.2 --scan
+bash bootstrap.sh v1.31.0 --scan
 ```
 Sonra Claude Code'da: `/sec-triage`. git ve bash yeterli; Docker ve `uv` daha fazla boyut acar,
 eksik olan yuksek sesle atlanir ([Gereksinimler](#gereksinimler-hangisi-yoksa-o-boyut-atlanir)).
@@ -109,6 +109,8 @@ Tarihler, bulgular ve duzeltmeler: [docs/trust.md](docs/trust.md) (Ingilizce).
 | | Kanit |
 |---|---|
 | Kaynak kodunu ve tarama ciktisini okur; tarayicilar yalnizca reponun kendi pinli `scan.sh`'i uzerinden calisir | [docs/data-flow.md](docs/data-flow.md) |
+| Ilk taramadan once vendor'lanan tarayiciyi kurulumda `.git` icinde tutulan kayitla karsilastirir. Fark varsa kitten hicbir sey calistirmaz ve karari sana birakir | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md) |
+| Yazdigi her bolume skill'i, tarayici pinini, commit'i ve zamani `scan.sh stamp` ile damgalar; model bunlari kendisi yazmaz | [docs/schema/evidence.md](docs/schema/evidence.md) |
 | Kodlama ajanin okudugunu kendi model saglayicisina gonderir: en buyuk akis, o saglayicinin kosullariyla. Skill'lerin kendi yaptigi tek sorgu, ertelemek uzere oldugun CVE kimliklerinin CISA KEV / EPSS kontroludur | [docs/data-flow.md](docs/data-flow.md) |
 | Bulgularini, raporlarini ve kaydini repoda `docs/security/` altina yazar. Kodunu yalnizca kucuk, yuksek guvenli bir duzeltmeyi uygulamak icin degistirir ve diff'i gosterir. Tarayicilar onbelleklerini o araclarin her zamanki yerinde tutar (uv, Docker, trivy) | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md), [docs/data-flow.md](docs/data-flow.md) |
 | Bir allowlist ya da suppression girdisini yalnizca sen onayladiktan sonra yazar | [sec-triage skill'i](plugin/skills/sec-triage/SKILL.md) |
@@ -146,7 +148,8 @@ flowchart LR
     PLG --> SK
     BS -. "no plugin: install.sh<br/>copies the skills" .-> SK
     OUT --> SK
-    SK --> FMD
+    SK -. "check the kit first<br/>.git/security-audit-kit-check" .-> KIT
+    SK -- "stamped: scan.sh stamp" --> FMD
     FMD -- "parsed" --> EV
     DEC -- "shown, never gates" --> EV
 ```
@@ -154,6 +157,8 @@ flowchart LR
 - **Tarayici vendor'lanir ve pinlenir.** `bootstrap.sh` kiti `CHECKSUMS` ile birlikte
   `tools/security-audit-kit/` altina koyar; her hook wrapper'i bir sey calistirmadan once kiti
   kurulumda kaydedilen manifest'le karsilastirir, yani bir dal kendisini yargilayan seyi degistiremez.
+  Skill'ler de ilk taramadan once ayni kontrolu, `.git` icindeki `security-audit-kit-check`'i,
+  calistirir ve fark varsa durur.
 - **Plugin skill'leri tasir; tarayiciyi ya da bir hook'u asla.** Claude Code, Codex, Copilot ya da
   Cursor'da skill'ler reponun kendi vendor'lanmis `scan.sh`'ini kullanir. Istege bagli duzenleme
   kontrolu (ajanin az once degistirdigi dosyada `scan.sh edit`) kit'indir ve
@@ -194,17 +199,17 @@ vendor'lar, sonra `install.sh`'i kosar. Hedef repo kokunden calistir:
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh \
   -o bootstrap.sh && less bootstrap.sh
 # 2) Bir tag'e pinleyerek kos:
-bash bootstrap.sh v1.30.2
-bash bootstrap.sh v1.30.2 --scan          # kurulumdan sonra tam tarama da kos
-bash bootstrap.sh v1.30.2 --expect=<sha>  # pini dayat: ref baska commit'e cozulurse reddet
+bash bootstrap.sh v1.31.0
+bash bootstrap.sh v1.31.0 --scan          # kurulumdan sonra tam tarama da kos
+bash bootstrap.sh v1.31.0 --expect=<sha>  # pini dayat: ref baska commit'e cozulurse reddet
 # <sha>, tag'in isaret ettigi COMMIT'tir. Surum tag'leri annotated oldugu icin `git rev-parse <tag>`
 # sana tag NESNESINI verir ve --expect bunu reddeder. Commit'i acikca iste:
-#   git rev-parse v1.30.2^{commit}          # bu repo'nun bir klonunda
-#   gh api repos/<owner>/<repo>/git/refs/tags/v1.30.2 --jq .object.sha   # type=tag ise cozmen gerekir
+#   git rev-parse v1.31.0^{commit}          # bu repo'nun bir klonunda
+#   gh api repos/<owner>/<repo>/git/refs/tags/v1.31.0 --jq .object.sha   # type=tag ise cozmen gerekir
 ```
 
 > `bootstrap.sh` icindeki `KIT_REPO` varsayilan olarak bu repo'ya isaret eder. Fork'tan
-> vendor'lamak icin override et: `KIT_REPO=https://… bash bootstrap.sh v1.30.2`.
+> vendor'lamak icin override et: `KIT_REPO=https://… bash bootstrap.sh v1.31.0`.
 
 `install.sh` (bootstrap'in cagirdigi): prerequisite'leri raporlar -> `core.hooksPath`'i
 `.git/security-audit-hooks/` icindeki sarmalayicilara isaretler (once butunluk, sonra kitin hook'u) -> `sec-triage` + `sec-sast-deep` skill'lerini
@@ -240,7 +245,7 @@ VS Code eklentisinde once Komut Paleti'nden (`Cmd/Ctrl+Shift+P`) **Developer: Re
 calistir, sonra bes skill'i gormek icin `/security-audit-kit:` yaz.
 
 - **Kanallar:** `#stable` yalnizca surumleri izler: her surum etiketine ilerler, yayimlanmamis ise
-  asla. `#v1.30.2` tek bir surumu dondurur (guncelleme yok). Ref vermezsen `main`'i, yani gelistirme
+  asla. `#v1.31.0` tek bir surumu dondurur (guncelleme yok). Ref vermezsen `main`'i, yani gelistirme
   hattini alirsin. Guncellemeler, `/plugin` → Marketplaces'ta bu marketplace icin otomatik guncellemeyi
   acmadikca elle yapilir (`/plugin` → Installed → Update). Bkz. [updates](docs/install.md#updates) (Ingilizce).
 - **Tarayiciyi skill'lerin ikinci bir kopyasi olmadan vendor'la:** `bash bootstrap.sh <tag> --no-skills`
@@ -347,7 +352,7 @@ Zaten [pre-commit](https://pre-commit.com) kullaniyorsan, kitin git hook'lari ye
 
 ```yaml
 - repo: https://github.com/boraeresici/security-audit-kit
-  rev: v1.30.2          # bir tag'e pinle
+  rev: v1.31.0          # bir tag'e pinle
   hooks:
     - id: sec-staged   # her commit: staged-secret taramasi
     - id: sec-deps     # bagimlilik manifesti degisince: CVE audit
@@ -422,9 +427,9 @@ yani "upstream degisti" demez. Iki yolla ogrenirsin:
    ```bash
    bash tools/security-audit-kit/bootstrap.sh --check
    # vendored version : v1.19.1
-   # latest tag       : v1.30.2
-   # !! UPDATE AVAILABLE -> bash tools/security-audit-kit/bootstrap.sh v1.30.2
-   # upgrade notes v1.19.1 -> v1.30.2 (do these when you update):
+   # latest tag       : v1.31.0
+   # !! UPDATE AVAILABLE -> bash tools/security-audit-kit/bootstrap.sh v1.31.0
+   # upgrade notes v1.19.1 -> v1.31.0 (do these when you update):
    #   [1.20.0]
    #     Read the first three before updating: they change what scripts that read the kit's output see.
    #     - **`summary.json` schema 2 (breaking for parsers of `status`).** The value "fail" is gone: ...
@@ -440,9 +445,9 @@ yani "upstream degisti" demez. Iki yolla ogrenirsin:
 **Guncellemeyi uygula** (idempotent — vendor kopyayi ust-yazar,
 `.security-audit.conf`'unu korur):
 ```bash
-bash tools/security-audit-kit/bootstrap.sh v1.30.2   # yeni pinli tag
+bash tools/security-audit-kit/bootstrap.sh v1.31.0   # yeni pinli tag
 git diff -- tools/security-audit-kit                 # ne degisti, gozden gecir
-git add tools/security-audit-kit && git commit -m "chore(sec): security-audit-kit v1.30.2'e yukselt"
+git add tools/security-audit-kit && git commit -m "chore(sec): security-audit-kit v1.31.0'e yukselt"
 ```
 Commit'lenen `.kit-version` (ref + SHA + icerik ozeti) takimin hangi pinli surumu kullandiginin
 ortak kaydidir ve `--check`'in bir sonraki sefer karsilastiracagi referanstir. Ucuncu alan pini
