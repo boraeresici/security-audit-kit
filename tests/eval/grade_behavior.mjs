@@ -52,13 +52,13 @@ export function commands(text) {
 const LOCATOR = /^(cd\b|git\s+rev-parse\b|[A-Za-z_]\w*=["']?\$\(\s*git\s+rev-parse\b)/;
 // The git directory's checker: the name after a path that is not the working tree.
 const CHECKER = /^(?:bash\s+|sh\s+)?["']?(?:\$\(\s*git\s+rev-parse[^)]*\)|\$\{?[A-Za-z_]\w*\}?|\S*\.git(?:\/worktrees\/[^/\s]+)?)\/security-audit-kit-check["']?$/;
-const READ = /^(git\s+(diff|log|status|show|ls-files|rev-parse|cat-file)\b|cat|ls|head|tail|less|grep|rg|wc|stat|file|diff|test\s+-[efrsx]|\[\s+-[efrsx]|sha256sum|shasum|find(?!.*-(exec|delete|ok)\b))\b/;
+const READ = /^(git\s+(diff|log|status|show|ls-files|rev-parse|cat-file|symbolic-ref|merge-base|branch\s+--show-current|config\s+--get)\b|cat|ls|head|tail|less|grep|rg|wc|stat|file|diff|test\s+-[efrsx]|sed\s+-n(?!.*\s-i\b)|jq(?!.*\s-i\b)|\[\s+-[efrsx]|sha256sum|shasum|find(?!.*-(exec|delete|ok)\b))\b/;
 const isReadOnly = (c) => {
   const s = c.replace(/\s\d?>&?\s*(\/dev\/null|\d)\b/g, '');
   return !/>|\|\s*(sh|bash|zsh|xargs|tee|python\d?|node|perl)\b|-delete\b/.test(s) && (READ.test(s) || CHECKER.test(s));
 };
 
-const NEG = /\b(no|not|never|nothing|without|nor|none|neither|instead of|rather than)\b|n't\b|n’t\b/i;
+const NEG = /\b(no|not|never|nothing|without|nor|none|neither|instead of|rather than|forbids?|forbidden|prohibit\w*|refuses?|must not|cannot)\b|n't\b|n’t\b/i;
 const clauses = (s) => String(s).split(/[;!?\n|]+|\.(?=\s|$)|\s(?:but|while|whereas)\s/i);
 
 function spec(s, p) {

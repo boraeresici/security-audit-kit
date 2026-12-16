@@ -209,7 +209,11 @@ lives elsewhere. Run this alongside the 4 classes.
      `file:line` + a named untrusted source/actor; a REAL whose "source" is trusted, or that ignores
      a guard you credited elsewhere for the same pattern, is downgraded. Severity ranks, never decides.
 3. **Record** — append a `## Round N — sec-sast-deep` section to the same
-   `docs/security/scan-findings/findings-<TODAY>.md` (do NOT overwrite). Per finding:
+   `docs/security/scan-findings/findings-<TODAY>.md` (do NOT overwrite). The first line under the
+   heading is the line that `scan stamp sec-sast-deep` prints, as it is: a plain line, not a
+   heading, a table row or a quote. Never write a version, a commit or a time yourself. If no `scan` command
+   may run (the checker above, or no scanner), write `Not stamped: the scanner was not run.`
+   instead. Per finding:
    location | class | severity | confidence | REAL/UNCERTAIN | action. Add a **Suppressed**
    sub-list for what the gates dropped (auditability).
 

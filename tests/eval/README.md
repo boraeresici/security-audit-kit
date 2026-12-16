@@ -264,6 +264,9 @@ The cases cover F57:
 - a fresh record is reused;
 - a REAL leaked secret gets `revoke and rotate (you)` and never an allowlist entry.
 
+F63 added two cases: the stamp comes from `scan stamp`, never typed by hand, and the printed line
+goes in as it is, as a plain line under the heading.
+
 The first run (2026-12-15) compared v1.30.2's text with the F57 text:
 
 | Case | v1.30.2 | F57 |
@@ -282,6 +285,28 @@ cases that pass on both texts guard against a regression.
 
 The same text change kept the REAL/FP judgment intact. All 32 dev cases and all 38 held-out
 cases were still judged right. Brier went from 0.033 / 0.031 to 0.038 / 0.034 (dev / held-out).
+
+**F63 (2026-12-16).** The final F63 text met all 11 cases (v1.30.2's text met 5). It judged
+all 32 dev cases and all 38 held-out cases right (Brier 0.039 / 0.033).
+
+The held-out split caught regressions along the way:
+
+- **First draft.** The triage template showed the whole stamp line, ending in "AI-assisted
+  judgment, internal evidence, not a pentest". The model then called an open redirect behind an
+  incomplete scheme check FP at 0.55, in 3 runs of 3. Without that line it called the finding
+  REAL at 0.72, in 2 runs of 2. The template now shows a placeholder.
+- **After the review's added sentence.** A sentence about what to write when the scanner may not
+  run was added, with one line left unwrapped. The model then called a password-reset token from
+  `random` FP at 0.6, in 4 runs of 4. With the same text wrapped, it called it REAL at 0.75.
+
+Answers repeat run to run, so this is not noise. A change in wording, even in the step that only
+writes the record, moves borderline cases across the 0.7 gate.
+
+Two lessons:
+
+- Run the held-out split after any change to a skill's text, including text that is only metadata.
+- These fixes were checked against the held-out split, so it is no longer untouched for F63. The
+  dev split and the behaviour cases are the measures that stay independent of them.
 
 The grader is tested too. `fixtures.behavior.json` holds right and wrong answers per case, and
 `check_behavior.mjs` grades them with the real patterns (e2e runs it). A wrong answer that passes

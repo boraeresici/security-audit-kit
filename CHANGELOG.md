@@ -25,6 +25,12 @@ All notable changes to this project are documented here. The format is based on
   triages nothing from the stale record.
 - **A leaked secret is the user's step (F57).** A REAL secret's row reads `revoke and rotate (you)`
   and never "rotated". A REAL secret never gets an allowlist entry.
+- **Records say who wrote them (F63).** `scan.sh stamp <skill>` prints one line, and each skill puts
+  it under every section it writes. The line gives the scanner pin, the skill, the commit (with
+  `(dirty)` for an uncommitted change), the UTC time and "AI-assisted judgment, internal evidence,
+  not a pentest". The skill never types a version itself. The line is not a heading or a table
+  row, so the parser does not read it. It stays out of `evidence.json`, and the HTML report names
+  the findings file its decisions came from.
 - `run_skill.sh <ref> behavior` (dev-only) grades what the skill makes the agent do, not only its
   REAL/FP verdict. Examples are the first command, the reuse of a record, and the row for a leaked
   secret. `cases.behavior.yaml` holds the cases and `grade_behavior.mjs` the pattern grader.

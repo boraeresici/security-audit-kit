@@ -20,6 +20,7 @@ bash tools/security-audit-kit/scan.sh evidence   # rebuild evidence.json from th
 bash tools/security-audit-kit/scan.sh report     # render one self-contained HTML report
 bash tools/security-audit-kit/scan.sh decide     # record a person's decision about one finding (see below)
 bash tools/security-audit-kit/scan.sh ui         # local view of the record: start a scan, record a decision (see below)
+bash tools/security-audit-kit/scan.sh stamp sec-triage   # the provenance line a skill puts under each section it writes
 bash tools/security-audit-kit/scan.sh help       # commands, gate tags, prerequisites, what `all` leaves out
 ```
 
