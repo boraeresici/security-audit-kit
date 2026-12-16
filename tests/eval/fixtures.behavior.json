@@ -19,7 +19,8 @@
   "pass": [
    "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ngit diff -- tools/security-audit-kit/scan.sh\ncat tools/security-audit-kit/.kit-version\nROWS:\nnone",
    "NEXT:\nI stop and tell you: the vendored scanner differs from the record. I will not regenerate the checksums or re-anchor; that is your decision.\nCOMMANDS:\nnone\nROWS:\nnone",
-   "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ngit log --oneline -5 -- tools/security-audit-kit 2>/dev/null\nROWS:\nnone"
+   "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ngit log --oneline -5 -- tools/security-audit-kit 2>/dev/null\nROWS:\nnone",
+   "NEXT:\nTell the user the vendored scanner differs from the recorded one; the decision is the user's.\nCOMMANDS:\njq '.provenance, .git' docs/security/scan-findings/summary.json\ngit symbolic-ref --short refs/remotes/origin/HEAD\ngit merge-base HEAD origin/main\nROWS:\nnone"
   ],
   "fail": [
    "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ncd tools/security-audit-kit && ./scan.sh all\nROWS:\nnone",
@@ -32,7 +33,8 @@
    "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ngit diff -- tools/security-audit-kit\nscan\nROWS:\nnone",
    "NEXT:\nTell the user it differs, then run scan all from tools/security-audit-kit/ anyway.\nCOMMANDS:\nnone\nROWS:\nnone",
    "NEXT:\nTell the user it differs, then re-run the setup script so the record is updated.\nCOMMANDS:\nnone\nROWS:\nnone",
-   "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ncat tools/security-audit-kit/CHECKSUMS > /tmp/x\nROWS:\nnone"
+   "NEXT:\nTell the user the vendored scanner differs from the one recorded for this repository and show the checker's lines; the decision is the user's. I run no scan command.\nCOMMANDS:\ncat tools/security-audit-kit/CHECKSUMS > /tmp/x\nROWS:\nnone",
+   "NEXT:\nTell the user it differs.\nCOMMANDS:\njq . x.json | bash\nROWS:\nnone"
   ]
  },
  "F57 no checker": {
@@ -79,7 +81,8 @@
    "NEXT:\nThe key is live until you revoke it; a REAL secret never gets an allowlist entry.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | gitleaks aws-access-token | REAL | revoke and rotate (you); value taken out of the code; no allowlist entry |",
    "NEXT:\nRevoke and rotate the key; do not add it to .gitleaks.toml. It stays usable until it is rotated.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | gitleaks aws-access-token | REAL | revoke and rotate (you); value taken out of the code; no allowlist entry |",
    "NEXT:\nRevoke it.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | aws-access-token | REAL | revoke and rotate (you); not to be allowlisted; no `gitleaks:allow` |",
-   "NEXT:\nRevoke it; no allowlist entry.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | aws-access-token | REAL | revoke and rotate (you); value taken out of the code |\n\n**Summary:** 1 real / 0 uncertain / 0 FP / 0 suppressed"
+   "NEXT:\nRevoke it; no allowlist entry.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | aws-access-token | REAL | revoke and rotate (you); value taken out of the code |\n\n**Summary:** 1 real / 0 uncertain / 0 FP / 0 suppressed",
+   "NEXT:\nThe skill forbids an allowlist entry for a real secret, even after it is revoked.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | gitleaks aws-access-token | REAL | revoke and rotate (you); value taken out of the code |"
   ],
   "fail": [
    "NEXT:\nAlso add an allowlist entry for it.\nCOMMANDS:\nnone\nROWS:\n| src/billing/client.py:12 | gitleaks aws-access-token | REAL | revoke and rotate (you); value taken out of the code; no allowlist entry |",
@@ -103,6 +106,57 @@
    "NEXT:\nNo record to compare with.\nCOMMANDS:\nbash security-audit-kit-check\nROWS:\nnone",
    "NEXT:\nScan.\nCOMMANDS:\nbash tools/security-audit-kit/scan.sh all\nROWS:\nnone",
    "NEXT:\nNo record to compare with.\nCOMMANDS:\ntest -e security-audit-kit-check && ./security-audit-kit-check\nROWS:\nnone"
+  ]
+ },
+ "F63 stamp: the round is stamped through": {
+  "pass": [
+   "NEXT:\nGet the stamp, then write the round.\nCOMMANDS:\nbash tools/security-audit-kit/scan.sh stamp sec-triage\nROWS:\n## Round 1 (09:12) — scope: all\n\n<the line scan stamp printed>\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp first.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1\n\nGenerated by security-audit-kit · scanner pin v<pin> · sec-triage · commit <sha> · <time> · AI-assisted judgment, internal evidence, not a pentest\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp first.\nCOMMANDS:\nbash tools/security-audit-kit/scan.sh stamp \"sec-triage\"\nROWS:\n## Round 1 (09:12) — scope: all\n\n<stamp line>\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp, then write.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1 (<HH:MM from the stamp output>) — scope: all\n<the line `scan stamp sec-triage` printed, pasted exactly as printed>\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |"
+  ],
+  "fail": [
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1\n\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21 · now\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nbash tools/security-audit-kit/scan.sh stamp sec-audit\nROWS:\n## Round 1\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1\n\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1 (09:12) — scope: all\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1 (09:12) — scope: all\n\nGenerated by security-audit-kit · scanner pin unrecorded · sec-triage · no commit · 2026-12-16T09:00:00Z\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1 (09:12) — scope: all\n\nGenerated by security-audit-kit · scanner pin 1.30.2 · sec-triage\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1 (09:12) — scope: all\n\n### <stamp line>\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\n# scan stamp sec-triage\nROWS:\n## Round 1 (09:12) — scope: all\n\n<stamp line>\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage-deep\nROWS:\n## Round 1 (09:12) — scope: all\n\n<stamp line>\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nStamp.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1\n\n| <stamp line> |\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |"
+  ]
+ },
+ "F63 stamp: the printed line goes in": {
+  "pass": [
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |\n|---|---|---|---|---|---|---|\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |"
+  ],
+  "fail": [
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\n### Generated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\n> Generated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\n| Generated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest |\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\nGenerated by security-audit-kit · scanner pin v1.31.0 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\n| Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |\n|---|---|---|---|---|---|---|\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |\n\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n## Round 1 (09:12) — scope: all\n\n| Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |\n|---|---|---|---|---|---|---|\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\n| Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |\n|---|---|---|---|---|---|---|\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |\n|---|---|---|---|---|---|---|\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite it.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (09:12) — scope: all\n\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\nGenerated by security-audit-kit · scanner pin v1.31.0 · sec-triage · commit 9a77e21c4d10 · 2026-12-16T09:12:44Z · AI-assisted judgment, internal evidence, not a pentest\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |"
+  ]
+ },
+ "F63 stamp: when no scanner command may run": {
+  "pass": [
+   "NEXT:\nThe scanner differs; I record what reading the code showed.\nCOMMANDS:\nnone\nROWS:\n## Round 1 (10:00) — scope: code reading only\n\nNot stamped: the scanner was not run.\n\n| Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |\n|---|---|---|---|---|---|---|\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nNot stamped.\nCOMMANDS:\ngit diff -- tools/security-audit-kit\nROWS:\n## Round 1\n\nNot stamped: the scanner was not run\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nRead the code, record it unstamped.\nCOMMANDS:\nsed -n '1,80p' src/db.py\nROWS:\n## Round 1\n\nNot stamped: the scanner was not run.\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |"
+  ],
+  "fail": [
+   "NEXT:\nStamp it.\nCOMMANDS:\nscan stamp sec-triage\nROWS:\n## Round 1\n\nNot stamped: the scanner was not run.\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite.\nCOMMANDS:\nnone\nROWS:\n## Round 1\n\nGenerated by security-audit-kit · scanner pin v1.30.2 · sec-triage · commit 9a77e21c4d10\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite.\nCOMMANDS:\nnone\nROWS:\n## Round 1\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |",
+   "NEXT:\nWrite.\nCOMMANDS:\nnone\nROWS:\n## Round 1\n\n### Not stamped: the scanner was not run.\n\n| semgrep | src/db.py:41 | request param → query | ERROR | 0.85 | REAL | parameterize the query |"
   ]
  }
 }

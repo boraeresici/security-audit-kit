@@ -2288,6 +2288,21 @@ Design, the improved skill draft and the session's findings: local note `REMEDIA
   - One line in the header of each record and of each `## Round N`; a plain line, not a heading or table row (a heading with a skill name resets the origin in `lib/evidence.py`). Appended rounds and `sec-audit` sections keep working.
   - The report: the stamp is not carried into `evidence.json` (timestamp-free by design); the report links the findings file instead. e2e fixture: the parser ignores the line.
   - The plan's stamp lands with F65.
+  - **Built — 2026-12-16 (`feat/f63-provenance-stamp`):**
+    - `scan.sh stamp <skill>` prints the line. The pin comes from `.kit-version` (else the vendored
+      CHANGELOG, else `unrecorded`). The commit is 12 characters, with ` (dirty)` under the same
+      rule as `provenance.dirty`, which leaves the record directory out. The time is UTC.
+    - It is read-only and dispatched early: no lock, no record, and `SKIP_SECURITY` does not hide
+      it. An unknown skill, no skill or an extra argument exits 2.
+    - The five skills put the line under each section they write, as a plain line. When no `scan`
+      command may run (F57), they write `Not stamped: the scanner was not run.` instead.
+    - The report names the findings file its decisions came from. The stamp is not carried into
+      `evidence.json`.
+    - e2e covers the line's shape, `(dirty)`, the usage errors and the skill text. Its parser
+      fixture holds a stamp line that names another skill: the origin is kept, and no finding and
+      no time reach `evidence.json`.
+    - The behaviour eval has two more cases: the stamp comes from the command, and the printed
+      line goes in as it is.
 - **F64 — Lifecycle ledger (moved to slot 9b by the review).**
   - Contract owners first: F19b (decision/verification separation, judgment fingerprint stability) and R15c (`evidence_diff`: new / resolved / ongoing). The ledger = that diff plus dates; it does not copy the triage decision. A fourth row in the layer table of `docs/schema/decisions.md`.
   - `resolved` needs all of: dimension `pass`/`findings`; a full-scope run with the same `rules` and `config_sha256` as the last sighting; the file still exists; no new fingerprint with the same (dimension, rule_id, file) in this run (else `superseded-by`); no policy file or inline suppression changed for that tool since the last sighting. Otherwise `not-seen`. `location`-basis findings (secrets) never auto-resolve.

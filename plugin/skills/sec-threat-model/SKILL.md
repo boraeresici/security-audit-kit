@@ -154,7 +154,11 @@ in `findings-<TODAY>.md` on the normal path — this adds no dimension, no depen
 - Rank by risk; focus on **high impact × plausible**.
 - Write/update **`docs/security/threat-model-<TODAY>.md`** (the living model: a DFD summary table
   with the element ids, the STRIDE threat table, and the coverage grid). Do NOT overwrite a prior
-  dated model — append a new dated one. An earlier model without element ids or a grid stays as it
+  dated model — append a new dated one. The first line under the model's title is the line
+  `scan stamp sec-threat-model` prints, as it is: a plain line, never a version, commit or time
+  you write yourself. If no `scan` command may run (the checker above, or no scanner), write
+  `Not stamped: the scanner was not run.` instead. A promoted gap in `findings-<TODAY>.md` goes in a section stamped the same
+  way. An earlier model without element ids or a grid stays as it
   is; the new one has both.
 - **Promote concrete, actionable gaps into the sec-triage flow:** a real missing control →
   `findings-<TODAY>.md` (so it gets fixed/tracked) or a `security-followups.md`-style registry entry.

@@ -101,7 +101,8 @@ between a question and an audit is inspired by Cloudflare's security-audit-skill
 2. **Triage (always).** Apply the `sec-triage` method: read `.security-exclusions.md` →
    Pass 1 (exclusions + reachability filter) → Pass 2 (confidence ≥ 0.7) → write
    `docs/security/scan-findings/findings-<TODAY>.md` (with the Suppressed section). For a
-   dependency CVE you're about to defer, do the KEV/EPSS check (per `sec-triage`).
+   dependency CVE you're about to defer, do the KEV/EPSS check (per `sec-triage`). Stamp the
+   round as `sec-triage` does, with the line `scan stamp sec-triage` prints.
 
 3. **Detect signals → choose deep passes.** Inspect the repo and decide which deep passes
    *apply*. State each decision (run / skip) with the signal:
@@ -161,8 +162,11 @@ Suppressed. Then run
 the **consistency-validation** sweep across the whole set before writing (same sink+mitigation ⇒ same
 verdict; every REAL carries its evidence chain; severity ranks, never decides).
 
-Record into the same consolidated `findings-<TODAY>.md` as a `## Whole-repo audit` section, grouped by
-component, each finding: component | sink (file:line) | untrusted source | class | severity |
+Record into the same consolidated `findings-<TODAY>.md` as a `## Whole-repo audit` section. Its first
+line is the line `scan stamp sec-audit` prints, as it is (a plain line; never a version, commit or
+time you write yourself). If no `scan` command may run (the checker above, or no scanner), write
+`Not stamped: the scanner was not run.` instead, in every section. Group the section by component, each finding: component |
+sink (file:line) | untrusted source | class | severity |
 confidence | REAL/UNCERTAIN | action — plus the Suppressed sub-list and the "not audited + why" note
 from Stage 2 (coverage is a claim; state its limits).
 

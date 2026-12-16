@@ -22,6 +22,7 @@ import datetime
 import hashlib
 import html
 import json
+import os
 import sys
 
 SEVERITY_ORDER = ["critical", "high", "medium", "low", "unknown", "info"]
@@ -442,12 +443,27 @@ def clean_doc(doc) -> dict:
     return out
 
 
+def judged_from(findings: list, judgment_file: str) -> str:
+    """Where the triage decisions came from: the findings file, whose sections carry their stamp."""
+    # A tool's own suppression (nosemgrep, a SARIF suppression) is no decision from the file.
+    def from_file(f):
+        note = ((f.get("evidence") or {}).get("note") or "") if isinstance(f.get("evidence"), dict) else ""
+        return f.get("decision") in ("real", "uncertain", "fp", "suppressed") and not str(note).startswith("suppressed by the tool")
+    if not judgment_file or not any(from_file(f) for f in findings):
+        return ""
+    return ('<p class="sub">Decisions from <code>docs/security/scan-findings/'
+            f'{esc(os.path.basename(judgment_file))}</code>. A stamped section there names the skill, '
+            "the scanner pin and the commit it was written on.</p>")
+
+
 def render_report(doc: dict, summary=None, repo: str = "", generated: str = "", csp: str = CSP,
                   origin: str = "", banner: str = "", nav: str = "", link_fingerprints: bool = False,
-                  extra_css: str = "") -> str:
+                  extra_css: str = "", judgment_file: str = "") -> str:
     """The report page for a cleaned evidence document. Pure: reads and writes nothing. The static
     report and the local UI (R13a) both render through it, so escaping and layout are one code path.
-    `origin` is the plain-text provenance line; `banner` and `nav` are trusted HTML from the caller."""
+    `origin` is the plain-text provenance line; `banner` and `nav` are trusted HTML from the caller.
+    `judgment_file` names the findings file the decisions came from (F63): the stamp each section
+    there carries stays in that file, never in evidence.json, which has no time by design."""
     if '"' in csp or "<" in csp:
         raise ValueError("csp must be a policy string, not markup")   # it goes into an attribute as is
     scan = doc.get("scan") or {}
@@ -522,7 +538,7 @@ def render_report(doc: dict, summary=None, repo: str = "", generated: str = "", 
   <span class="chip">false positive {by_dec.get("fp", 0)}</span>
   <span class="chip">suppressed {by_dec.get("suppressed", 0)}</span>
   <span class="chip">not triaged {by_dec.get("undecided", 0)}</span>
-</div>{review_chips(findings, generated)}</div>
+</div>{judged_from(findings, judgment_file)}{review_chips(findings, generated)}</div>
 
 <h2>Findings (<span id="count-reported" aria-live="polite">{len(reported)}</span>)</h2>
 {filters(findings) if findings else ""}
@@ -554,6 +570,7 @@ def main() -> int:
     ap.add_argument("--repo", default="")
     ap.add_argument("--date", default="", help="report generation date (default: today)")
     ap.add_argument("--summary", default="", help="summary.json, for the scan time when it is the same run")
+    ap.add_argument("--findings", default="", help="the findings file the decisions came from (named, not read)")
     args = ap.parse_args()
 
     try:
@@ -579,7 +596,8 @@ def main() -> int:
             summary = None
     if not isinstance(summary, dict):
         summary = None
-    page = render_report(doc, summary, args.repo, args.date or datetime.date.today().isoformat())
+    page = render_report(doc, summary, args.repo, args.date or datetime.date.today().isoformat(),
+                         judgment_file=args.findings)
     findings = doc["findings"]
     reported = sum(1 for f in findings if f.get("decision") != "suppressed")
     with open(args.out, "w", encoding="utf-8") as fh:

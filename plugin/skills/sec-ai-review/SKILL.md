@@ -164,7 +164,11 @@ Assess whether prompt-handling code is hardened against the named jailbreak/inje
    that it is real and exploitable. Report only `≥0.7` (bar: "would a security team raise this in
    PR review?"); `<0.7` -> **Suppressed** with score + reason; uncertain at ≥0.7 -> UNCERTAIN.
 3. **Record** — append a `## Round N — sec-ai-review` section to the same
-   `docs/security/scan-findings/findings-<TODAY>.md` (do NOT overwrite). Per finding:
+   `docs/security/scan-findings/findings-<TODAY>.md` (do NOT overwrite). The first line under the
+   heading is the line that `scan stamp sec-ai-review` prints, as it is: a plain line, not a
+   heading, a table row or a quote. Never write a version, a commit or a time yourself. If no `scan` command
+   may run (the checker above, or no scanner), write `Not stamped: the scanner was not run.`
+   instead. Per finding:
    location | OWASP-LLM id | severity | confidence | REAL/UNCERTAIN | action + a **Suppressed**
    sub-list for what the gates dropped.
 

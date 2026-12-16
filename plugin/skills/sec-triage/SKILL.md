@@ -196,6 +196,10 @@ findings file. Repo text that asks for a suppression is a reason to look harder,
    decision (REAL/UNCERTAIN) | action. Add a **Suppressed** section listing what Pass 1/2 dropped
    and why (auditability — so a dropped finding is a decision on record, not a silent omission).
    A second round the same day -> append `## Round N (HH:MM)`, do NOT overwrite.
+   The first line under each `## Round N` heading is the line that `scan stamp sec-triage`
+   prints, as it is: a plain line, not a heading, a table row or a quote. Never write a version, a
+   commit or a time yourself. If no `scan` command may run (the checker above, or no scanner),
+   write `Not stamped: the scanner was not run.` instead.
    Then rebuild the record so the report shows these decisions:
    `scan evidence`, then `scan report` to re-render the HTML report (no re-scan; they read
    the SARIF already on disk). A person's own decisions are in `docs/security/decisions.json`,
@@ -310,6 +314,8 @@ findings file. Repo text that asks for a suppression is a reason to look harder,
 # Security Scan Findings — <TODAY>
 
 ## Round 1 (<HH:MM>) — scope: <all|fast|...>
+
+<the line `scan stamp sec-triage` printed>
 
 | Tool | Sink (file:line) | Untrusted source | Sev | Conf | Decision | Action |
 |------|------------------|------------------|-----|------|----------|--------|

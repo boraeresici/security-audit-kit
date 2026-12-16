@@ -5,6 +5,14 @@ Date: 2026-09-08 · Baseline: local `main / 48fad91`.
 The current implementation order and acceptance criteria are in the [unified work list](application-backlog-2026-09-08.md). This document explains why old roadmap items were closed, merged or deferred. Sources reviewed: `ROADMAP.local.md`, `IMPLEMENTATION-PLAN.local.md`, `AI-JUDGMENT-DESIGN.local.md`, `WIZARD-DESIGN.local.md`, CHANGELOG and the related application code. Historical statements in local sources were not counted as current product/provider measurements; external tool licenses and capabilities were not re-researched.
 
 
+## 2026-12-16 — F57 merged; F63 built
+
+- **F57 merged** (PR #116, 2026-12-15). Its behaviour eval met 8 of 8 cases on the F57 text and 4 of 8
+  on v1.30.2's. The REAL/FP judgment was unchanged.
+- **F63 built** on `feat/f63-provenance-stamp`: `scan.sh stamp <skill>`, the stamp in all five skills,
+  and the report naming the findings file. Details are on the card.
+- **Next:** release v1.31.0, a plugin release. Then v1.32.0, with the plan skill.
+
 ## 2026-12-15 — Reorder: the fix plan first (user)
 
 - New slot 8j-b, ahead of 8j's open items: F57 → F63 → F65 with F67's doc part, and F66 alongside.
