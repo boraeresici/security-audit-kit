@@ -56,7 +56,7 @@ security-audit-kit init --scan        # vendor the pinned kit, wire the hooks, r
 Without Homebrew, download the bootstrap script and read it before you run it:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh -o bootstrap.sh && less bootstrap.sh
-bash bootstrap.sh v1.30.2 --scan
+bash bootstrap.sh v1.31.0 --scan
 ```
 Then, in Claude Code: `/sec-triage`. Needs git and bash; Docker and `uv` each enable more
 dimensions, and a missing one is skipped out loud ([Requirements](docs/install.md#requirements-a-missing-one-only-skips-that-dimension)).
@@ -108,6 +108,8 @@ Dates, findings and fixes: [docs/trust.md](docs/trust.md).
 | | Evidence |
 |---|---|
 | Reads your source and the scan output; the scanners run only through the repo's own pinned `scan.sh` | [docs/data-flow.md](docs/data-flow.md) |
+| Before the first scan, checks the vendored scanner against the record kept in `.git` at setup. On a difference it runs nothing from the kit and leaves the decision to you | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md) |
+| Stamps each section it writes with the skill, the scanner pin, the commit and the time, through `scan.sh stamp`, never typed by the model | [docs/schema/evidence.md](docs/schema/evidence.md) |
 | Your coding agent sends what it reads to its model provider: the largest flow, under that provider's terms. The skills' only lookup of their own is a CISA KEV / EPSS check of the CVE IDs you are about to defer | [docs/data-flow.md](docs/data-flow.md) |
 | Writes its findings, reports and record under `docs/security/` in the repo. Edits your code only to apply a small, high-confidence fix, and shows you the diff. The scanners keep their caches where those tools usually do (uv, Docker, trivy) | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md), [docs/data-flow.md](docs/data-flow.md) |
 | Writes an allowlist or suppression entry only after you confirm it | [the sec-triage skill](plugin/skills/sec-triage/SKILL.md) |
@@ -160,14 +162,16 @@ flowchart LR
     PLG --> SK
     BS -. "no plugin: install.sh<br/>copies the skills" .-> SK
     OUT --> SK
-    SK --> FMD
+    SK -. "check the kit first<br/>.git/security-audit-kit-check" .-> KIT
+    SK -- "stamped: scan.sh stamp" --> FMD
     FMD -- "parsed" --> EV
     DEC -- "shown, never gates" --> EV
 ```
 
 - **The scanner is vendored and pinned.** `bootstrap.sh` puts the kit in `tools/security-audit-kit/`
   with its `CHECKSUMS`; every hook wrapper checks the kit against the manifest recorded at install
-  before it runs anything, so a branch cannot change what judges it.
+  before it runs anything, so a branch cannot change what judges it. The skills run the same check,
+  `security-audit-kit-check` in `.git`, before their first scan, and stop on a difference.
 - **The plugin carries the skills, never the scanner or a hook.** In Claude Code, Codex, Copilot or Cursor the skills
   drive the repo's own vendored `scan.sh`. The optional edit check (`scan.sh edit` on a file the agent
   just changed) is the kit's, wired with `install.sh --with-edit-hook`; without the plugin, `install.sh` copies the skills into `.claude/skills/`.
@@ -203,17 +207,17 @@ diagram and as text: **[docs/lifecycle.md](docs/lifecycle.md)**.
 curl -fsSL https://raw.githubusercontent.com/boraeresici/security-audit-kit/main/bootstrap.sh \
   -o bootstrap.sh && less bootstrap.sh
 # 2) Run it pinned to a tag:
-bash bootstrap.sh v1.30.2
-bash bootstrap.sh v1.30.2 --scan          # also run a full scan after install
-bash bootstrap.sh v1.30.2 --expect=<sha>  # enforce the pin: refuse if the tag resolved elsewhere
+bash bootstrap.sh v1.31.0
+bash bootstrap.sh v1.31.0 --scan          # also run a full scan after install
+bash bootstrap.sh v1.31.0 --expect=<sha>  # enforce the pin: refuse if the tag resolved elsewhere
 # <sha> is the COMMIT the tag points at. Release tags are annotated, so `git rev-parse <tag>` gives
 # you the tag OBJECT and --expect will refuse it. Ask for the commit explicitly:
-#   git rev-parse v1.30.2^{commit}          # in a clone of this repo
-#   gh api repos/<owner>/<repo>/git/refs/tags/v1.30.2 --jq .object.sha   # then resolve if type=tag
+#   git rev-parse v1.31.0^{commit}          # in a clone of this repo
+#   gh api repos/<owner>/<repo>/git/refs/tags/v1.31.0 --jq .object.sha   # then resolve if type=tag
 ```
 
 > `bootstrap.sh` defaults `KIT_REPO` to this repo. To vendor from a fork, override it:
-> `KIT_REPO=https://… bash bootstrap.sh v1.30.2`.
+> `KIT_REPO=https://… bash bootstrap.sh v1.31.0`.
 
 `install.sh` (which bootstrap calls): reports prerequisites -> points `core.hooksPath`
 at wrappers in `.git/security-audit-hooks/` (integrity first, then the kit's hook) -> copies the `sec-*` skills into `.claude/skills/`. Idempotent, safe to
@@ -258,7 +262,7 @@ conversation. In the VS Code extension, run **Developer: Reload Window** from th
 (`Cmd/Ctrl+Shift+P`) first, then type `/security-audit-kit:` to see the five skills.
 
 - **Channels:** `#stable` follows releases only: it moves to each release tag, never to unreleased
-  work. `#v1.30.2` freezes one release (no updates). Without a ref you get `main`, the development
+  work. `#v1.31.0` freezes one release (no updates). Without a ref you get `main`, the development
   line. Updates are manual (`/plugin` → Installed → Update) unless you turn on auto-update for this
   marketplace in `/plugin` → Marketplaces. See [updates](docs/install.md#updates).
 - **Vendor the scanner without a second copy of the skills:** `bash bootstrap.sh <tag> --no-skills`

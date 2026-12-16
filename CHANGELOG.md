@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-16
+
+### Upgrade notes
+- `bootstrap.sh v1.31.0` runs `install.sh`, which leaves the new checker,
+  `security-audit-kit-check`, in your clone's `.git`. Each teammate's clone has its own `.git`, so
+  teammates run `bash tools/security-audit-kit/install.sh` once after they pull. Until they do,
+  the skills go on, and say in their report that the scanner was not checked against a record.
+- Nothing else to do. Findings files written before this release have no stamp. The parser reads
+  them as before.
+
 ### Changed
 - `release.sh final` moves the `release` branch, which the plugin directories track, only when
   `plugin/` changed apart from the manifests' version (`RELEASE_PLUGIN=auto`). A kit-only release
